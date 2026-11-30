@@ -1936,3 +1936,82 @@ textarea:focus-visible {
   display: grid;
   gap: 12px;
 }
+
+/* ---------- Email Queue Module ---------- */
+.adm-dot--warn {
+  background: var(--adm-warning);
+}
+
+.adm-alert--warning {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--adm-text);
+}
+
+.adm-banner-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.adm-cell-main {
+  font-weight: 700;
+  color: var(--adm-text);
+}
+
+.adm-cell-sub {
+  font-size: 11.5px;
+  margin-top: 2px;
+}
+
+.adm-email-error-inline {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--adm-danger);
+  max-width: 340px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adm-email-preview {
+  width: 100%;
+  min-height: 300px;
+  margin-top: 8px;
+  border: 1px solid var(--adm-border);
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.adm-email-text-preview {
+  margin: 8px 0 0;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface-2, rgba(148, 163, 184, 0.08));
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.adm-email-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.adm-email-history li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--adm-border);
+  font-size: 12.5px;
+}

@@ -5,6 +5,7 @@ const { requireAdmin, asyncRoute, getRecentAuditLogs } = require('./middleware')
 const { collectAllActiveRooms, summarizeActiveRooms } = require('./rooms');
 const { buildUnifiedOrders, computeFinanceSummary } = require('./finance');
 const { computeUsersSummary } = require('./users');
+const emailQueue = require('../email/queue');
 
 function registerAdminOverviewRoutes(router) {
   router.get('/admin/overview', asyncRoute(async (req, res) => {
@@ -22,6 +23,7 @@ function registerAdminOverviewRoutes(router) {
       usersSummary,
       roomsSummary,
       financeSummary,
+      emailSummary: emailQueue.getSummary(),
       recentOrders: ordersList.slice(0, 8),
       recentRooms: roomsList.slice(0, 6),
       recentAuditLogs: getRecentAuditLogs(15),

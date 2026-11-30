@@ -9,7 +9,10 @@ export function statusBadgeTone(status) {
     case 'PAID':
     case 'SUCCESS':
     case 'PLAYING':
+    case 'SENT':
       return 'success';
+    case 'PROCESSING':
+      return 'info';
     case 'PENDING':
     case 'LOBBY':
       return 'warning';

@@ -19,6 +19,8 @@ const quizEngine = require('./quiz/engine');
 const chessEngine = require('./chess/engine');
 const snakesEngine = require('./snakes/engine');
 const adminSpectator = require('./admin/spectator');
+const emailQueue = require('./email/queue');
+const emailNotifications = require('./email/notifications');
 const { createApiRouter } = require('./http/routes');
 const { registerSocketHandlers } = require('./realtime/socket');
 
@@ -60,14 +62,18 @@ snakesEngine.init(io);
 adminSpectator.init(io);
 registerSocketHandlers(io);
 
-app.get('/health', (_, res) => res.json({
-  ok: true,
-  rooms: store.rooms.size,
-  quizRooms: quizEngine.quizRooms.size,
-  chessRooms: chessEngine.chessRooms.size,
-  snakesRooms: snakesEngine.snakesRooms.size,
-  db: db.getStatus().engine
-}));
+app.get('/health', (_, res) => {
+  const emailStats = emailQueue.getSummary();
+  return res.json({
+    ok: true,
+    rooms: store.rooms.size,
+    quizRooms: quizEngine.quizRooms.size,
+    chessRooms: chessEngine.chessRooms.size,
+    snakesRooms: snakesEngine.snakesRooms.size,
+    emailQueue: { pending: emailStats.pending, failed: emailStats.failed },
+    db: db.getStatus().engine
+  });
+});
 app.use('/api', createApiRouter());
 
 app.use((err, req, res, next) => {
@@ -346,6 +352,7 @@ function shutdown() {
   require('./chess/botPool').shutdownBotPool();
   snakesEngine.closeAllRoomsForShutdown();
   snakesEngine.stopAllTimers();
+  emailQueue.stopWorker();
   store.flushRooms();
   return db.close();
 }
@@ -360,8 +367,12 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 const PORT = process.env.PORT || 5172;
 if (require.main === module) {
   db.init()
-    .then(() => {
+    .then(async () => {
       store.restoreRooms({ onResume: engine.triggerTurn });
+      await emailNotifications.backfillPendingFriendRequests({ triggeredBy: 'startup' }).catch(err => {
+        console.error('[EMAIL BACKFILL]', err);
+      });
+      emailQueue.startWorker();
       server.listen(PORT, () => console.log(`JakLudo server listening on ${server.address().port}`));
     })
     .catch(err => {
@@ -370,6 +381,7 @@ if (require.main === module) {
     });
 } else {
   store.restoreRooms({ onResume: engine.triggerTurn });
+  emailQueue.startWorker();
 }
 
 module.exports = { server, io, rooms: store.rooms, shutdown };

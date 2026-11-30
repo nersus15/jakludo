@@ -8,6 +8,7 @@ import OverviewModule from './modules/OverviewModule';
 import UsersModule from './modules/UsersModule';
 import RoomsModule from './modules/RoomsModule';
 import FinanceModule from './modules/FinanceModule';
+import EmailQueueModule from './modules/EmailQueueModule';
 import playgoLogo from '../assets/playgo-logo-sm.webp';
 
 function getSavedTheme() {
@@ -251,6 +252,7 @@ export default function AdminApp() {
           {activeModule === 'users' && <UsersModule currentUser={currentUser} onToast={pushToast} />}
           {activeModule === 'rooms' && <RoomsModule onToast={pushToast} />}
           {activeModule === 'finance' && <FinanceModule onToast={pushToast} />}
+          {activeModule === 'email-queue' && <EmailQueueModule onToast={pushToast} />}
         </main>
       </div>
 

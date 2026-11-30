@@ -720,6 +720,7 @@ async function init(options = {}) {
       await require('./chess/store').hydrateFromPostgres();
       await require('./snakes/store').hydrateFromPostgres();
       await require('./economy/store').hydrateFromPostgres();
+      await require('./email/queue').hydrateFromPostgres();
       console.log(`[PG] Terhubung ke PostgreSQL (${state.usersById.size} user, ${state.leaderboard.size} leaderboard, ${state.rooms.size} room aktif).`);
     } else {
       console.warn('[DB] DATABASE_URL belum diset; berjalan dengan penyimpanan lokal di', DATA_DIR);

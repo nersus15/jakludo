@@ -15,7 +15,6 @@ import GameScreen from './screens/GameScreen';
 import AudioSettingsModal from './AudioSettingsModal';
 import PlayerProfileModal from './social/PlayerProfileModal';
 import ReferralPromptModal from './components/ReferralPromptModal';
-import OceanBluePromoModal from './components/OceanBluePromoModal';
 import { storage } from './storage';
 import { useAuth } from './hooks/useAuth';
 import { useGameRoom } from './hooks/useGameRoom';
@@ -77,8 +76,6 @@ export default function App() {
   const [initialChatFriendId, setInitialChatFriendId] = useState('');
   const [cropRequest, setCropRequest] = useState(null);
   const [showReferralPrompt, setShowReferralPrompt] = useState(false);
-  const [showOceanBlueIntro, setShowOceanBlueIntro] = useState(false);
-  const oceanIntroShownThisSession = useRef(false);
   const [shopFocus, setShopFocus] = useState(null);
   const [audio, setAudio] = useState(sound.getState());
   const [sheet, setSheet] = useState(null); // bottom sheet di layar permainan: 'chat' | 'scores'
@@ -329,47 +326,6 @@ export default function App() {
     setShopFocus(null);
     navigateTo({ modal: null });
   };
-
-  const oceanIntroKey = userId => (userId ? `skin_abilities_intro_seen_v4_${userId}` : 'skin_abilities_intro_seen_v4_guest');
-  const canShowOceanBlueIntro =
-    !auth.checking &&
-    game.screen === 'home' &&
-    !quiz.room &&
-    !chess.room &&
-    !snakes.room &&
-    !modal &&
-    !profileUserId &&
-    !cropRequest &&
-    !pwa.installGuide &&
-    !showReferralPrompt;
-
-  useEffect(() => {
-    if (!canShowOceanBlueIntro || oceanIntroShownThisSession.current) return undefined;
-    const key = oceanIntroKey(auth.currentUser?.id);
-    if (storage.get(key) === '1') return undefined;
-    const timer = setTimeout(() => {
-      oceanIntroShownThisSession.current = true;
-      setShowOceanBlueIntro(true);
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [canShowOceanBlueIntro, auth.currentUser?.id]);
-
-  const handleCloseOceanBlueIntro = useCallback(() => {
-    oceanIntroShownThisSession.current = true;
-    storage.set(oceanIntroKey(auth.currentUser?.id), '1');
-    setShowOceanBlueIntro(false);
-  }, [auth.currentUser?.id]);
-
-  const handleOpenOceanBlueShopFromIntro = useCallback((skinId = 'fire_phoenix') => {
-    handleCloseOceanBlueIntro();
-    openShopWithFocus({ tab: 'skins', skinId: skinId || 'fire_phoenix' });
-  }, [handleCloseOceanBlueIntro, openShopWithFocus]);
-
-  const handlePlayLudoFromIntro = useCallback(() => {
-    handleCloseOceanBlueIntro();
-    sound.playClick();
-    navigateTo({ mode: 'ludo' });
-  }, [handleCloseOceanBlueIntro, navigateTo]);
   const openProfile = userId => {
     if (!userId) return;
     setProfileEditEmail(false);
@@ -779,8 +735,8 @@ export default function App() {
       />
       <AudioSettingsModal isOpen={modal === 'audio'} onClose={close} />
       <InstallGuide platform={pwa.installGuide} onClose={pwa.closeInstallGuide} />
-      <NotificationPrompt enabled={game.screen === 'home' && !modal && !profileUserId && !cropRequest && !pwa.installGuide && !showOceanBlueIntro} />
-      <SocialOnboardingTour enabled={game.screen === 'home' && !modal && !profileUserId && !cropRequest && !pwa.installGuide && !showOceanBlueIntro} />
+      <NotificationPrompt enabled={game.screen === 'home' && !modal && !profileUserId && !cropRequest && !pwa.installGuide} />
+      <SocialOnboardingTour enabled={game.screen === 'home' && !modal && !profileUserId && !cropRequest && !pwa.installGuide} />
       <AvatarCropModal
         file={cropRequest?.file || null}
         title={cropRequest?.title}
@@ -801,13 +757,6 @@ export default function App() {
         onClose={handleCloseReferralPrompt}
         authToken={auth.authToken}
         onSuccess={handleReferralClaimSuccess}
-      />
-      <OceanBluePromoModal
-        isOpen={showOceanBlueIntro}
-        onClose={handleCloseOceanBlueIntro}
-        user={auth.currentUser}
-        onOpenShop={handleOpenOceanBlueShopFromIntro}
-        onPlayLudo={handlePlayLudoFromIntro}
       />
     </div>
   );

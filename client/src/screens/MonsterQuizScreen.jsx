@@ -93,6 +93,60 @@ function FighterLifeCard({ player, monster, status, isCurrentUser, hp }) {
   );
 }
 
+function LobbyFighterSlot({ player, slotNumber, facing, currentUserId, roomCode, shareFeedback, onShareRoom }) {
+  if (!player) {
+    const isOptional = slotNumber === 3;
+    return (
+      <div className={`mq-lobby-fighter mq-lobby-fighter--empty ${isOptional ? 'mq-lobby-fighter--optional' : ''}`.trim()}>
+        <div className="mq-lobby-empty">
+          {slotNumber === 2 && <span className="spinner" aria-hidden="true" />}
+          <strong>{isOptional ? 'Slot Pemain 3 (Opsional)' : `Menunggu Pemain ${slotNumber}...`}</strong>
+          <p className="muted">
+            {isOptional
+              ? 'Maksimal 3 pemain. Pertandingan otomatis mulai saat semua siap (min. 2 pemain).'
+              : `Bagikan link atau kode room ${roomCode} ke temanmu.`}
+          </p>
+          {slotNumber === 2 && onShareRoom && (
+            <button type="button" className="btn btn--secondary btn--sm mq-lobby-empty__cta" onClick={onShareRoom}>
+              🔗 {shareFeedback ? `✓ ${shareFeedback}` : 'Bagikan Link Room'}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const monster = getClientMonster(player.monsterId);
+  const isMe = player.userId === currentUserId;
+  return (
+    <div className="mq-lobby-fighter mq-lobby-fighter--filled">
+      <div className="mq-lobby-fighter__sprite">
+        <MonsterSprite monsterId={player.monsterId} animState="idle" facing={facing} size={132} />
+      </div>
+      <div className="mq-lobby-fighter__info">
+        <div className="mq-lobby-fighter__user">
+          <PlayerAvatar player={player} size={36} />
+          <div className="mq-lobby-fighter__user-meta">
+            <strong title={player.name}>
+              {player.name} {isMe ? '(Kamu)' : ''}
+            </strong>
+            <span className={`badge badge--${player.ready ? 'success' : 'warning'} mq-lobby-fighter__badge`}>
+              <span className="mq-badge-full">{player.ready ? 'SIAP BERTARUNG' : 'MEMILIH MONSTER'}</span>
+              <span className="mq-badge-short">{player.ready ? 'SIAP' : 'MEMILIH'}</span>
+            </span>
+          </div>
+        </div>
+        <div className="mq-lobby-fighter__monster">
+          <strong>{monster.name}</strong>
+          <span className={`mq-element-tag mq-element-tag--${monster.element}`}>
+            {monster.elementLabel} · 100 HP
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function buildRoundBannerText(roundResult, players = []) {
   if (!roundResult) return '';
   const { outcome, attackerUserId, targetUserId, attackerUserIds, targetUserIds, damage } = roundResult;
@@ -512,122 +566,71 @@ export default function MonsterQuizScreen({
 
     return (
       <main className="mq-page" id="main">
-        <div className="mq-topbar">
-          <button type="button" className="btn btn--secondary" onClick={actions.leaveRoom}>
-            <Icon name="arrow-left" size={18} />
+        <div className="mq-topbar mq-topbar--lobby">
+          <button type="button" className="btn btn--secondary btn--sm" onClick={actions.leaveRoom}>
+            <Icon name="arrow-left" size={16} />
             <span>Keluar Room</span>
           </button>
 
-          <div className="mq-room-code-bar">
+          <div className="mq-topbar__actions">
+            <span className="badge badge--info">{room.players?.length || 1} / 3 Pemain</span>
             {onOpenShop && (
-              <button type="button" className="btn btn--secondary" onClick={onOpenShop}>
+              <button type="button" className="btn btn--secondary btn--sm" onClick={onOpenShop}>
                 <Icon name="bulb" size={16} />
                 <span>Hints: {me?.hintCount ?? ownedHints} · Toko</span>
               </button>
             )}
-            <span className="badge badge--info">{room.players?.length || 1} / 3 Pemain (Maks 3)</span>
-            <span className="muted">Kode Room:</span>
-            <strong className="code-text mq-code-pill">{room.code}</strong>
-            <button type="button" className="btn btn--primary" onClick={handleShareRoom}>
-              {shareFeedback ? `✓ ${shareFeedback}` : '🔗 Bagikan Link Room'}
-            </button>
-            <button type="button" className="btn btn--secondary" onClick={() => copyRoomCode(room.code)}>
-              {copied ? 'Tersalin!' : 'Salin Kode'}
-            </button>
           </div>
         </div>
+
+        <section className="card mq-lobby-code-card" aria-label="Kode Room">
+          <div className="mq-lobby-code-card__meta">
+            <span className="muted">Kode Room</span>
+            <strong className="code-text mq-code-pill">{room.code}</strong>
+            <span className="mq-lobby-code-card__hint muted">Maksimal 3 pemain · mulai otomatis saat semua siap</span>
+          </div>
+          <div className="mq-lobby-code-card__actions">
+            <button type="button" className="btn btn--primary btn--sm" onClick={handleShareRoom}>
+              {shareFeedback ? `✓ ${shareFeedback}` : '🔗 Bagikan Link'}
+            </button>
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => copyRoomCode(room.code)}>
+              {copied ? '✓ Tersalin!' : 'Salin Kode'}
+            </button>
+          </div>
+        </section>
 
         {error && <p className="alert alert--error" role="alert">{error}</p>}
         {notice && <p className="alert alert--info" role="status">{notice}</p>}
 
         {/* Duel Stage Preview di Lobby (Mendukung 2 hingga 3 Pemain) */}
         <section className="card card--focus mq-lobby-stage mq-lobby-stage--three" aria-label="Peserta Room">
-          <div className="mq-lobby-fighter">
-            {p0 ? (
-              <>
-                <div className="mq-lobby-fighter__user">
-                  <PlayerAvatar player={p0} size={36} />
-                  <div>
-                    <strong>{p0.name} {p0.userId === currentUser?.id ? '(Kamu)' : ''}</strong>
-                    <span className={`badge badge--${p0.ready ? 'success' : 'warning'}`}>
-                      {p0.ready ? 'SIAP BERTARUNG' : 'MEMILIH MONSTER'}
-                    </span>
-                  </div>
-                </div>
-                <MonsterSprite monsterId={p0.monsterId} animState="idle" facing="right" size={132} />
-                <div className="mq-lobby-fighter__monster">
-                  <strong>{getClientMonster(p0.monsterId).name}</strong>
-                  <span className={`mq-element-tag mq-element-tag--${getClientMonster(p0.monsterId).element}`}>
-                    {getClientMonster(p0.monsterId).elementLabel} · 100 HP
-                  </span>
-                </div>
-              </>
-            ) : (
-              <div className="mq-lobby-empty">Menunggu Pemain 1...</div>
-            )}
-          </div>
+          <LobbyFighterSlot
+            player={p0}
+            slotNumber={1}
+            facing="right"
+            currentUserId={currentUser?.id}
+            roomCode={room.code}
+          />
 
           <div className="mq-vs-badge" aria-hidden="true">VS</div>
 
-          <div className="mq-lobby-fighter">
-            {p1 ? (
-              <>
-                <div className="mq-lobby-fighter__user">
-                  <PlayerAvatar player={p1} size={36} />
-                  <div>
-                    <strong>{p1.name} {p1.userId === currentUser?.id ? '(Kamu)' : ''}</strong>
-                    <span className={`badge badge--${p1.ready ? 'success' : 'warning'}`}>
-                      {p1.ready ? 'SIAP BERTARUNG' : 'MEMILIH MONSTER'}
-                    </span>
-                  </div>
-                </div>
-                <MonsterSprite monsterId={p1.monsterId} animState="idle" facing="left" size={132} />
-                <div className="mq-lobby-fighter__monster">
-                  <strong>{getClientMonster(p1.monsterId).name}</strong>
-                  <span className={`mq-element-tag mq-element-tag--${getClientMonster(p1.monsterId).element}`}>
-                    {getClientMonster(p1.monsterId).elementLabel} · 100 HP
-                  </span>
-                </div>
-              </>
-            ) : (
-              <div className="mq-lobby-empty">
-                <span className="spinner" aria-hidden="true" />
-                <strong>Menunggu Pemain 2...</strong>
-                <p className="muted">Bagikan link atau kode room <strong>{room.code}</strong> kepada temanmu.</p>
-                <button type="button" className="btn btn--secondary btn--sm" style={{ marginTop: '8px' }} onClick={handleShareRoom}>
-                  🔗 {shareFeedback ? `✓ ${shareFeedback}` : 'Bagikan Link Room'}
-                </button>
-              </div>
-            )}
-          </div>
+          <LobbyFighterSlot
+            player={p1}
+            slotNumber={2}
+            facing="left"
+            currentUserId={currentUser?.id}
+            roomCode={room.code}
+            shareFeedback={shareFeedback}
+            onShareRoom={handleShareRoom}
+          />
 
-          <div className="mq-lobby-fighter">
-            {p2 ? (
-              <>
-                <div className="mq-lobby-fighter__user">
-                  <PlayerAvatar player={p2} size={36} />
-                  <div>
-                    <strong>{p2.name} {p2.userId === currentUser?.id ? '(Kamu)' : ''}</strong>
-                    <span className={`badge badge--${p2.ready ? 'success' : 'warning'}`}>
-                      {p2.ready ? 'SIAP BERTARUNG' : 'MEMILIH MONSTER'}
-                    </span>
-                  </div>
-                </div>
-                <MonsterSprite monsterId={p2.monsterId} animState="idle" facing="left" size={132} />
-                <div className="mq-lobby-fighter__monster">
-                  <strong>{getClientMonster(p2.monsterId).name}</strong>
-                  <span className={`mq-element-tag mq-element-tag--${getClientMonster(p2.monsterId).element}`}>
-                    {getClientMonster(p2.monsterId).elementLabel} · 100 HP
-                  </span>
-                </div>
-              </>
-            ) : (
-              <div className="mq-lobby-empty">
-                <strong>Slot Pemain 3 (Opsional)</strong>
-                <p className="muted">Maksimal 3 orang pemain. Pertandingan otomatis dimulai saat semua pemain di room klik Siap (min. 2 pemain).</p>
-              </div>
-            )}
-          </div>
+          <LobbyFighterSlot
+            player={p2}
+            slotNumber={3}
+            facing="left"
+            currentUserId={currentUser?.id}
+            roomCode={room.code}
+          />
         </section>
 
         {/* Pilih Monster di Lobby */}
@@ -667,7 +670,7 @@ export default function MonsterQuizScreen({
           </div>
 
           <div className="mq-lobby-footer">
-            <div className="turn-panel__toolbar" style={{ width: '100%', marginBottom: '0.5rem' }}>
+            <div className="turn-panel__toolbar mq-lobby-toolbar">
               <div className="reaction-row" role="group" aria-label="Kirim reaksi">
                 {REACTIONS.map(emoji => (
                   <button
@@ -699,7 +702,7 @@ export default function MonsterQuizScreen({
 
             <button
               type="button"
-              className={`btn btn--lg ${me?.ready ? 'btn--secondary' : 'btn--primary'}`}
+              className={`btn btn--lg mq-lobby-ready-btn ${me?.ready ? 'btn--secondary' : 'btn--primary'}`}
               onClick={() => actions.toggleReady(!me?.ready)}
             >
               <Icon name="swords" size={20} />
@@ -773,7 +776,7 @@ export default function MonsterQuizScreen({
             Ronde {room.match?.roundNo || 1} / {room.match?.maxRounds || 20}
           </span>
           {question && (
-            <span className="badge badge--brand">
+            <span className="badge badge--brand mq-battle__topic" title={`${question.categoryLabel} · ${question.topic}`}>
               {question.categoryLabel} · {question.topic}
             </span>
           )}
@@ -789,7 +792,7 @@ export default function MonsterQuizScreen({
           )}
           <button
             type="button"
-            className="btn btn--secondary"
+            className="btn btn--secondary btn--sm"
             onClick={() => (room.phase === 'finished' ? actions.leaveRoom() : setConfirmLeaveMatch(true))}
           >
             Keluar
@@ -1106,8 +1109,8 @@ export default function MonsterQuizScreen({
       )}
 
       {/* Bar Reaksi Emoticon & Tombol Obrolan (seperti JakLudo) */}
-      <section className="card mq-chat-bar" aria-label="Reaksi dan Obrolan Room" style={{ padding: '0.65rem 1rem' }}>
-        <div className="turn-panel__toolbar" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
+      <section className="card mq-chat-bar" aria-label="Reaksi dan Obrolan Room">
+        <div className="turn-panel__toolbar mq-chat-bar__toolbar">
           <div className="reaction-row" role="group" aria-label="Kirim reaksi">
             {REACTIONS.map(emoji => (
               <button

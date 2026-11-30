@@ -121,6 +121,18 @@ const ICON_PATHS = {
       <circle cx="12" cy="12" r="9" />
       <rect x="9" y="9" width="6" height="6" />
     </>
+  ),
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <polyline points="3 7 12 13 21 7" />
+    </>
+  ),
+  send: (
+    <>
+      <line x1="22" y1="2" x2="11" y2="13" />
+      <polygon points="22 2 15 22 11 13 2 9 22 2" />
+    </>
   )
 };
 

@@ -23,6 +23,8 @@ const chessEngine = require('../chess/engine');
 const chessStore = require('../chess/store');
 const snakesEngine = require('../snakes/engine');
 const snakesStore = require('../snakes/store');
+const emailQueue = require('../email/queue');
+const emailTransport = require('../email/transport');
 
 let url;
 
@@ -81,6 +83,10 @@ test('Admin CMS entry routes (/admin and /admin/users) serve built admin.html wi
   const resSub = await fetch(`${url}/admin/users`);
   assert.equal(resSub.status, 200);
   assert.equal(resSub.headers.get('x-robots-tag'), 'noindex, nofollow');
+
+  const resEmail = await fetch(`${url}/admin/email-queue`);
+  assert.equal(resEmail.status, 200);
+  assert.equal(resEmail.headers.get('x-robots-tag'), 'noindex, nofollow');
 });
 
 test('Admin CMS RBAC, User CRUD, Active Room Monitoring, and Financial Transactions', async () => {
@@ -867,4 +873,173 @@ test('Admin stealth live room spectator memantau 4 game realtime tanpa diketahui
       } catch {}
     }
   }
+});
+
+test('Email Queue Friend Notifications & Admin CMS Manual Resend Flow', async () => {
+  emailQueue.resetForTests();
+  emailQueue.startWorker();
+
+  const adminAuth = await registerPlayer('email_cms_admin');
+  await db.setUserRole(adminAuth.user.id, 'admin');
+  const alice = await registerPlayer('email_alice');
+  const bob = await registerPlayer('email_bob');
+
+  // Non-admin ditolak (403)
+  const forbiddenRes = await apiJson('/api/admin/email-queue', { token: alice.token });
+  assert.equal(forbiddenRes.status, 403);
+
+  // 1. Paksa transport error permanen saat Alice mengirim friend request ke Bob -> masuk status failed
+  emailTransport.setMemoryBehavior(() => {
+    const err = new Error('550 SMTP auth failed');
+    err.permanent = true;
+    throw err;
+  });
+
+  const frRes = await apiJson('/api/friends/request', {
+    method: 'POST',
+    token: alice.token,
+    body: { username: bob.user.username }
+  });
+  assert.equal(frRes.status, 200);
+  assert.equal(frRes.data.status, 'pending');
+
+  await emailQueue.waitUntilIdle(2000);
+
+  const failedList = await apiJson('/api/admin/email-queue?status=failed', { token: adminAuth.token });
+  assert.equal(failedList.status, 200);
+  const reqJob = failedList.data.items.find(j => j.type === 'friend_request' && j.toUserId === bob.user.id);
+  assert.ok(reqJob, 'email friend_request harus tercatat di antrean untuk Bob');
+  assert.equal(reqJob.toEmail, bob.user.email);
+  assert.equal(reqJob.status, 'failed');
+  assert.ok(reqJob.lastError.includes('550 SMTP auth failed'));
+
+  // Cek detail job di Admin CMS
+  const detailRes = await apiJson(`/api/admin/email-queue/${reqJob.id}`, { token: adminAuth.token });
+  assert.equal(detailRes.status, 200);
+  assert.ok(detailRes.data.job.html.includes(alice.user.username));
+
+  // 2. Pulihkan transport lalu Admin klik Kirim Ulang Manual (POST /api/admin/email-queue/:id/resend)
+  emailTransport.setMemoryBehavior(null);
+  const resendRes = await apiJson(`/api/admin/email-queue/${reqJob.id}/resend`, {
+    method: 'POST',
+    token: adminAuth.token,
+    body: { immediate: true }
+  });
+  assert.equal(resendRes.status, 200);
+  assert.equal(resendRes.data.sent, true);
+  assert.equal(resendRes.data.job.status, 'sent');
+  assert.ok(emailTransport.memoryOutbox.some(m => m.to === bob.user.email && m.subject.includes('ingin berteman')));
+
+  // 3. Bob menerima permintaan pertemanan -> email friend_accepted dikirim ke email Alice
+  const accRes = await apiJson(`/api/friends/${alice.user.id}/accept`, {
+    method: 'POST',
+    token: bob.token
+  });
+  assert.equal(accRes.status, 200);
+
+  await emailQueue.waitUntilIdle(2000);
+  const sentList = await apiJson('/api/admin/email-queue?status=sent&type=friend_accepted', { token: adminAuth.token });
+  assert.equal(sentList.status, 200);
+  const accJob = sentList.data.items.find(j => j.toUserId === alice.user.id);
+  assert.ok(accJob, 'email friend_accepted harus terkirim ke Alice');
+  assert.equal(accJob.toEmail, alice.user.email);
+  assert.ok(emailTransport.memoryOutbox.some(m => m.to === alice.user.email && m.subject.includes('menerima permintaan')));
+
+  // 4. Worker pause, cancel job pending, resend-failed bulk, & delete log
+  const pauseRes = await apiJson('/api/admin/email-queue/worker', {
+    method: 'POST',
+    token: adminAuth.token,
+    body: { action: 'pause' }
+  });
+  assert.equal(pauseRes.status, 200);
+  assert.equal(pauseRes.data.worker.paused, true);
+
+  emailTransport.setMemoryBehavior(() => {
+    const err = new Error('553 Mailbox blocked');
+    err.permanent = true;
+    throw err;
+  });
+  const bulkFailJob = emailQueue.enqueue({
+    type: 'friend_request',
+    toEmail: 'bulk_retry@playgo.test',
+    payload: { requesterName: 'A', requesterUsername: 'a', recipientName: 'Bulk' }
+  });
+  await apiJson('/api/admin/email-queue/process', { method: 'POST', token: adminAuth.token, body: {} });
+  assert.equal(emailQueue.getJob(bulkFailJob.job.id).status, 'failed');
+
+  emailTransport.setMemoryBehavior(null);
+  const bulkResendRes = await apiJson('/api/admin/email-queue/resend-failed', {
+    method: 'POST',
+    token: adminAuth.token,
+    body: {}
+  });
+  assert.equal(bulkResendRes.status, 200);
+  assert.equal(bulkResendRes.data.count, 1);
+
+  const extraPending = emailQueue.enqueue({
+    type: 'friend_request',
+    toEmail: 'cancel_me@playgo.test',
+    payload: { requesterName: 'A', requesterUsername: 'a', recipientName: 'Cancel' }
+  });
+  const cancelRes = await apiJson(`/api/admin/email-queue/${extraPending.job.id}/cancel`, {
+    method: 'POST',
+    token: adminAuth.token,
+    body: { reason: 'Uji batal' }
+  });
+  assert.equal(cancelRes.status, 200);
+  assert.equal(cancelRes.data.job.status, 'cancelled');
+
+  const delRes = await apiJson(`/api/admin/email-queue/${extraPending.job.id}`, {
+    method: 'DELETE',
+    token: adminAuth.token
+  });
+  assert.equal(delRes.status, 200);
+
+  // Resume worker kembali
+  const resumeRes = await apiJson('/api/admin/email-queue/worker', {
+    method: 'POST',
+    token: adminAuth.token,
+    body: { action: 'resume' }
+  });
+  assert.equal(resumeRes.status, 200);
+  assert.equal(resumeRes.data.worker.paused, false);
+
+  // 5. Backfill permintaan pertemanan pending eksisting dari Admin CMS
+  const legacyReq = await registerPlayer('legacy_req_sender');
+  const legacyTgt = await registerPlayer('legacy_req_target');
+  const legacyReqRes = await apiJson('/api/friends/request', {
+    method: 'POST',
+    token: legacyReq.token,
+    body: { username: legacyTgt.user.username }
+  });
+  assert.equal(legacyReqRes.status, 200);
+
+  // Hapus log antrean lama untuk mensimulasikan request tersebut dibuat sebelum fitur email ada
+  const queueBeforeBackfill = await apiJson('/api/admin/email-queue?q=legacy_req_target', { token: adminAuth.token });
+  assert.equal(queueBeforeBackfill.status, 200);
+  for (const job of queueBeforeBackfill.data.items) {
+    await emailQueue.waitUntilIdle(1500);
+    await apiJson(`/api/admin/email-queue/${job.id}`, { method: 'DELETE', token: adminAuth.token });
+  }
+
+  emailTransport.memoryOutbox.length = 0;
+  const backfillRes = await apiJson('/api/admin/email-queue/backfill-friend-requests', {
+    method: 'POST',
+    token: adminAuth.token,
+    body: {}
+  });
+  assert.equal(backfillRes.status, 200);
+  assert.equal(backfillRes.data.enqueued, 1);
+
+  await emailQueue.waitUntilIdle(2000);
+  assert.ok(emailTransport.memoryOutbox.some(m => m.to === legacyTgt.user.email && m.subject.includes('ingin berteman')));
+
+  // Panggil lagi backfill -> tidak ada duplikasi
+  const backfillAgain = await apiJson('/api/admin/email-queue/backfill-friend-requests', {
+    method: 'POST',
+    token: adminAuth.token,
+    body: {}
+  });
+  assert.equal(backfillAgain.status, 200);
+  assert.equal(backfillAgain.data.enqueued, 0);
 });

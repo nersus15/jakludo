@@ -5,6 +5,7 @@ const { registerAdminOverviewRoutes } = require('./overview');
 const { registerAdminUserRoutes } = require('./users');
 const { registerAdminRoomRoutes } = require('./rooms');
 const { registerAdminFinanceRoutes } = require('./finance');
+const { registerAdminEmailQueueRoutes } = require('./emailQueue');
 
 function registerAdminRoutes(api) {
   const router = express.Router();
@@ -13,6 +14,7 @@ function registerAdminRoutes(api) {
   registerAdminUserRoutes(router);
   registerAdminRoomRoutes(router);
   registerAdminFinanceRoutes(router);
+  registerAdminEmailQueueRoutes(router);
 
   api.use(router);
 }

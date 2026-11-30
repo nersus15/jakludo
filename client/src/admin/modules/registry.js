@@ -36,6 +36,15 @@ export const ADMIN_MODULES = [
     ready: true
   },
   {
+    id: 'email-queue',
+    path: '/admin/email-queue',
+    group: 'Operasional Inti',
+    label: 'Antrean Email',
+    subtitle: 'Kelola antrean notifikasi email pertemanan, pantau kegagalan, dan kirim ulang manual',
+    icon: 'mail',
+    ready: true
+  },
+  {
     id: 'catalog',
     path: '/admin/catalog',
     group: 'Modul Berikutnya',

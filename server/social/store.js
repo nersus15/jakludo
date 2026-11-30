@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const db = require('../db');
 const storage = require('../lib/storage');
 const media = require('../lib/media');
+const emailNotifications = require('../email/notifications');
 
 const LOCAL_SOCIAL_FILE = path.join(db.DATA_DIR, 'jakludo-social.json');
 
@@ -412,6 +413,7 @@ function requestFriend(userId, rawUsername) {
     emitToUser(userId, 'friends:changed');
     emitToUser(target.id, 'friends:changed');
     emitToUser(target.id, 'friend:accepted', { by: userSummary(userId) });
+    emailNotifications.notifyFriendAccepted({ accepterId: userId, requesterId: target.id });
     return { status: 'accepted', user: userSummary(target.id) };
   }
 
@@ -438,6 +440,7 @@ function requestFriend(userId, rawUsername) {
   emitToUser(userId, 'friends:changed');
   emitToUser(target.id, 'friends:changed');
   emitToUser(target.id, 'friend:request', { from: userSummary(userId) });
+  emailNotifications.notifyFriendRequest({ requesterId: userId, targetUserId: target.id, createdAt: now });
   return { status: 'pending', user: userSummary(target.id) };
 }
 
@@ -462,6 +465,7 @@ function acceptFriend(userId, otherUserId) {
   emitToUser(userId, 'friends:changed');
   emitToUser(otherUserId, 'friends:changed');
   emitToUser(otherUserId, 'friend:accepted', { by: userSummary(userId) });
+  emailNotifications.notifyFriendAccepted({ accepterId: userId, requesterId: otherUserId });
   return { success: true };
 }
 
@@ -477,6 +481,23 @@ function removeFriend(userId, otherUserId) {
   emitToUser(userId, 'friends:changed');
   emitToUser(otherUserId, 'friends:changed');
   return { success: true };
+}
+
+function listAllPendingFriendRequests() {
+  const list = [];
+  for (const f of state.friendships.values()) {
+    if (f.status !== 'pending' || !f.requesterId) continue;
+    const targetUserId = f.userLow === f.requesterId ? f.userHigh : f.userLow;
+    if (!targetUserId || targetUserId === f.requesterId) continue;
+    list.push({
+      requesterId: f.requesterId,
+      targetUserId,
+      createdAt: Number(f.createdAt) || 0,
+      updatedAt: Number(f.updatedAt) || Number(f.createdAt) || 0
+    });
+  }
+  list.sort((a, b) => a.createdAt - b.createdAt);
+  return list;
 }
 
 // ==========================================
@@ -1836,6 +1857,7 @@ module.exports = {
   emitToGroup,
   areFriends,
   listFriends,
+  listAllPendingFriendRequests,
   requestFriend,
   acceptFriend,
   removeFriend,

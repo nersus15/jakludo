@@ -5,6 +5,7 @@
 
 const db = require('../db');
 const emailQueue = require('./queue');
+const templates = require('./templates');
 
 function notifyFriendRequest({
   requesterId,
@@ -19,6 +20,8 @@ function notifyFriendRequest({
     if (!requester || !target || !target.email) {
       return { skipped: true, reason: !target?.email ? 'target_no_email' : 'user_not_found' };
     }
+    const platformUrl = templates.publicBaseUrl();
+    const logoUrl = templates.resolveLogoUrl({}, platformUrl);
     const ts = Number(createdAt);
     const dedupeKey = Number.isFinite(ts) && ts > 0
       ? `friend_request:${requester.id}:${target.id}:${ts}`
@@ -36,6 +39,8 @@ function notifyFriendRequest({
         requesterUsername: requester.username || '',
         recipientName: target.name || target.username || 'Pemain',
         recipientUsername: target.username || '',
+        platformUrl,
+        logoUrl,
         source
       }
     });
@@ -52,6 +57,8 @@ function notifyFriendAccepted({ accepterId, requesterId }) {
     if (!accepter || !requester || !requester.email) {
       return { skipped: true, reason: !requester?.email ? 'requester_no_email' : 'user_not_found' };
     }
+    const platformUrl = templates.publicBaseUrl();
+    const logoUrl = templates.resolveLogoUrl({}, platformUrl);
     return emailQueue.enqueue({
       type: 'friend_accepted',
       toEmail: requester.email,
@@ -63,7 +70,9 @@ function notifyFriendAccepted({ accepterId, requesterId }) {
         accepterName: accepter.name || accepter.username || 'Temanmu',
         accepterUsername: accepter.username || '',
         recipientName: requester.name || requester.username || 'Pemain',
-        recipientUsername: requester.username || ''
+        recipientUsername: requester.username || '',
+        platformUrl,
+        logoUrl
       }
     });
   } catch (err) {

@@ -24,7 +24,7 @@ test.after(() => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-test('template friend_request dan friend_accepted merender HTML aman dengan escaping XSS', () => {
+test('template friend_request dan friend_accepted merender logo PlayGo, tombol redirect platform, dan escaping XSS aman', () => {
   const reqTpl = templates.renderEmail('friend_request', {
     requesterName: '<script>alert(1)</script>',
     requesterUsername: 'hacker"x',
@@ -34,7 +34,11 @@ test('template friend_request dan friend_accepted merender HTML aman dengan esca
   assert.ok(!reqTpl.html.includes('<script>'));
   assert.ok(reqTpl.html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(reqTpl.html.includes('Budi &amp; Ani'));
+  assert.ok(reqTpl.html.includes('https://playgo.devgate.my.id/playgo-logo.jpg'));
+  assert.ok(reqTpl.html.includes('href="https://playgo.devgate.my.id"'));
+  assert.ok(reqTpl.html.includes('Buka PlayGo &amp; Lihat Permintaan'));
   assert.ok(reqTpl.text.includes('<script>alert(1)</script>'));
+  assert.ok(reqTpl.text.includes('https://playgo.devgate.my.id'));
 
   const accTpl = templates.renderEmail('friend_accepted', {
     accepterName: 'Sari',
@@ -43,7 +47,11 @@ test('template friend_request dan friend_accepted merender HTML aman dengan esca
   });
   assert.ok(accTpl.subject.includes('menerima permintaan pertemananmu'));
   assert.ok(accTpl.html.includes('sari_ok'));
+  assert.ok(accTpl.html.includes('https://playgo.devgate.my.id/playgo-logo.jpg'));
+  assert.ok(accTpl.html.includes('href="https://playgo.devgate.my.id"'));
+  assert.ok(accTpl.html.includes('Main Bareng di PlayGo'));
   assert.ok(accTpl.text.includes('Andi'));
+  assert.ok(accTpl.text.includes('https://playgo.devgate.my.id'));
 });
 
 test('enqueue, dedupe, pengiriman memory driver, dan retry exponential backoff saat gagal sementara', async () => {
@@ -219,6 +227,8 @@ test('notifyFriendRequest dan notifyFriendAccepted membaca data user di db dan a
   assert.equal(fr.enqueued, true);
   assert.equal(fr.job.toEmail, 'tgt1@playgo.test');
   assert.equal(fr.job.type, 'friend_request');
+  assert.equal(fr.job.payload.platformUrl, 'https://playgo.devgate.my.id');
+  assert.equal(fr.job.payload.logoUrl, 'https://playgo.devgate.my.id/playgo-logo.jpg');
 
   const fa = emailNotifications.notifyFriendAccepted({
     accepterId: uTgt.user.id,
@@ -227,6 +237,8 @@ test('notifyFriendRequest dan notifyFriendAccepted membaca data user di db dan a
   assert.equal(fa.enqueued, true);
   assert.equal(fa.job.toEmail, 'req1@playgo.test');
   assert.equal(fa.job.type, 'friend_accepted');
+  assert.equal(fa.job.payload.platformUrl, 'https://playgo.devgate.my.id');
+  assert.equal(fa.job.payload.logoUrl, 'https://playgo.devgate.my.id/playgo-logo.jpg');
 
   // Jika user tujuan tidak punya email (mis. akun bot/lama), harus skip tanpa error
   const skip = emailNotifications.notifyFriendRequest({
@@ -307,4 +319,63 @@ test('backfillPendingFriendRequests mengantrekan request lama yang pending saja 
   transport.setMemoryBehavior(null);
   const resAfterFail = await emailNotifications.backfillPendingFriendRequests({ triggeredBy: 'test_failed_2' });
   assert.equal(resAfterFail.enqueued, 0, 'request yang job-nya failed tidak boleh diduplikasi backfill');
+});
+
+test('transport menormalkan header anti-spam & resendJob me-refresh template terbaru', async () => {
+  emailQueue.resetForTests();
+  const prevFrom = process.env.EMAIL_FROM;
+  const prevSmtpUser = process.env.SMTP_USER;
+  const prevReplyTo = process.env.EMAIL_REPLY_TO;
+  process.env.EMAIL_FROM = 'noreply@devgate.my.id';
+  process.env.SMTP_USER = 'noreply@devgate.my.id';
+  delete process.env.EMAIL_REPLY_TO;
+
+  try {
+    transport.setMemoryBehavior(() => {
+      const err = new Error('550 Temporary block');
+      err.permanent = true;
+      throw err;
+    });
+
+    const enq = emailQueue.enqueue({
+      type: 'friend_request',
+      toEmail: 'uji@playgo.test',
+      payload: {
+        requesterName: 'Andi',
+        requesterUsername: 'andi_ok',
+        recipientName: 'Budi'
+      }
+    });
+    assert.equal(enq.enqueued, true);
+
+    emailQueue.startWorker();
+    await emailQueue.waitUntilIdle(1500);
+    assert.equal(emailQueue.getJob(enq.job.id).status, 'failed');
+
+    // Simulasikan konten job lama tanpa logo sebelum resend manual
+    transport.setMemoryBehavior(null);
+    const resendRes = await emailQueue.resendJob(enq.job.id, { adminUsername: 'idan', immediate: true });
+    assert.equal(resendRes.ok, true);
+    assert.equal(resendRes.sent, true);
+    assert.equal(resendRes.job.payload.logoUrl, 'https://playgo.devgate.my.id/playgo-logo.jpg');
+    assert.equal(resendRes.job.payload.platformUrl, 'https://playgo.devgate.my.id');
+    assert.ok(resendRes.job.html.includes('https://playgo.devgate.my.id/playgo-logo.jpg'));
+
+    const sentMail = transport.memoryOutbox[transport.memoryOutbox.length - 1];
+    assert.equal(sentMail.from, '"PlayGo" <noreply@devgate.my.id>');
+    assert.equal(sentMail.replyTo, '"PlayGo" <noreply@devgate.my.id>');
+    assert.ok(sentMail.messageId.endsWith('@devgate.my.id>'));
+    assert.equal(sentMail.envelope.from, 'noreply@devgate.my.id');
+    assert.equal(sentMail.envelope.to, 'uji@playgo.test');
+    assert.equal(sentMail.headers['Auto-Submitted'], 'auto-generated');
+    assert.equal(sentMail.headers['X-Auto-Response-Suppress'], 'OOF, AutoReply');
+    assert.equal(sentMail.headers['X-Entity-Ref-ID'], enq.job.id);
+  } finally {
+    if (prevFrom === undefined) delete process.env.EMAIL_FROM;
+    else process.env.EMAIL_FROM = prevFrom;
+    if (prevSmtpUser === undefined) delete process.env.SMTP_USER;
+    else process.env.SMTP_USER = prevSmtpUser;
+    if (prevReplyTo === undefined) delete process.env.EMAIL_REPLY_TO;
+    else process.env.EMAIL_REPLY_TO = prevReplyTo;
+  }
 });

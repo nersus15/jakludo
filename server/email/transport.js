@@ -6,6 +6,8 @@
 //   memory   -> disimpan di memori (default NODE_ENV=test, untuk pengujian)
 //   disabled -> selalu gagal permanen (default production tanpa SMTP; admin bisa kirim ulang setelah dikonfigurasi)
 
+const crypto = require('crypto');
+
 const memoryOutbox = [];
 let memoryBehavior = null; // (message) => void | throws, khusus test
 let smtpTransporter = null;
@@ -23,8 +25,47 @@ function getDriverName() {
   return 'log';
 }
 
+function extractEmailAddress(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  const match = str.match(/<([^>\s]+@[^>\s]+)>/);
+  if (match) return match[1].trim().toLowerCase();
+  const bare = str.replace(/^["']|["']$/g, '').trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(bare) ? bare.toLowerCase() : '';
+}
+
 function getFromAddress() {
-  return String(process.env.EMAIL_FROM || '').trim() || '"PlayGo" <no-reply@playgo.local>';
+  const displayName = String(process.env.EMAIL_FROM_NAME || 'PlayGo').replace(/["\r\n]/g, '').trim() || 'PlayGo';
+  const raw = String(process.env.EMAIL_FROM || '').trim();
+  if (raw) {
+    if (/<[^>\s]+@[^>\s]+>/.test(raw)) return raw;
+    const bare = extractEmailAddress(raw);
+    if (bare) return `"${displayName}" <${bare}>`;
+    return raw;
+  }
+  const smtpUser = extractEmailAddress(process.env.SMTP_USER);
+  if (smtpUser) return `"${displayName}" <${smtpUser}>`;
+  return `"${displayName}" <no-reply@playgo.local>`;
+}
+
+function getSenderDomain(fromHeader = getFromAddress()) {
+  const email = extractEmailAddress(fromHeader);
+  const domain = email.split('@')[1] || '';
+  if (domain && domain.includes('.') && !domain.endsWith('.local') && !domain.endsWith('.test')) {
+    return domain;
+  }
+  return 'playgo.devgate.my.id';
+}
+
+function getReplyToAddress(fromHeader = getFromAddress()) {
+  const custom = String(process.env.EMAIL_REPLY_TO || '').trim();
+  return custom || fromHeader;
+}
+
+function getEnvelopeFrom(fromHeader = getFromAddress()) {
+  const smtpUser = extractEmailAddress(process.env.SMTP_USER);
+  if (smtpUser) return smtpUser;
+  return extractEmailAddress(fromHeader);
 }
 
 function permanentError(message) {
@@ -42,10 +83,12 @@ function getSmtpTransporter() {
   }
   const port = Number(process.env.SMTP_PORT) || 587;
   const secure = process.env.SMTP_SECURE ? ['1', 'true', 'yes'].includes(String(process.env.SMTP_SECURE).toLowerCase()) : port === 465;
-  const signature = [process.env.SMTP_HOST, port, secure, process.env.SMTP_USER].join('|');
+  const senderDomain = getSenderDomain();
+  const signature = [process.env.SMTP_HOST, port, secure, process.env.SMTP_USER, senderDomain].join('|');
   if (!process.env.SMTP_HOST) throw permanentError('SMTP_HOST belum dikonfigurasi.');
   if (!smtpTransporter || smtpSignature !== signature) {
     smtpTransporter = nodemailer.createTransport({
+      name: senderDomain,
       host: process.env.SMTP_HOST,
       port,
       secure,
@@ -63,7 +106,28 @@ function getSmtpTransporter() {
 
 async function send(message) {
   const driver = getDriverName();
-  const mail = { from: getFromAddress(), ...message };
+  const { entityRefId = null, headers: customHeaders = {}, ...rest } = message || {};
+  const from = rest.from || getFromAddress();
+  const senderDomain = getSenderDomain(from);
+  const replyTo = rest.replyTo || getReplyToAddress(from);
+  const envelopeFrom = getEnvelopeFrom(from);
+  const messageId = rest.messageId || `<${crypto.randomUUID()}@${senderDomain}>`;
+
+  const headers = {
+    'Auto-Submitted': 'auto-generated',
+    'X-Auto-Response-Suppress': 'OOF, AutoReply',
+    ...(entityRefId ? { 'X-Entity-Ref-ID': String(entityRefId) } : {}),
+    ...(customHeaders && typeof customHeaders === 'object' ? customHeaders : {})
+  };
+
+  const mail = {
+    ...rest,
+    from,
+    replyTo,
+    messageId,
+    headers,
+    ...(envelopeFrom && rest.to ? { envelope: { from: envelopeFrom, to: rest.to } } : {})
+  };
 
   if (driver === 'disabled') {
     throw permanentError('Pengiriman email belum dikonfigurasi (set EMAIL_DRIVER=smtp dan SMTP_HOST). Kirim ulang setelah konfigurasi siap.');
@@ -71,19 +135,19 @@ async function send(message) {
 
   if (driver === 'memory') {
     if (memoryBehavior) memoryBehavior(mail);
-    const messageId = `<mem-${Date.now()}-${memoryOutbox.length}@playgo.test>`;
-    memoryOutbox.push({ ...mail, messageId, sentAt: Date.now() });
-    return { provider: 'memory', messageId };
+    const outId = mail.messageId || `<mem-${Date.now()}-${memoryOutbox.length}@playgo.test>`;
+    memoryOutbox.push({ ...mail, messageId: outId, sentAt: Date.now() });
+    return { provider: 'memory', messageId: outId };
   }
 
   if (driver === 'log') {
     console.log(`[EMAIL:log] To: ${mail.to} | Subject: ${mail.subject}\n${mail.text}`);
-    return { provider: 'log', messageId: `<log-${Date.now()}@playgo.local>` };
+    return { provider: 'log', messageId: mail.messageId || `<log-${Date.now()}@playgo.local>` };
   }
 
   try {
     const info = await getSmtpTransporter().sendMail(mail);
-    return { provider: 'smtp', messageId: info?.messageId || null };
+    return { provider: 'smtp', messageId: info?.messageId || mail.messageId || null };
   } catch (err) {
     if (err.permanent) throw err;
     // 5xx dari server SMTP = penolakan permanen (alamat tidak ada, auth ditolak, dll.); selain itu bisa dicoba lagi
@@ -108,6 +172,8 @@ module.exports = {
   send,
   describe,
   getDriverName,
+  getFromAddress,
+  getSenderDomain,
   // Hook pengujian
   memoryOutbox,
   setMemoryBehavior(fn) {

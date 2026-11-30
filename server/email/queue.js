@@ -326,7 +326,8 @@ async function processJob(job) {
       to: job.toEmail,
       subject: job.subject,
       html: job.html,
-      text: job.textBody
+      text: job.textBody,
+      entityRefId: job.id
     });
     const doneAt = Date.now();
     job.status = 'sent';
@@ -539,6 +540,19 @@ function listJobs({ status = 'all', type = 'all', q = '', page = 1, pageSize = 2
   };
 }
 
+function refreshRenderedContent(job) {
+  if (!job || !templates.EMAIL_TYPES.includes(job.type)) return;
+  const payload = job.payload && typeof job.payload === 'object' ? { ...job.payload } : {};
+  const platformUrl = templates.publicBaseUrl(payload.platformUrl);
+  if (!payload.platformUrl) payload.platformUrl = platformUrl;
+  if (!payload.logoUrl) payload.logoUrl = templates.resolveLogoUrl(payload, platformUrl);
+  const rendered = templates.renderEmail(job.type, payload);
+  job.payload = payload;
+  job.subject = rendered.subject;
+  job.html = rendered.html;
+  job.textBody = rendered.text;
+}
+
 async function resendJob(id, { adminUsername = 'admin', immediate = true } = {}) {
   const job = jobs.get(String(id || ''));
   if (!job) return { error: 'Antrean email tidak ditemukan.', status: 404 };
@@ -547,6 +561,7 @@ async function resendJob(id, { adminUsername = 'admin', immediate = true } = {})
   }
 
   const now = Date.now();
+  refreshRenderedContent(job);
   job.status = 'pending';
   job.attempts = 0;
   job.lastError = null;
@@ -576,6 +591,7 @@ function resendAllFailed({ adminUsername = 'admin', limit = 50 } = {}) {
   const now = Date.now();
   const ids = [];
   for (const job of failed) {
+    refreshRenderedContent(job);
     job.status = 'pending';
     job.attempts = 0;
     job.lastError = null;

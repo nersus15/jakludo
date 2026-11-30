@@ -6,6 +6,7 @@ import Toasts from './components/Toasts';
 import { ReconnectBar } from './components/NetworkStatus';
 import EmailReminderBanner from './components/EmailReminderBanner';
 import InstallGuide from './components/InstallGuide';
+import FloatingInstallButton from './components/FloatingInstallButton';
 import NotificationPrompt from './components/NotificationPrompt';
 import SocialOnboardingTour from './components/SocialOnboardingTour';
 import AvatarCropModal from './components/AvatarCropModal';
@@ -734,6 +735,21 @@ export default function App() {
         onOpenAuth={open('auth')}
       />
       <AudioSettingsModal isOpen={modal === 'audio'} onClose={close} />
+      <FloatingInstallButton
+        visible={
+          game.screen === 'home' &&
+          !quiz.room &&
+          !chess.room &&
+          !snakes.room &&
+          (gameMode === 'hub' || gameMode === 'ludo') &&
+          !modal &&
+          !profileUserId &&
+          !cropRequest &&
+          !pwa.installGuide
+        }
+        isInstalled={pwa.isInstalled}
+        onInstall={pwa.install}
+      />
       <InstallGuide platform={pwa.installGuide} onClose={pwa.closeInstallGuide} />
       <NotificationPrompt enabled={game.screen === 'home' && !modal && !profileUserId && !cropRequest && !pwa.installGuide} />
       <SocialOnboardingTour enabled={game.screen === 'home' && !modal && !profileUserId && !cropRequest && !pwa.installGuide} />

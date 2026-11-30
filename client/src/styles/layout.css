@@ -814,3 +814,153 @@ p.state-msg {
   text-align: center;
 }
 
+/* ==========================================================================
+   Floating Install Game (PWA) Button
+   ========================================================================== */
+.pwa-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--bottom-nav-space, 76px) + 10px);
+  z-index: 115;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    0 12px 28px rgba(15, 23, 42, 0.32),
+    0 4px 12px rgba(37, 99, 235, 0.35);
+  animation: pwa-fab-enter 0.28s var(--ease) both;
+}
+
+.pwa-fab__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 4px 6px 4px 2px;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.pwa-fab__btn:focus-visible,
+.pwa-fab__close:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.pwa-fab__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pwa-fab__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.pwa-fab__text strong {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.pwa-fab__sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+  white-space: nowrap;
+}
+
+.pwa-fab__close {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(15, 23, 42, 0.22);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.2s var(--ease);
+}
+
+.pwa-fab__close:hover {
+  background: rgba(15, 23, 42, 0.38);
+}
+
+.pwa-fab:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 16px 32px rgba(15, 23, 42, 0.36),
+    0 6px 16px rgba(37, 99, 235, 0.42);
+}
+
+@media (min-width: 768px) {
+  .pwa-fab {
+    right: 22px;
+    bottom: 24px;
+  }
+}
+
+@media (max-width: 420px) {
+  .pwa-fab {
+    right: 12px;
+    padding: 4px 5px 4px 8px;
+  }
+
+  .pwa-fab__icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .pwa-fab__text strong {
+    font-size: 12px;
+  }
+
+  .pwa-fab__sub {
+    display: none;
+  }
+}
+
+@keyframes pwa-fab-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pwa-fab,
+  .pwa-fab__close {
+    animation: none;
+    transition: none;
+  }
+
+  .pwa-fab:hover {
+    transform: none;
+  }
+}
+
+

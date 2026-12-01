@@ -21,12 +21,14 @@ let url;
 const clients = [];
 
 test.before(async () => {
+  quizEngine.setTimings();
+  assert.equal(quizEngine.getTimings().maxRounds, 15, 'Default jumlah soal per match harus 15');
   quizEngine.setTimings({
     countdownMs: 30,
     questionDurationMs: 250,
     roundTransitionMs: 40,
     disconnectGraceMs: 2000,
-    maxRounds: 20
+    maxRounds: 15
   });
   await new Promise(resolve => server.listen(0, resolve));
   url = `http://localhost:${server.address().port}`;
@@ -400,7 +402,7 @@ test('Skenario 14: Reconnect saat pertandingan berlangsung memulihkan state tanp
     questionDurationMs: 5000,
     roundTransitionMs: 40,
     disconnectGraceMs: 2000,
-    maxRounds: 20
+    maxRounds: 15
   });
 
   const u1 = await registerUser('reconA');

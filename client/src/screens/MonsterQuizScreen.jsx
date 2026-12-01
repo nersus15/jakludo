@@ -773,7 +773,7 @@ export default function MonsterQuizScreen({
       <header className="mq-battle__hud">
         <div className="mq-battle__hud-left">
           <span className="mq-round-pill">
-            Ronde {room.match?.roundNo || 1} / {room.match?.maxRounds || 20}
+            Ronde {room.match?.roundNo || 1} / {room.match?.maxRounds || 15}
           </span>
           {question && (
             <span className="badge badge--brand mq-battle__topic" title={`${question.categoryLabel} · ${question.topic}`}>

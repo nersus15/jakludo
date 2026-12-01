@@ -224,6 +224,7 @@ function registerEconomyRoutes(api) {
       success: true,
       skins,
       equippedSkinId: user ? economy.getUserSkinInventory(user.id).equippedSkinId : null,
+      skinEquipLocked: user ? economy.isUserInActiveLudoMatch(user.id) : false,
       wallet: user ? economy.formatWalletResponse(user.id) : null
     });
   }));

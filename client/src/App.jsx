@@ -355,6 +355,17 @@ export default function App() {
   const quizRoom = quiz.room;
   const chessRoom = chess.room;
   const snakesRoom = snakes.room;
+  const activeRoomGame =
+    game.screen === 'room' && game.room
+      ? 'ludo'
+      : quizRoom
+      ? 'quiz'
+      : chessRoom
+      ? 'chess'
+      : snakesRoom
+      ? 'snakes'
+      : null;
+  const inActiveLudoMatch = Boolean(inGame && !game.room?.winner && !game.me?.isOut);
   roomRef.current = {
     inRoom: game.screen === 'room',
     inGame,
@@ -510,6 +521,8 @@ export default function App() {
             initialGame={gameMode === 'quiz' || gameMode === 'chess' ? gameMode : 'all'}
             initialTab={shopFocus?.tab || null}
             initialSkinId={shopFocus?.skinId || null}
+            activeRoomGame={activeRoomGame}
+            inActiveLudoMatch={inActiveLudoMatch}
             onOpenAuth={open('auth')}
           />
         </Suspense>

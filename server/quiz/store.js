@@ -240,7 +240,7 @@ async function hydrateFromPostgres() {
     status: r.status,
     winnerUserId: r.winner_user_id || null,
     endReason: r.end_reason || 'knockout',
-    maxRounds: Number(r.max_rounds) || 20,
+    maxRounds: Number(r.max_rounds) || 15,
     roundsPlayed: Number(r.rounds_played) || 0,
     startedAt: Number(r.started_at) || now,
     finishedAt: Number(r.finished_at) || now,

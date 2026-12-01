@@ -1697,6 +1697,15 @@ function syncEquippedSkinToActiveRooms(userId) {
   }
 }
 
+function isUserInActiveLudoMatch(userId) {
+  try {
+    const roomStore = require('../game/store');
+    return typeof roomStore.isUserInActiveMatch === 'function' && roomStore.isUserInActiveMatch(userId);
+  } catch {
+    return false;
+  }
+}
+
 async function purchaseLudoSkin({ userId, skinId, idempotencyKey = null }) {
   const db = getDb();
   const user = db.findUserById(userId);
@@ -1847,6 +1856,12 @@ async function equipLudoSkin({ userId, skinId = null }) {
   const targetId = !skinId || skinId === 'default' || skinId === 'none' ? null : String(skinId);
 
   return withUserLock(userId, async () => {
+    if (isUserInActiveLudoMatch(userId)) {
+      throw makeError(
+        409,
+        'Skin bidak tidak dapat diganti saat pertandingan JakLudo sedang berlangsung. Selesaikan permainan terlebih dahulu.'
+      );
+    }
     if (targetId !== null) {
       const owned = state.ownedSkins.get(userId);
       if (!owned || !owned.has(targetId)) {
@@ -2357,6 +2372,7 @@ module.exports = {
   getUserSkinInventory,
   purchaseLudoSkin,
   equipLudoSkin,
+  isUserInActiveLudoMatch,
   updateEconomySettings,
   upsertDiamondPackage,
   upsertLudoSkin,

@@ -2476,3 +2476,89 @@ test('triggerTurn tidak menjadwalkan timer tumpang tindih saat passTimer masih a
   room.passTimer = null;
   assert.equal(fired, false);
 });
+
+
+test('pergantian skin bidak JakLudo ditolak (409) saat pertandingan berlangsung dan dibuka kembali setelah selesai', async () => {
+  const authA = await registerWithSkin('lock_a', 'classic_gold');
+  const authB = await registerWithSkin('lock_b', null);
+
+  // Beli skin kedua untuk authA agar bisa uji ganti skin
+  const buySecond = await fetch(`${url}/api/economy/skins/purchase`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authA.token}` },
+    body: JSON.stringify({ skinId: 'ruby_crystal' })
+  });
+  assert.equal(buySecond.status, 200);
+
+  const sockA = await connect();
+  const sockB = await connect();
+
+  sockA.emit('room:create', { token: authA.token });
+  const joinedA = await once(sockA, 'room:joined');
+  sockB.emit('room:join', { code: joinedA.code, token: authB.token });
+  await once(sockB, 'room:joined');
+
+  // Di lobby (!started) ganti skin masih diperbolehkan
+  const lobbySkinState = await fetch(`${url}/api/economy/skins`, {
+    headers: { Authorization: `Bearer ${authA.token}` }
+  }).then(r => r.json());
+  assert.equal(lobbySkinState.skinEquipLocked, false);
+
+  const eqLobby = await fetch(`${url}/api/economy/skins/equip`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authA.token}` },
+    body: JSON.stringify({ skinId: 'ruby_crystal' })
+  });
+  assert.equal(eqLobby.status, 200);
+
+  // Mulai pertandingan
+  const startPromise = waitForRoom(sockA, r => r.started === true);
+  sockA.emit('game:start');
+  await startPromise;
+
+  const room = rooms.get(joinedA.code);
+  clearTimeout(room.turnTimer);
+
+  const duringSkinState = await fetch(`${url}/api/economy/skins`, {
+    headers: { Authorization: `Bearer ${authA.token}` }
+  }).then(r => r.json());
+  assert.equal(duringSkinState.skinEquipLocked, true);
+
+  // Ganti skin maupun lepas skin ditolak dengan HTTP 409 selama match berjalan
+  const eqDuring = await fetch(`${url}/api/economy/skins/equip`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authA.token}` },
+    body: JSON.stringify({ skinId: 'classic_gold' })
+  });
+  assert.equal(eqDuring.status, 409);
+  const eqDuringBody = await eqDuring.json();
+  assert.match(eqDuringBody.error || '', /berlangsung/i);
+
+  const uneqDuring = await fetch(`${url}/api/economy/skins/equip`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authA.token}` },
+    body: JSON.stringify({ skinId: null })
+  });
+  assert.equal(uneqDuring.status, 409);
+  assert.equal(room.players[0].equippedSkin?.id, 'ruby_crystal');
+
+  // Selesaikan pertandingan -> setelah ada winner, skin bisa diganti lagi
+  const finishPromise = waitForRoom(sockA, r => r.winner === joinedA.playerId);
+  room.turn = 0;
+  room.dice = 1;
+  room.pawns[joinedA.playerId] = [43, 44, 44, 44];
+  sockA.emit('game:move', { pawn: 0 });
+  await finishPromise;
+
+  const afterSkinState = await fetch(`${url}/api/economy/skins`, {
+    headers: { Authorization: `Bearer ${authA.token}` }
+  }).then(r => r.json());
+  assert.equal(afterSkinState.skinEquipLocked, false);
+
+  const eqAfter = await fetch(`${url}/api/economy/skins/equip`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authA.token}` },
+    body: JSON.stringify({ skinId: 'classic_gold' })
+  });
+  assert.equal(eqAfter.status, 200);
+});

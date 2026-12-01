@@ -421,9 +421,20 @@ function stopAllTimers() {
   }
 }
 
+function isUserInActiveMatch(userId) {
+  if (!userId) return false;
+  for (const room of rooms.values()) {
+    if (!room.started || room.winner) continue;
+    const p = (room.players || []).find(pl => pl.userId === userId);
+    if (p && !p.isOut) return true;
+  }
+  return false;
+}
+
 function syncPlayerSkin(userId, equippedSkin) {
   if (!userId) return;
   for (const room of rooms.values()) {
+    if (room.started && !room.winner) continue;
     let changed = false;
     for (const p of room.players || []) {
       if (p.userId === userId) {
@@ -462,5 +473,6 @@ module.exports = {
   removeLobbyPlayer,
   cancelLobbyRemoval,
   holdLobbySeat,
-  syncPlayerSkin
+  syncPlayerSkin,
+  isUserInActiveMatch
 };

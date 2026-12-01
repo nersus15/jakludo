@@ -21,7 +21,7 @@ const DEFAULT_TIMINGS = {
   questionDurationMs: 15000,
   roundTransitionMs: 3200,
   disconnectGraceMs: 30000,
-  maxRounds: 20,
+  maxRounds: 15,
   botMatchmakingDelayMs: 5000
 };
 

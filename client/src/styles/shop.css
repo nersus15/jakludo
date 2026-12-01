@@ -3,20 +3,57 @@
 .shop-page {
   width: 100%;
   max-width: 980px;
+  min-width: 0;
   margin: 0 auto;
   padding: var(--space-3) var(--gutter) var(--space-6);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+  overflow-x: clip;
   animation: fade-in 0.16s var(--ease);
+}
+
+.shop-page > *,
+.shop-section > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .shop-page .card {
   padding: var(--space-3);
 }
 
+.shop-page .tx-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.shop-page .topup-va-display,
+.shop-page .topup-qr-container {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.shop-page .topup-va-number {
+  font-size: clamp(1rem, 4.8vw, 1.45rem);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.shop-page .topup-qr-image {
+  max-width: 100%;
+  height: auto;
+}
+
 /* ---------- Header & Saldo ---------- */
 .shop-topbar {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-3);
 }
 
@@ -25,6 +62,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .shop-topbar__left {
@@ -32,6 +70,7 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  flex: 1;
 }
 
 .shop-topbar__back {
@@ -41,6 +80,7 @@
 
 .shop-topbar__titles {
   min-width: 0;
+  flex: 1;
 }
 
 .shop-topbar__titles h1 {
@@ -57,6 +97,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .shop-balance-pill {
@@ -137,8 +178,12 @@
   z-index: 30;
   display: flex;
   gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: 6px !important;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   box-shadow: 0 4px 14px rgba(43, 36, 32, 0.08);
 }
@@ -194,6 +239,8 @@
   justify-content: space-between;
   gap: var(--space-2);
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .shop-feedback__close {
@@ -210,6 +257,8 @@
 
 .shop-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-3);
 }
 
@@ -219,6 +268,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .shop-active-skin__left {
@@ -226,6 +276,7 @@
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+  flex: 1;
 }
 
 .shop-active-skin__label {
@@ -237,22 +288,25 @@
 .shop-active-skin__name {
   font-size: var(--fs-sm);
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .shop-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .shop-filter-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  overflow-x: auto;
+  width: 100%;
   max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   padding-bottom: 2px;
   scrollbar-width: none;
 }
@@ -288,6 +342,7 @@
 
 .shop-search {
   width: 100%;
+  min-width: 0;
   min-height: 38px;
 }
 
@@ -299,12 +354,14 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .shop-skin-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  min-width: 0;
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1.5px solid var(--border);
@@ -328,8 +385,10 @@
 
 .shop-skin-card__preview-btn {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   width: 100%;
+  min-width: 0;
   padding: var(--space-3) var(--space-3) var(--space-2);
   border: 0;
   background: transparent;
@@ -339,10 +398,12 @@
 
 .shop-skin-card__top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
   min-height: 22px;
+  min-width: 0;
 }
 
 .shop-skin-card__medallion {
@@ -360,7 +421,9 @@
 
 .shop-skin-card__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+  min-width: 0;
 }
 
 .shop-skin-card__title {
@@ -369,6 +432,7 @@
   font-weight: 700;
   color: var(--text);
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .shop-skin-card__skill-pill {
@@ -377,6 +441,7 @@
   gap: 4px;
   width: fit-content;
   max-width: 100%;
+  min-width: 0;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: var(--surface-2);
@@ -399,6 +464,7 @@
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3) var(--space-3);
   border-top: 1px solid var(--border);
+  min-width: 0;
 }
 
 .shop-skin-card__price {
@@ -417,6 +483,8 @@
 /* ---------- Item Game ---------- */
 .shop-group-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-3);
 }
 
@@ -425,6 +493,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .shop-group-card__desc {
@@ -439,6 +508,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .shop-item-card {
@@ -449,12 +519,14 @@
   border-radius: var(--radius-md);
   background: var(--surface-2);
   border: 1px solid var(--border);
+  min-width: 0;
 }
 
 .shop-item-card__head {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .shop-item-card__titles {
@@ -489,12 +561,23 @@
 /* ---------- Top-Up Diamonds & Coins ---------- */
 .shop-topup-wrap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-4);
 }
 
 .shop-topup-header {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-2);
+}
+
+.shop-topup-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--space-3);
 }
 
 .shop-topup-subtitle {
@@ -504,7 +587,8 @@
 
 .shop-segment {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
   gap: 4px;
   padding: 4px;
   border-radius: var(--radius-sm);
@@ -517,6 +601,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-width: 0;
   min-height: 40px;
   padding: 6px var(--space-2);
   border: 0;
@@ -524,6 +609,9 @@
   background: transparent;
   color: var(--text-2);
   font: 600 var(--fs-sm) var(--font-display);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   transition: background-color 0.14s var(--ease), color 0.14s var(--ease);
 }
 
@@ -537,18 +625,21 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .shop-pkg-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  min-width: 0;
   background: var(--surface-2) !important;
   border: 1.5px solid var(--border);
 }
 
 .shop-pkg-card__top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -562,6 +653,7 @@
   border-radius: var(--radius-sm);
   background: var(--surface);
   border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .shop-pkg-card__icon.is-diamonds {
@@ -575,12 +667,14 @@
 .shop-pkg-card__info {
   display: grid;
   gap: 2px;
+  min-width: 0;
 }
 
 .shop-pkg-card__qty {
   font-family: var(--font-display);
   font-size: var(--fs-md);
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .shop-pkg-card__sub {
@@ -606,14 +700,17 @@
 /* ---------- Modal Pilih Metode Pembayaran ---------- */
 .shop-checkout-modal {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-3);
 }
 
 .shop-checkout-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
   padding: var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -644,6 +741,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   padding: var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -669,6 +767,7 @@
 .shop-method-tile__label {
   font-size: var(--fs-xs);
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .shop-checkout-note {
@@ -678,6 +777,8 @@
 /* ---------- Layar Instruksi Pembayaran ---------- */
 .shop-pay-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-3);
 }
 
@@ -727,8 +828,10 @@
 
 .shop-pay-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   text-align: center;
+  min-width: 0;
   gap: var(--space-3);
   padding: var(--space-4);
   border-radius: var(--radius-md);
@@ -742,6 +845,7 @@
   gap: var(--space-2);
   width: 100%;
   max-width: 420px;
+  min-width: 0;
 }
 
 .shop-qr-caption {
@@ -766,6 +870,8 @@
 /* ---------- Pesanan Pending, Riwayat, KPI & Referral ---------- */
 .shop-pending-box {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-3);
   border-color: var(--warning) !important;
 }
@@ -786,11 +892,13 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .shop-kpi {
   display: grid;
   gap: 4px;
+  min-width: 0;
 }
 
 .shop-kpi span {
@@ -801,10 +909,13 @@
   font-family: var(--font-display);
   font-size: var(--fs-md);
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .shop-referral-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-3);
 }
 
@@ -854,11 +965,15 @@
 
 .shop-history-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-3);
 }
 
 .shop-history-card__head {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-2);
 }
 
@@ -873,6 +988,8 @@
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-2);
 }
 
@@ -882,6 +999,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  min-width: 0;
   padding: var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -906,10 +1024,12 @@
 .shop-history-item__desc {
   font-size: var(--fs-sm);
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .shop-history-item__meta {
   font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
 }
 
 .shop-history-item__id {
@@ -935,6 +1055,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
   background: var(--info-soft) !important;
   border-color: rgba(29, 78, 216, 0.28) !important;
   color: var(--info);
@@ -946,12 +1067,73 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0;
+  min-width: 0;
   font-size: var(--fs-sm);
 }
 
 /* ---------- Breakpoints Responsif ---------- */
 @media (max-width: 479px) {
+  .shop-page {
+    padding: var(--space-2) 12px var(--space-5);
+    gap: var(--space-2);
+  }
+
+  .shop-page .card {
+    padding: 12px;
+  }
+
+  .shop-topbar__titles p {
+    display: none;
+  }
+
+  .shop-balance-pill {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .shop-balance-pill__icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .shop-balance-pill__meta strong {
+    font-size: 0.95rem;
+  }
+
+  .shop-balance-pill__add {
+    width: 28px;
+    height: 28px;
+    font-size: 0.95rem;
+  }
+
+  .shop-tabs {
+    top: 60px;
+    padding: 4px !important;
+    gap: 4px;
+  }
+
+  .shop-tabs__btn {
+    padding: 6px 8px;
+    font-size: 0.78rem;
+    gap: 4px;
+    min-height: 38px;
+  }
+
+  .shop-active-skin {
+    flex-wrap: wrap;
+  }
+
+  .shop-skin-grid,
+  .shop-pkg-grid {
+    gap: 8px;
+  }
+
+  .shop-skin-card__preview-btn {
+    padding: 10px 10px 8px;
+  }
+
   .shop-skin-card__foot {
+    padding: 8px 10px 10px;
     flex-direction: column;
     align-items: stretch;
   }
@@ -960,8 +1142,17 @@
     width: 100%;
   }
 
+  .shop-segment__btn {
+    font-size: 0.78rem;
+    padding: 6px;
+  }
+
   .shop-method-grid {
     grid-template-columns: 1fr;
+  }
+
+  .shop-pay-body {
+    padding: 12px;
   }
 
   .shop-pay-summary__amount {
@@ -975,9 +1166,28 @@
   .shop-pay-actions .btn {
     width: 100%;
   }
+
+  .shop-history-item__main {
+    flex: 1 1 100%;
+  }
+
+  .shop-history-item__actions {
+    width: 100%;
+  }
+
+  .shop-referral-card__actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 @media (min-width: 640px) {
+  .shop-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
   .shop-search {
     width: 220px;
   }

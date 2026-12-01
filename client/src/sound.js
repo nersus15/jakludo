@@ -1002,6 +1002,199 @@ class SoundManager {
     osc.start(now);
     osc.stop(now + 0.26);
   }
+
+  // Efek suara roda Daily Roulette berputar: whoosh awal + klik pasak melambat sinkron kurva spin
+  // Mengembalikan fungsi stop() agar suara bisa dipotong rapi bila modal ditutup di tengah putaran.
+  playRouletteSpin(durationMs = 2800) {
+    if (this.sfxMuted || this.sfxVolume <= 0) return () => {};
+    this.hasUnlocked = true;
+    this.init();
+    const tools = this.sfxTools();
+    if (!tools || !this.ctx) return () => {};
+
+    const ctx = this.ctx;
+    const now = ctx.currentTime + 0.01;
+    const spinBus = ctx.createGain();
+    spinBus.gain.setValueAtTime(1, now);
+    spinBus.connect(tools.out);
+
+    // 1. Embusan udara halus saat roda mulai dilepas
+    tools.synth.noise({
+      t: now,
+      dur: 0.55,
+      gain: 0.06,
+      type: 'bandpass',
+      f: 420,
+      f2: 1200,
+      q: 1.6,
+      out: spinBus,
+      attack: 0.03
+    });
+
+    // 2. Ketukan pasak kayu/pelatuk mengikuti perlambatan kurva cubic-bezier(0.16, 0.88, 0.22, 1)
+    const totalTicks = 28;
+    const maxSec = Math.max(0.8, (Number(durationMs) / 1000) * 0.96);
+    for (let i = 0; i < totalTicks; i++) {
+      const u = i / (totalTicks - 1);
+      const offset = maxSec * (0.28 * u + 0.72 * Math.pow(u, 2.5));
+      const t = now + offset;
+      const baseFreq = 940 - u * 240;
+
+      // Klik kayu renyah pada tiap pasak
+      tools.synth.tone({
+        t,
+        f: baseFreq,
+        f2: baseFreq * 0.42,
+        dur: 0.032,
+        type: 'triangle',
+        gain: 0.14 + u * 0.06,
+        attack: 0.002,
+        out: spinBus
+      });
+
+      // Ketukan pelatuk mekanis ringan
+      tools.synth.noise({
+        t,
+        dur: 0.016,
+        gain: 0.06 + u * 0.03,
+        type: 'bandpass',
+        f: 2400 - u * 500,
+        q: 2.2,
+        out: spinBus,
+        attack: 0.001
+      });
+    }
+
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      try {
+        const stopAt = ctx.currentTime;
+        spinBus.gain.cancelScheduledValues(stopAt);
+        spinBus.gain.setTargetAtTime(0.0001, stopAt, 0.012);
+        setTimeout(() => {
+          try {
+            spinBus.disconnect();
+          } catch {
+            // abaikan
+          }
+        }, 60);
+      } catch {
+        // abaikan bila konteks audio sudah tertutup
+      }
+    };
+  }
+
+  // Musik fanfare kemenangan meriah saat pemain memperoleh hadiah Weekly Rewards
+  playRewardVictoryFanfare(tier = 'normal') {
+    if (this.sfxMuted || this.sfxVolume <= 0) return;
+    this.hasUnlocked = true;
+    this.init();
+    const tools = this.sfxTools();
+    if (!tools || !this.ctx) {
+      this.playWin();
+      return;
+    }
+
+    const { tone, noise } = tools.synth;
+    const t0 = this.ctx.currentTime + 0.02;
+    const isJackpot = tier === 'jackpot';
+
+    // 1. Melodi fanfare brass/synth utama ke bus reverb agar megah
+    const melody = [
+      { time: 0.0, f: 523.25, dur: 0.14, gain: 0.22 },   // C5
+      { time: 0.11, f: 659.25, dur: 0.14, gain: 0.22 },  // E5
+      { time: 0.22, f: 783.99, dur: 0.14, gain: 0.23 },  // G5
+      { time: 0.34, f: 1046.5, dur: 0.34, gain: 0.27 },  // C6
+      { time: 0.65, f: 783.99, dur: 0.12, gain: 0.22 },  // G5
+      { time: 0.76, f: 880.0, dur: 0.12, gain: 0.23 },   // A5
+      { time: 0.87, f: 987.77, dur: 0.12, gain: 0.24 }   // B5
+    ];
+
+    melody.forEach(n => {
+      const t = t0 + n.time;
+      tone({ t, f: n.f, dur: n.dur, type: 'triangle', gain: n.gain, attack: 0.01, out: tools.verb });
+      tone({
+        t,
+        f: n.f * 0.5,
+        dur: n.dur,
+        type: 'sawtooth',
+        gain: n.gain * 0.45,
+        attack: 0.015,
+        filter: { type: 'lowpass', f: 1400, f2: 2400, q: 1.1 },
+        out: tools.verb
+      });
+    });
+
+    // Akor penutup C mayor klimaks (+ harmonik atas khusus tier jackpot)
+    const finaleTime = t0 + 0.99;
+    const chord = isJackpot
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0]
+      : [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+
+    chord.forEach((f, idx) => {
+      const g = idx >= 4 ? 0.14 : 0.2;
+      tone({ t: finaleTime, f, dur: 1.15, type: 'triangle', gain: g, attack: 0.018, out: tools.verb });
+      if (idx < 3) {
+        tone({
+          t: finaleTime,
+          f,
+          dur: 1.1,
+          type: 'sawtooth',
+          gain: 0.09,
+          attack: 0.025,
+          filter: { type: 'lowpass', f: 1600, f2: 2600, q: 1 },
+          out: tools.verb
+        });
+      }
+    });
+
+    // 2. Bass hangat & perkusi penanda klimaks (langsung ke output SFX kering)
+    [
+      { time: 0.0, f: 130.81, dur: 0.32, gain: 0.26 }, // C3
+      { time: 0.34, f: 98.0, dur: 0.32, gain: 0.24 }, // G2
+      { time: 0.99, f: 130.81, dur: 0.95, gain: 0.3 } // C3 panjang
+    ].forEach(b => {
+      const t = t0 + b.time;
+      tone({ t, f: b.f, dur: b.dur, type: 'triangle', gain: b.gain, attack: 0.012, out: tools.out });
+      tone({ t, f: b.f * 0.5, dur: b.dur, type: 'sine', gain: b.gain * 0.65, attack: 0.012, out: tools.out });
+    });
+
+    // Mini snare roll menuju puncak akor + cymbal shimmer
+    [0.84, 0.9, 0.95].forEach((offset, idx) => {
+      noise({
+        t: t0 + offset,
+        dur: 0.055,
+        gain: 0.11 + idx * 0.03,
+        type: 'bandpass',
+        f: 1650 + idx * 250,
+        q: 1.4,
+        out: tools.out,
+        attack: 0.002
+      });
+    });
+    noise({
+      t: finaleTime,
+      dur: 0.85,
+      gain: 0.08,
+      type: 'highpass',
+      f: 6200,
+      q: 0.9,
+      out: tools.out,
+      attack: 0.01
+    });
+
+    // 3. Kaskade lonceng kristal / kilau koin berkilauan di akhir
+    const sparkles = isJackpot
+      ? [1046.5, 1318.51, 1567.98, 1975.53, 2093.0, 2637.02]
+      : [1046.5, 1318.51, 1567.98, 1975.53, 2093.0];
+    sparkles.forEach((f, idx) => {
+      const t = finaleTime + 0.07 + idx * 0.11;
+      tone({ t, f, dur: 0.42, type: 'sine', gain: 0.15, attack: 0.006, out: tools.verb });
+      tone({ t, f: f * 2, dur: 0.24, type: 'triangle', gain: 0.05, attack: 0.005, out: tools.verb });
+    });
+  }
 }
 
 export const sound = new SoundManager();

@@ -31,6 +31,55 @@ function formatDateId(iso, tz = 'Asia/Jakarta') {
   }
 }
 
+const DEFAULT_REWARD_IMG = {
+  coins: '/rewards/coin-jackpot.svg',
+  diamonds: '/rewards/diamond.svg',
+  mystery_box: '/rewards/mystery-box.svg',
+  jakludo_skin: '/rewards/skin-permanent.svg',
+  temp_jakludo_skin: '/rewards/skin-trial.svg',
+  daily_spin: '/rewards/daily-spin.svg'
+};
+
+function getDefaultRewardImage(rewardType) {
+  return DEFAULT_REWARD_IMG[rewardType] || '/rewards/coin-jackpot.svg';
+}
+
+function isHighTierReward(claim) {
+  if (!claim) return false;
+  if (['diamonds', 'jakludo_skin', 'temp_jakludo_skin', 'mystery_box'].includes(claim.rewardType)) {
+    return true;
+  }
+  return /jackpot|mega|rare|langka|diamond/i.test(String(claim.rewardName || ''));
+}
+
+function formatRewardQuantity(claim) {
+  const qty = Number(claim?.rewardQuantity || 0);
+  const type = claim?.rewardType;
+  if (type === 'coins' && qty > 0) return `+${qty.toLocaleString('id-ID')} Coins`;
+  if (type === 'diamonds' && qty > 0) return `+${qty.toLocaleString('id-ID')} Diamond${qty > 1 ? 's' : ''}`;
+  if (type === 'mystery_box') return `${Math.max(1, qty)}x Mystery Box`;
+  if (type === 'jakludo_skin') return 'Skin Permanen';
+  if (type === 'temp_jakludo_skin') return 'Skin Trial';
+  if (type === 'daily_spin') return `${Math.max(1, qty)}x Daily Spin`;
+  return qty > 0 ? `+${qty.toLocaleString('id-ID')}` : '';
+}
+
+const CONFETTI_COLORS = ['#f59e0b', '#ec4899', '#38bdf8', '#22c55e', '#a855f7', '#fb7185', '#facc15'];
+const CONFETTI_PIECES = Array.from({ length: 26 }, (_, idx) => {
+  const angleRad = ((idx / 26) * Math.PI * 2) + ((idx % 3) - 1) * 0.14;
+  const dist = 105 + (idx % 5) * 28;
+  return {
+    id: idx,
+    tx: `${Math.round(Math.cos(angleRad) * dist)}px`,
+    ty: `${Math.round(Math.sin(angleRad) * dist - 22)}px`,
+    rot: `${(idx % 2 === 0 ? 1 : -1) * (200 + (idx % 6) * 65)}deg`,
+    delay: `${(idx % 5) * 45}ms`,
+    dur: `${900 + (idx % 4) * 180}ms`,
+    color: CONFETTI_COLORS[idx % CONFETTI_COLORS.length],
+    size: idx % 3 === 0 ? 'lg' : idx % 3 === 1 ? 'pill' : 'sq'
+  };
+});
+
 export default function WeeklyRewardsModal({
   isOpen,
   onClose,
@@ -48,8 +97,11 @@ export default function WeeklyRewardsModal({
   const [claimingStreak, setClaimingStreak] = useState(false);
   const [wheelDeg, setWheelDeg] = useState(0);
   const [rewardBanner, setRewardBanner] = useState(null);
+  const [celebration, setCelebration] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const spinTimerRef = useRef(null);
+  const spinStopRef = useRef(null);
+  const celebrationBtnRef = useRef(null);
 
   const loadStatus = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
@@ -70,14 +122,35 @@ export default function WeeklyRewardsModal({
   }, [authToken]);
 
   useEffect(() => {
-    if (!isOpen) return undefined;
+    if (!isOpen) {
+      spinStopRef.current?.();
+      spinStopRef.current = null;
+      setCelebration(null);
+      return undefined;
+    }
     loadStatus();
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => {
       clearInterval(timer);
       if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
+      spinStopRef.current?.();
+      spinStopRef.current = null;
     };
   }, [isOpen, loadStatus]);
+
+  useEffect(() => {
+    if (!celebration) return undefined;
+    celebrationBtnRef.current?.focus();
+    const onKeyDown = e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setCelebration(null);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [celebration]);
 
   const availableTabs = useMemo(() => {
     if (!status?.features) return [];
@@ -166,23 +239,34 @@ export default function WeeklyRewardsModal({
         return base + 360 * 5 + (360 - targetCenter);
       });
 
+      spinStopRef.current?.();
+      spinStopRef.current = sound.playRouletteSpin(2800);
+
       spinTimerRef.current = setTimeout(() => {
+        spinStopRef.current = null;
         setSpinning(false);
         setStatus(prev => (data.status ? { success: true, ...data.status } : prev));
-        setRewardBanner({
+        const tier = isHighTierReward(data.claim) ? 'jackpot' : 'normal';
+        const rewardData = {
           title: data.claim?.rewardName || 'Hadiah Diterima!',
           source: 'Daily Roulette',
           rewardType: data.claim?.rewardType,
           quantity: data.claim?.rewardQuantity,
-          imageUrl: data.claim?.metadata?.imageUrl || slots[winIdx]?.imageUrl || '',
-          extra: data.streakClaims?.find(c => c.source === 'streak_bonus' || c.rewardType === 'mystery_box')
-        });
-        sound.playWin();
+          quantityLabel: formatRewardQuantity(data.claim),
+          imageUrl: data.claim?.metadata?.imageUrl || slots[winIdx]?.imageUrl || getDefaultRewardImage(data.claim?.rewardType),
+          extra: data.streakClaims?.find(c => c.source === 'streak_bonus' || c.rewardType === 'mystery_box'),
+          tier
+        };
+        setRewardBanner(rewardData);
+        setCelebration(rewardData);
+        sound.playRewardVictoryFanfare(tier);
         if (data.user && onRewardClaimed) {
           onRewardClaimed(data.user);
         }
       }, 2800);
     } catch (err) {
+      spinStopRef.current?.();
+      spinStopRef.current = null;
       setSpinning(false);
       setError(err.message);
     }
@@ -213,13 +297,21 @@ export default function WeeklyRewardsModal({
         throw new Error(data?.error || 'Gagal mencatat login streak hari ini.');
       }
       setStatus(prev => (data.status ? { success: true, ...data.status } : prev));
-      setRewardBanner({
-        title: data.claims?.[0]?.rewardName || 'Login Streak Tercatat!',
+      const firstClaim = data.claims?.[0];
+      const tier = isHighTierReward(firstClaim) ? 'jackpot' : 'normal';
+      const rewardData = {
+        title: firstClaim?.rewardName || 'Login Streak Tercatat!',
         source: 'Weekly Login Streak',
-        rewardType: data.claims?.[0]?.rewardType,
-        quantity: data.claims?.[0]?.rewardQuantity
-      });
-      sound.playWin();
+        rewardType: firstClaim?.rewardType,
+        quantity: firstClaim?.rewardQuantity,
+        quantityLabel: formatRewardQuantity(firstClaim),
+        imageUrl: firstClaim?.metadata?.imageUrl || getDefaultRewardImage(firstClaim?.rewardType || 'daily_spin'),
+        extra: data.claims?.find(c => c.source === 'streak_bonus' || c.rewardType === 'mystery_box'),
+        tier
+      };
+      setRewardBanner(rewardData);
+      setCelebration(rewardData);
+      sound.playRewardVictoryFanfare(tier);
       if (data.user && onRewardClaimed) {
         onRewardClaimed(data.user);
       }
@@ -255,14 +347,19 @@ export default function WeeklyRewardsModal({
         throw new Error(data?.error || 'Gagal membuka Mystery Box.');
       }
       setStatus(prev => (data.status ? { success: true, ...data.status } : prev));
-      setRewardBanner({
+      const tier = isHighTierReward(data.claim) ? 'jackpot' : 'normal';
+      const rewardData = {
         title: data.claim?.rewardName || 'Hadiah Mystery Box!',
         source: 'Mystery Box',
         rewardType: data.claim?.rewardType,
         quantity: data.claim?.rewardQuantity,
-        imageUrl: '/rewards/mystery-box.svg'
-      });
-      sound.playWin();
+        quantityLabel: formatRewardQuantity(data.claim),
+        imageUrl: data.claim?.metadata?.imageUrl || getDefaultRewardImage(data.claim?.rewardType || 'mystery_box'),
+        tier
+      };
+      setRewardBanner(rewardData);
+      setCelebration(rewardData);
+      sound.playRewardVictoryFanfare(tier);
       if (data.user && onRewardClaimed) {
         onRewardClaimed(data.user);
       }
@@ -436,7 +533,7 @@ export default function WeeklyRewardsModal({
 
                 <div className="wr-roulette-grid">
                   <div className="wr-wheel-wrap">
-                    <div className="wr-wheel-stage">
+                    <div className={`wr-wheel-stage ${spinning ? 'is-spinning' : ''}`}>
                       <div className="wr-wheel-pointer" aria-hidden="true" />
                       <div
                         className="wr-wheel"
@@ -663,6 +760,100 @@ export default function WeeklyRewardsModal({
               </section>
             )}
           </>
+        )}
+
+        {celebration && (
+          <div
+            className="wr-celebration-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Selamat! Hadiah Weekly Rewards Didapat"
+            onMouseDown={e => {
+              if (e.target === e.currentTarget) {
+                sound.playClick();
+                setCelebration(null);
+              }
+            }}
+          >
+            <div className={`wr-celebration-card ${celebration.tier === 'jackpot' ? 'wr-celebration-card--jackpot' : ''}`}>
+              <div className="wr-confetti-layer" aria-hidden="true">
+                {CONFETTI_PIECES.map(piece => (
+                  <span
+                    key={piece.id}
+                    className={`wr-confetti-piece wr-confetti-piece--${piece.size}`}
+                    style={{
+                      '--tx': piece.tx,
+                      '--ty': piece.ty,
+                      '--rot': piece.rot,
+                      '--delay': piece.delay,
+                      '--dur': piece.dur,
+                      background: piece.color
+                    }}
+                  />
+                ))}
+              </div>
+
+              <div className="wr-celebration-top">
+                <span className="wr-celebration-source">{celebration.source}</span>
+                {celebration.tier === 'jackpot' && (
+                  <span className="wr-celebration-jackpot">Hadiah Spesial</span>
+                )}
+              </div>
+
+              <h3 className="wr-celebration-heading">
+                {celebration.tier === 'jackpot' ? 'Jackpot Didapat!' : 'Selamat, Hadiah Masuk!'}
+              </h3>
+
+              <div className="wr-celebration-stage" aria-hidden="true">
+                <div className="wr-celebration-rays" />
+                <div className="wr-celebration-glow" />
+                <svg className="wr-celebration-spark wr-celebration-spark--tl" viewBox="0 0 24 24">
+                  <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z" fill="currentColor" />
+                </svg>
+                <svg className="wr-celebration-spark wr-celebration-spark--tr" viewBox="0 0 24 24">
+                  <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z" fill="currentColor" />
+                </svg>
+                <svg className="wr-celebration-spark wr-celebration-spark--bl" viewBox="0 0 24 24">
+                  <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z" fill="currentColor" />
+                </svg>
+                <div className="wr-celebration-emblem">
+                  <img
+                    src={celebration.imageUrl || '/rewards/coin-jackpot.svg'}
+                    alt=""
+                    className="wr-celebration-img"
+                  />
+                </div>
+              </div>
+
+              <strong className="wr-celebration-title">{celebration.title}</strong>
+
+              {celebration.quantityLabel && (
+                <span className="wr-celebration-qty">{celebration.quantityLabel}</span>
+              )}
+
+              {celebration.extra && (
+                <div className="wr-celebration-extra">
+                  Bonus terbuka: <strong>{celebration.extra.rewardName}</strong>
+                </div>
+              )}
+
+              <p className="wr-celebration-note">
+                Hadiah sudah otomatis ditambahkan ke akun PlayGo kamu.
+              </p>
+
+              <button
+                ref={celebrationBtnRef}
+                type="button"
+                className="btn btn--primary btn--block wr-celebration-cta"
+                onClick={() => {
+                  sound.playClick();
+                  setCelebration(null);
+                }}
+              >
+                Keren, Lanjutkan!
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </Modal>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="sf-outer" x1="64" y1="14" x2="64" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F97316"/>
+      <stop offset="55%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#B91C1C"/>
+    </linearGradient>
+    <linearGradient id="sf-inner" x1="64" y1="42" x2="64" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="60%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="64" cy="113" rx="32" ry="6" fill="#2B2420" opacity="0.2"/>
+  <path d="M66 14 C68 34 94 42 96 72 C97 95 82 110 64 110 C42 110 30 93 32 72 C33 55 44 43 49 36 C49 46 54 51 58 47 C61 38 59 24 66 14 Z" fill="url(#sf-outer)" stroke="#2B2420" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="M64 46 C71 58 80 65 80 80 C80 94 73 102 64 102 C53 102 47 93 48 80 C49 69 57 59 64 46 Z" fill="url(#sf-inner)" stroke="#2B2420" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="63" cy="85" rx="7.5" ry="10" fill="#FFFBEB"/>
+</svg>

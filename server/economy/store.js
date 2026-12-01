@@ -12,7 +12,7 @@ const DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, '..', 'dat
 const LOCAL_ECONOMY_FILE = path.join(DATA_DIR, 'economy-state.json');
 
 const ALLOWED_RARITIES = ['Common', 'Rare', 'Epic', 'Legendary'];
-const ALLOWED_TX_TYPES = ['TOPUP', 'CONVERSION', 'SKIN_PURCHASE', 'REFUND', 'ADMIN_ADJUSTMENT'];
+const ALLOWED_TX_TYPES = ['TOPUP', 'CONVERSION', 'SKIN_PURCHASE', 'REFUND', 'ADMIN_ADJUSTMENT', 'WEEKLY_REWARD'];
 const ALLOWED_ORDER_STATUSES = ['PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED'];
 
 const DEFAULT_SETTINGS = {
@@ -281,7 +281,16 @@ function bootstrapLocalState() {
       for (const log of dump.callbackLogs || []) state.callbackLogs.push(Object.freeze({ ...log }));
       for (const [uid, list] of Object.entries(dump.ownedSkins || {})) {
         const m = new Map();
-        for (const row of list || []) m.set(row.skinId, row);
+        for (const row of list || []) {
+          m.set(row.skinId, {
+            skinId: row.skinId,
+            purchaseTxId: row.purchaseTxId || null,
+            pricePaidDiamonds: Number(row.pricePaidDiamonds || 0),
+            purchasedAt: row.purchasedAt || new Date().toISOString(),
+            expiresAt: row.expiresAt || null,
+            grantSource: row.grantSource || 'purchase'
+          });
+        }
         state.ownedSkins.set(uid, m);
       }
       for (const [uid, sid] of Object.entries(dump.equippedSkins || {})) {
@@ -481,7 +490,9 @@ async function hydrateFromPostgres() {
         skinId: r.skin_id,
         purchaseTxId: r.purchase_tx_id || null,
         pricePaidDiamonds: Number(r.price_paid_diamonds || 0),
-        purchasedAt: r.purchased_at ? new Date(r.purchased_at).toISOString() : new Date().toISOString()
+        purchasedAt: r.purchased_at ? new Date(r.purchased_at).toISOString() : new Date().toISOString(),
+        expiresAt: r.expires_at ? new Date(r.expires_at).toISOString() : null,
+        grantSource: r.grant_source || 'purchase'
       });
     }
 
@@ -537,18 +548,39 @@ function getDiamondBalanceSync(userId) {
   return w ? Number(w.balance || 0) : 0;
 }
 
-function getOwnedSkinIdsSync(userId) {
-  if (!userId) return [];
-  const owned = state.ownedSkins.get(userId);
-  return owned ? Array.from(owned.keys()) : [];
+function isOwnedSkinActive(record, nowMs = Date.now()) {
+  if (!record) return false;
+  if (!record.expiresAt) return true;
+  const expMs = Date.parse(record.expiresAt);
+  return Number.isFinite(expMs) && expMs > nowMs;
 }
 
-function getEquippedSkinSync(userId) {
+function getUserSkinRecordSync(userId, skinId, nowMs = Date.now()) {
+  if (!userId || !skinId) return null;
+  const owned = state.ownedSkins.get(userId);
+  if (!owned) return null;
+  const rec = owned.get(skinId);
+  if (!isOwnedSkinActive(rec, nowMs)) return null;
+  return rec;
+}
+
+function getOwnedSkinIdsSync(userId, nowMs = Date.now()) {
+  if (!userId) return [];
+  const owned = state.ownedSkins.get(userId);
+  if (!owned) return [];
+  const ids = [];
+  for (const [skinId, rec] of owned.entries()) {
+    if (isOwnedSkinActive(rec, nowMs)) ids.push(skinId);
+  }
+  return ids;
+}
+
+function getEquippedSkinSync(userId, nowMs = Date.now()) {
   if (!userId) return null;
   const skinId = state.equippedSkins.get(userId) || null;
   if (!skinId) return null;
   const owned = state.ownedSkins.get(userId);
-  if (!owned || !owned.has(skinId)) return null;
+  if (!owned || !isOwnedSkinActive(owned.get(skinId), nowMs)) return null;
   const skin = state.skins.get(skinId);
   if (!skin) return null;
   return {
@@ -1645,29 +1677,37 @@ async function cancelPendingOrder({ orderId, userId }) {
 // LUDO SKIN SHOP & EQUIP SYSTEM
 // ==========================================
 
-function listLudoSkins({ userId = null, includeInactive = false } = {}) {
+function listLudoSkins({ userId = null, includeInactive = false, nowMs = Date.now() } = {}) {
   const ownedMap = userId ? state.ownedSkins.get(userId) : null;
-  const equippedId = userId ? state.equippedSkins.get(userId) || null : null;
+  const rawEquippedId = userId ? state.equippedSkins.get(userId) || null : null;
+  const equippedActive = rawEquippedId && ownedMap ? isOwnedSkinActive(ownedMap.get(rawEquippedId), nowMs) : false;
+  const equippedId = equippedActive ? rawEquippedId : null;
 
   return Array.from(state.skins.values())
     .filter(s => includeInactive || s.isActive)
     .sort((a, b) => Number(a.sortOrder) - Number(b.sortOrder) || Number(a.priceDiamonds) - Number(b.priceDiamonds))
     .map(s => {
-      const ownedInfo = ownedMap ? ownedMap.get(s.id) : null;
+      const rawInfo = ownedMap ? ownedMap.get(s.id) : null;
+      const ownedInfo = isOwnedSkinActive(rawInfo, nowMs) ? rawInfo : null;
       return {
         ...s,
         owned: Boolean(ownedInfo),
         equipped: Boolean(ownedInfo && equippedId === s.id),
-        purchasedAt: ownedInfo ? ownedInfo.purchasedAt : null
+        purchasedAt: ownedInfo ? ownedInfo.purchasedAt : null,
+        expiresAt: ownedInfo ? ownedInfo.expiresAt || null : null,
+        isTemporary: Boolean(ownedInfo && ownedInfo.expiresAt),
+        grantSource: ownedInfo ? ownedInfo.grantSource || 'purchase' : null
       };
     });
 }
 
-function getUserSkinInventory(userId) {
+function getUserSkinInventory(userId, nowMs = Date.now()) {
   const ownedMap = state.ownedSkins.get(userId) || new Map();
-  const equippedId = state.equippedSkins.get(userId) || null;
+  const rawEquippedId = state.equippedSkins.get(userId) || null;
+  const equippedId = rawEquippedId && isOwnedSkinActive(ownedMap.get(rawEquippedId), nowMs) ? rawEquippedId : null;
   const items = [];
   for (const [skinId, info] of ownedMap.entries()) {
+    if (!isOwnedSkinActive(info, nowMs)) continue;
     const skin = state.skins.get(skinId);
     if (!skin) continue;
     items.push({
@@ -1675,13 +1715,16 @@ function getUserSkinInventory(userId) {
       owned: true,
       equipped: equippedId === skinId,
       purchasedAt: info.purchasedAt,
-      pricePaidDiamonds: info.pricePaidDiamonds
+      pricePaidDiamonds: info.pricePaidDiamonds,
+      expiresAt: info.expiresAt || null,
+      isTemporary: Boolean(info.expiresAt),
+      grantSource: info.grantSource || 'purchase'
     });
   }
   items.sort((a, b) => Number(a.sortOrder) - Number(b.sortOrder));
   return {
     equippedSkinId: equippedId,
-    equippedSkin: getEquippedSkinSync(userId),
+    equippedSkin: getEquippedSkinSync(userId, nowMs),
     skins: items
   };
 }
@@ -1733,7 +1776,8 @@ async function purchaseLudoSkin({ userId, skinId, idempotencyKey = null }) {
 
     if (!state.ownedSkins.has(userId)) state.ownedSkins.set(userId, new Map());
     const ownedMap = state.ownedSkins.get(userId);
-    if (ownedMap.has(skinId)) {
+    const existingOwned = ownedMap.get(skinId);
+    if (existingOwned && !existingOwned.expiresAt) {
       throw makeError(409, `Kamu sudah memiliki skin ${skin.name}.`);
     }
 
@@ -1772,10 +1816,10 @@ async function purchaseLudoSkin({ userId, skinId, idempotencyKey = null }) {
     if (pool) {
       await db.execPgTransaction(async client => {
         const ownCheck = await client.query(
-          'SELECT 1 FROM user_ludo_skins WHERE user_id = $1 AND skin_id = $2',
+          'SELECT expires_at FROM user_ludo_skins WHERE user_id = $1 AND skin_id = $2',
           [userId, skinId]
         );
-        if (ownCheck.rows && ownCheck.rows.length > 0) {
+        if (ownCheck.rows && ownCheck.rows.length > 0 && !ownCheck.rows[0].expires_at) {
           throw makeError(409, `Kamu sudah memiliki skin ${skin.name}.`);
         }
 
@@ -1800,8 +1844,14 @@ async function purchaseLudoSkin({ userId, skinId, idempotencyKey = null }) {
           [pgNext, price, userId]
         );
         await client.query(
-          `INSERT INTO user_ludo_skins (user_id, skin_id, purchase_tx_id, price_paid_diamonds, purchased_at)
-           VALUES ($1, $2, $3, $4, $5)`,
+          `INSERT INTO user_ludo_skins (user_id, skin_id, purchase_tx_id, price_paid_diamonds, purchased_at, expires_at, grant_source)
+           VALUES ($1, $2, $3, $4, $5, NULL, 'purchase')
+           ON CONFLICT (user_id, skin_id) DO UPDATE SET
+             purchase_tx_id = EXCLUDED.purchase_tx_id,
+             price_paid_diamonds = EXCLUDED.price_paid_diamonds,
+             purchased_at = EXCLUDED.purchased_at,
+             expires_at = NULL,
+             grant_source = 'purchase'`,
           [userId, skin.id, tx.id, price, now]
         );
         await client.query(
@@ -1831,7 +1881,9 @@ async function purchaseLudoSkin({ userId, skinId, idempotencyKey = null }) {
       skinId: skin.id,
       purchaseTxId: tx.id,
       pricePaidDiamonds: price,
-      purchasedAt: now
+      purchasedAt: now,
+      expiresAt: null,
+      grantSource: 'purchase'
     });
     recordTxInMemory(tx);
     persistLocalFallback();
@@ -1864,8 +1916,9 @@ async function equipLudoSkin({ userId, skinId = null }) {
     }
     if (targetId !== null) {
       const owned = state.ownedSkins.get(userId);
-      if (!owned || !owned.has(targetId)) {
-        throw makeError(403, 'Kamu belum memiliki skin ini. Beli terlebih dahulu di Skin Shop.');
+      const rec = owned ? owned.get(targetId) : null;
+      if (!isOwnedSkinActive(rec)) {
+        throw makeError(403, 'Kamu belum memiliki skin ini atau masa trial-nya telah berakhir.');
       }
       if (!state.skins.has(targetId)) {
         throw makeError(404, 'Data skin tidak ditemukan.');
@@ -2342,9 +2395,182 @@ function purgeUserInMemory(userId) {
   persistLocalFallback();
 }
 
+async function grantDiamondReward({
+  userId,
+  amount,
+  idempotencyKey = null,
+  referenceId = null,
+  description = 'Hadiah Weekly Rewards',
+  metadata = {},
+  nowMs = Date.now()
+}) {
+  const db = getDb();
+  const user = db.findUserById(userId);
+  if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
+
+  const qty = Math.trunc(Number(amount));
+  if (!Number.isInteger(qty) || qty <= 0) {
+    throw makeError(400, 'Jumlah hadiah Diamonds harus bilangan bulat positif.');
+  }
+
+  const cleanKey = idempotencyKey ? `wr_d:${userId}:${String(idempotencyKey).slice(0, 100)}` : null;
+
+  return withUserLock(userId, async () => {
+    if (cleanKey && state.idempotencyIndex.has(cleanKey)) {
+      return {
+        success: true,
+        idempotentReplay: true,
+        transaction: state.idempotencyIndex.get(cleanKey),
+        wallet: formatWalletResponse(userId)
+      };
+    }
+
+    const wallet = ensureWalletRecord(userId);
+    const prev = Number(wallet.balance || 0);
+    const next = prev + qty;
+    const now = new Date(nowMs).toISOString();
+
+    const tx = buildDiamondTransaction({
+      userId,
+      txType: 'WEEKLY_REWARD',
+      amount: qty,
+      previousBalance: prev,
+      newBalance: next,
+      referenceId,
+      idempotencyKey: cleanKey,
+      description,
+      metadata,
+      createdAt: now
+    });
+
+    const pool = getPool();
+    if (pool) {
+      await db.execPgTransaction(async client => {
+        await client.query(
+          `INSERT INTO diamond_wallets (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING`,
+          [userId]
+        );
+        const wRes = await client.query(
+          'SELECT balance FROM diamond_wallets WHERE user_id = $1 FOR UPDATE',
+          [userId]
+        );
+        const pgPrev = Number(wRes.rows[0].balance || 0);
+        const pgNext = pgPrev + qty;
+        await client.query(
+          `UPDATE diamond_wallets SET balance = $1, updated_at = NOW() WHERE user_id = $2`,
+          [pgNext, userId]
+        );
+        await client.query(
+          `INSERT INTO diamond_transactions
+             (id, user_id, tx_type, amount, previous_balance, new_balance, reference_id, idempotency_key, description, metadata, created_at)
+           VALUES ($1, $2, 'WEEKLY_REWARD', $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [tx.id, userId, tx.amount, pgPrev, pgNext, tx.referenceId, tx.idempotencyKey, tx.description, JSON.stringify(tx.metadata), now]
+        );
+      });
+    }
+
+    wallet.balance = next;
+    wallet.updatedAt = now;
+    recordTxInMemory(tx);
+    persistLocalFallback();
+
+    return {
+      success: true,
+      idempotentReplay: false,
+      transaction: tx,
+      wallet: formatWalletResponse(userId)
+    };
+  });
+}
+
+async function grantLudoSkinEntitlement({
+  userId,
+  skinId,
+  permanent = true,
+  durationDays = 7,
+  source = 'weekly_reward',
+  referenceId = null,
+  nowMs = Date.now()
+}) {
+  const db = getDb();
+  const user = db.findUserById(userId);
+  if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
+
+  const skin = state.skins.get(skinId);
+  if (!skin) throw makeError(404, 'Skin JakLudo tidak ditemukan.');
+
+  return withUserLock(userId, async () => {
+    if (!state.ownedSkins.has(userId)) state.ownedSkins.set(userId, new Map());
+    const ownedMap = state.ownedSkins.get(userId);
+    const existing = ownedMap.get(skinId);
+
+    // Jangan pernah menimpa kepemilikan permanen
+    if (existing && !existing.expiresAt) {
+      return {
+        granted: false,
+        alreadyOwned: true,
+        alreadyPermanent: true,
+        skin,
+        expiresAt: null
+      };
+    }
+
+    // Untuk trial sementara, jika masih aktif (trial atau permanen) dianggap sudah dimiliki
+    if (!permanent && existing && isOwnedSkinActive(existing, nowMs)) {
+      return {
+        granted: false,
+        alreadyOwned: true,
+        alreadyPermanent: false,
+        skin,
+        expiresAt: existing.expiresAt || null
+      };
+    }
+
+    const nowIso = new Date(nowMs).toISOString();
+    const days = Math.max(1, Math.min(365, Math.trunc(Number(durationDays) || 7)));
+    const expiresAt = permanent ? null : new Date(nowMs + days * 86400000).toISOString();
+    const grantSource = String(source || 'weekly_reward').slice(0, 64);
+
+    const pool = getPool();
+    if (pool) {
+      await pool.query(
+        `INSERT INTO user_ludo_skins (user_id, skin_id, purchase_tx_id, price_paid_diamonds, purchased_at, expires_at, grant_source)
+         VALUES ($1, $2, $3, 0, $4, $5, $6)
+         ON CONFLICT (user_id, skin_id) DO UPDATE SET
+           purchase_tx_id = CASE WHEN user_ludo_skins.expires_at IS NULL THEN user_ludo_skins.purchase_tx_id ELSE EXCLUDED.purchase_tx_id END,
+           purchased_at = CASE WHEN user_ludo_skins.expires_at IS NULL THEN user_ludo_skins.purchased_at ELSE EXCLUDED.purchased_at END,
+           expires_at = CASE WHEN user_ludo_skins.expires_at IS NULL THEN NULL ELSE EXCLUDED.expires_at END,
+           grant_source = CASE WHEN user_ludo_skins.expires_at IS NULL THEN user_ludo_skins.grant_source ELSE EXCLUDED.grant_source END`,
+        [userId, skin.id, referenceId, nowIso, expiresAt, grantSource]
+      );
+    }
+
+    ownedMap.set(skin.id, {
+      skinId: skin.id,
+      purchaseTxId: referenceId,
+      pricePaidDiamonds: 0,
+      purchasedAt: nowIso,
+      expiresAt,
+      grantSource
+    });
+    persistLocalFallback();
+
+    return {
+      granted: true,
+      alreadyOwned: false,
+      alreadyPermanent: false,
+      permanent: Boolean(permanent),
+      expiresAt,
+      skin
+    };
+  });
+}
+
 module.exports = {
   hydrateFromPostgres,
   resetForTests,
+  isOwnedSkinActive,
+  getUserSkinRecordSync,
   getDiamondBalanceSync,
   getOwnedSkinIdsSync,
   getEquippedSkinSync,
@@ -2368,6 +2594,8 @@ module.exports = {
   adminApproveOrder,
   adminCancelOrder,
   purgeUserInMemory,
+  grantDiamondReward,
+  grantLudoSkinEntitlement,
   listLudoSkins,
   getUserSkinInventory,
   purchaseLudoSkin,

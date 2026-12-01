@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="ls-head" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="50%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </radialGradient>
+    <linearGradient id="ls-body" x1="36" y1="48" x2="92" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="45%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#9A3412"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="64" cy="112" rx="36" ry="7" fill="#2B2420" opacity="0.22"/>
+  <!-- Pedestal Base -->
+  <ellipse cx="64" cy="102" rx="34" ry="10" fill="#B45309" stroke="#2B2420" stroke-width="4.5"/>
+  <!-- Body Cone -->
+  <path d="M48 52 C46 72 34 88 32 98 C32 104 96 104 96 98 C94 88 82 72 80 52 Z" fill="url(#ls-body)" stroke="#2B2420" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- Collar Ring -->
+  <rect x="42" y="45" width="44" height="10" rx="5" fill="#FEF08A" stroke="#2B2420" stroke-width="4"/>
+  <!-- Head Orb -->
+  <circle cx="64" cy="31" r="19" fill="url(#ls-head)" stroke="#2B2420" stroke-width="4.5"/>
+  <!-- Gloss Highlights -->
+  <ellipse cx="57" cy="24" rx="6" ry="4" transform="rotate(-25 57 24)" fill="#FFFFFF" opacity="0.75"/>
+  <path d="M51 64 C48 76 44 86 41 93" stroke="#FED7AA" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
+</svg>

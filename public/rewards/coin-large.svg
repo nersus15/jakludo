@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="cl-bag" cx="38%" cy="35%" r="68%">
+      <stop offset="0%" stop-color="#FDBA74"/>
+      <stop offset="45%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#9A3412"/>
+    </radialGradient>
+    <linearGradient id="cl-coin" x1="30" y1="20" x2="90" y2="85" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="55%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="64" cy="113" rx="42" ry="7" fill="#2B2420" opacity="0.22"/>
+  <!-- Overflowing coins at mouth -->
+  <circle cx="52" cy="30" r="14" fill="url(#cl-coin)" stroke="#2B2420" stroke-width="3.5"/>
+  <circle cx="76" cy="28" r="14" fill="url(#cl-coin)" stroke="#2B2420" stroke-width="3.5"/>
+  <circle cx="64" cy="23" r="15" fill="url(#cl-coin)" stroke="#2B2420" stroke-width="3.5"/>
+  <!-- Pouch body -->
+  <path d="M44 37 C23 51 20 86 30 101 C40 112 88 112 98 101 C108 86 105 51 84 37 Z" fill="url(#cl-bag)" stroke="#2B2420" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- Pouch folds highlight -->
+  <path d="M46 46 C35 61 34 84 40 96" stroke="#FED7AA" stroke-width="3.5" stroke-linecap="round" opacity="0.65"/>
+  <!-- Crimson tie cord -->
+  <rect x="42" y="34" width="44" height="9" rx="4.5" fill="#DC2626" stroke="#2B2420" stroke-width="3.5"/>
+  <path d="M64 43 L56 54 M64 43 L73 53" stroke="#DC2626" stroke-width="4" stroke-linecap="round"/>
+  <!-- Front Gold Medallion Crest -->
+  <circle cx="64" cy="76" r="18" fill="url(#cl-coin)" stroke="#2B2420" stroke-width="3.5"/>
+  <path d="M64 64 L67.6 71.3 L75.6 72.5 L69.8 78.1 L71.2 86 L64 82.3 L56.8 86 L58.2 78.1 L52.4 72.5 L60.4 71.3 Z" fill="#FFFBEB" stroke="#92400E" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Ground coin -->
+  <ellipse cx="97" cy="101" rx="13" ry="8" fill="url(#cl-coin)" stroke="#2B2420" stroke-width="3.5"/>
+</svg>

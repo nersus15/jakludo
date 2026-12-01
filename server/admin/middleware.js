@@ -7,6 +7,39 @@ const { createLimiter } = require('../lib/limiter');
 const MAX_AUDIT_LOGS = 200;
 const auditLogs = [];
 
+const WEEKLY_REWARDS_PERMISSIONS = Object.freeze([
+  'weekly_rewards.view',
+  'weekly_rewards.create',
+  'weekly_rewards.update',
+  'weekly_rewards.publish',
+  'weekly_rewards.pause',
+  'weekly_rewards.manage_rewards',
+  'weekly_rewards.view_analytics',
+  'weekly_rewards.view_transactions'
+]);
+
+function hasAdminPermission(user, permission) {
+  if (!user || !db.isUserAdmin(user)) return false;
+  if (!permission) return true;
+  if (Array.isArray(user.adminPermissions)) {
+    return user.adminPermissions.includes('*') || user.adminPermissions.includes(permission);
+  }
+  return true;
+}
+
+function requireAdminPermission(req, res, permission) {
+  const user = requireAdmin(req, res);
+  if (!user) return null;
+  if (!hasAdminPermission(user, permission)) {
+    res.status(403).json({
+      success: false,
+      error: `Akses ditolak: izin '${permission}' diperlukan.`
+    });
+    return null;
+  }
+  return user;
+}
+
 function bearerToken(req) {
   return (
     String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim() ||
@@ -91,7 +124,10 @@ function csvEscape(value) {
 }
 
 module.exports = {
+  WEEKLY_REWARDS_PERMISSIONS,
+  hasAdminPermission,
   requireAdmin,
+  requireAdminPermission,
   adminMutationLimiter,
   asyncRoute,
   recordAdminAudit,

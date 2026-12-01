@@ -36,6 +36,8 @@ function txTypeLabel(type) {
       return { label: 'Refund', tone: 'brand' };
     case 'ADMIN_ADJUSTMENT':
       return { label: 'Penyesuaian Admin', tone: 'neutral' };
+    case 'WEEKLY_REWARD':
+      return { label: 'Weekly Rewards', tone: 'brand' };
     default:
       return { label: type || '-', tone: 'neutral' };
   }
@@ -1810,6 +1812,10 @@ export default function ShopModal({
                         </span>
                         {skin.equipped ? (
                           <span className="badge badge--success">✓ Dipakai</span>
+                        ) : skin.owned && skin.isTemporary && skin.expiresAt ? (
+                          <span className="badge badge--warning">
+                            Trial s/d {new Date(skin.expiresAt).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}
+                          </span>
                         ) : skin.owned ? (
                           <span className="badge badge--diamond">Dimiliki</span>
                         ) : null}

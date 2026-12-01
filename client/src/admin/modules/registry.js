@@ -45,6 +45,15 @@ export const ADMIN_MODULES = [
     ready: true
   },
   {
+    id: 'weekly-rewards',
+    path: '/admin/weekly-rewards',
+    group: 'Game Management',
+    label: 'Weekly Rewards',
+    subtitle: 'Konfigurasi Global, Daily Roulette, Weekly Streak, Mystery Box, Kampanye & Ekonomi',
+    icon: 'gift',
+    ready: true
+  },
+  {
     id: 'catalog',
     path: '/admin/catalog',
     group: 'Modul Berikutnya',

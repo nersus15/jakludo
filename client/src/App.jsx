@@ -39,11 +39,13 @@ const loadLeaderboard = () => import('./LeaderboardModal');
 const loadShop = () => import('./ShopModal');
 const loadFriends = () => import('./social/FriendsModal');
 const loadGroups = () => import('./screens/GroupsScreen');
+const loadWeeklyRewards = () => import('./components/WeeklyRewardsModal');
 const AuthModal = lazy(loadAuth);
 const LeaderboardModal = lazy(loadLeaderboard);
 const ShopModal = lazy(loadShop);
 const FriendsModal = lazy(loadFriends);
 const GroupsScreen = lazy(loadGroups);
+const WeeklyRewardsModal = lazy(loadWeeklyRewards);
 
 // Layar game selain Ludo (beserta chess.js) juga dipisah dari bundle awal
 const loadQuiz = () => import('./screens/MonsterQuizScreen');
@@ -77,6 +79,7 @@ export default function App() {
   const [initialChatFriendId, setInitialChatFriendId] = useState('');
   const [cropRequest, setCropRequest] = useState(null);
   const [showReferralPrompt, setShowReferralPrompt] = useState(false);
+  const [weeklyRewardsRevision, setWeeklyRewardsRevision] = useState(0);
   const [shopFocus, setShopFocus] = useState(null);
   const [audio, setAudio] = useState(sound.getState());
   const [sheet, setSheet] = useState(null); // bottom sheet di layar permainan: 'chat' | 'scores'
@@ -629,6 +632,8 @@ export default function App() {
       ) : (
         <HomeScreen
           user={auth.currentUser}
+          authToken={auth.authToken}
+          weeklyRewardsRevision={weeklyRewardsRevision}
           checkingAuth={auth.checking}
           gameMode={gameMode}
           code={game.code}
@@ -653,6 +658,7 @@ export default function App() {
           onOpenGroups={open('groups')}
           onOpenAuth={open('auth')}
           onOpenLeaderboard={open('leaderboard')}
+          onOpenWeeklyRewards={open('weekly-rewards')}
           onOpenMonsterQuiz={() => {
             sound.playClick();
             navigateTo({ mode: 'quiz' });
@@ -705,6 +711,19 @@ export default function App() {
             socket={game.socket}
             onViewProfile={openProfile}
             initialTab={gameMode === 'quiz' ? 'quiz' : gameMode === 'chess' ? 'chess' : gameMode === 'snakes' ? 'snakes' : 'ludo'}
+          />
+        )}
+        {modal === 'weekly-rewards' && (
+          <WeeklyRewardsModal
+            isOpen
+            onClose={close}
+            currentUser={auth.currentUser}
+            authToken={auth.authToken}
+            onOpenAuth={open('auth')}
+            onRewardClaimed={updatedUser => {
+              if (updatedUser) auth.setCurrentUser(updatedUser);
+              setWeeklyRewardsRevision(r => r + 1);
+            }}
           />
         )}
         {!isMobileFeaturePage && modal === 'friends' && (

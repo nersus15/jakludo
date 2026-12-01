@@ -262,6 +262,175 @@ const TEMPLATES = {
       }),
       text
     };
+  },
+
+  // Pengumuman resmi periode event Weekly Rewards ke pemain terdaftar
+  weekly_rewards_campaign(payload) {
+    const greet = sanitizeSubjectPart(payload.recipientName || 'Pemain PlayGo', 60) || 'Pemain PlayGo';
+    const platformUrl = publicBaseUrl(payload.platformUrl);
+    const logoUrl = resolveLogoUrl(payload, platformUrl);
+    const eventName =
+      sanitizeSubjectPart(payload.eventName || 'PlayGo Weekly Rewards', 90) || 'PlayGo Weekly Rewards';
+    const periodText = String(payload.periodText || '2 Desember 2026 – 9 Desember 2026').trim();
+    const dailyResetTime = String(payload.dailyResetTime || '00:00 WIB').trim();
+    const unsubscribeUrl = String(payload.unsubscribeUrl || `${platformUrl}/api/email/unsubscribe`).trim();
+    const rouletteHighlight = String(
+      payload.rouletteHighlight || '1 putaran gratis setiap hari dengan peluang Coins dan Diamonds'
+    ).trim();
+    const streakHighlight = String(
+      payload.streakHighlight || 'Catat kehadiran 7 hari beruntun sepanjang periode event'
+    ).trim();
+    const mysteryBoxHighlight = String(
+      payload.mysteryBoxHighlight || 'Terbuka di Hari ke-7 berisi Coins, Diamonds, atau Skin JakLudo'
+    ).trim();
+
+    const subject = `${eventName}: Jadwal 2–9 Desember 2026 di PlayGo`;
+    const preheader = `Periode event berlangsung ${periodText}. Putar Daily Roulette dan lengkapi streak 7 hari langsung di PlayGo.`;
+
+    const html = `<!DOCTYPE html>
+<html lang="id" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4efe6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#231f1b;-webkit-font-smoothing:antialiased">
+  <div style="display:none;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f4efe6">${escapeHtml(preheader)}&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4efe6;padding:28px 12px">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background-color:#ffffff;border-radius:16px;border:1px solid #e2d9c8;overflow:hidden">
+          <!-- Masthead -->
+          <tr>
+            <td style="background-color:#231f1b;padding:24px 28px;border-bottom:4px solid #ea580c">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td valign="middle" style="padding-right:16px">
+                    <a href="${escapeHtml(platformUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-block;background-color:#ffffff;padding:6px 10px;border-radius:10px">
+                      <img src="${escapeHtml(logoUrl)}" alt="PlayGo" width="108" height="72" style="display:block;width:108px;height:auto;border:0;outline:none;border-radius:6px">
+                    </a>
+                  </td>
+                  <td valign="middle" align="right">
+                    <div style="display:inline-block;padding:5px 11px;border-radius:6px;background-color:#383029;border:1px solid #594b3f;color:#fed7aa;font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase">Pembaruan Event</div>
+                    <div style="margin-top:6px;font-size:12px;color:#d6cbbd">${escapeHtml(periodText)}</div>
+                  </td>
+                </tr>
+              </table>
+              <h1 style="margin:20px 0 0;font-size:22px;line-height:1.3;font-weight:800;color:#fffaf1">${escapeHtml(eventName)}</h1>
+            </td>
+          </tr>
+
+          <!-- Intro -->
+          <tr>
+            <td style="padding:26px 28px 8px">
+              <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#231f1b">Halo <strong>${escapeHtml(greet)}</strong>,</p>
+              <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#4a423a">
+                Periode <strong>Weekly Rewards</strong> di platform PlayGo telah dijadwalkan untuk tanggal <strong>${escapeHtml(periodText)}</strong>. Selama periode berlangsung, akunmu dapat mengikuti rangkaian hadiah harian langsung dari halaman utama PlayGo.
+              </p>
+
+              <!-- Metadata Ringkas -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;background-color:#fbf8f2;border:1px solid #e6decb;border-radius:12px">
+                <tr>
+                  <td style="padding:14px 16px;border-bottom:1px solid #ece5d5;font-size:13px;color:#6e6256;width:40%">Periode Event</td>
+                  <td style="padding:14px 16px;border-bottom:1px solid #ece5d5;font-size:13px;font-weight:700;color:#231f1b">${escapeHtml(periodText)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:14px 16px;border-bottom:1px solid #ece5d5;font-size:13px;color:#6e6256">Reset Harian</td>
+                  <td style="padding:14px 16px;border-bottom:1px solid #ece5d5;font-size:13px;font-weight:700;color:#231f1b">Setiap hari pukul ${escapeHtml(dailyResetTime)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:14px 16px;font-size:13px;color:#6e6256">Game Terhubung</td>
+                  <td style="padding:14px 16px;font-size:13px;font-weight:700;color:#231f1b">JakLudo, Chess Master, Ular Tangga, Monster Quiz</td>
+                </tr>
+              </table>
+
+              <div style="font-size:12px;font-weight:800;color:#6e6256;text-transform:uppercase;letter-spacing:0.6px;margin:0 0 10px">Rangkaian Fitur Hadiah</div>
+
+              <!-- 3-Row Editorial Feature Table -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+                <tr>
+                  <td valign="top" style="padding:12px 0;border-top:1px solid #ece5d5;width:38px;font-size:13px;font-weight:800;color:#ea580c">01 /</td>
+                  <td valign="top" style="padding:12px 0;border-top:1px solid #ece5d5">
+                    <div style="font-size:14px;font-weight:700;color:#231f1b">Daily Roulette</div>
+                    <div style="margin-top:2px;font-size:13.5px;line-height:1.5;color:#574d43">${escapeHtml(rouletteHighlight)}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td valign="top" style="padding:12px 0;border-top:1px solid #ece5d5;width:38px;font-size:13px;font-weight:800;color:#ea580c">02 /</td>
+                  <td valign="top" style="padding:12px 0;border-top:1px solid #ece5d5">
+                    <div style="font-size:14px;font-weight:700;color:#231f1b">Weekly Login Streak (7 Hari)</div>
+                    <div style="margin-top:2px;font-size:13.5px;line-height:1.5;color:#574d43">${escapeHtml(streakHighlight)}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td valign="top" style="padding:12px 0;border-top:1px solid #ece5d5;border-bottom:1px solid #ece5d5;width:38px;font-size:13px;font-weight:800;color:#ea580c">03 /</td>
+                  <td valign="top" style="padding:12px 0;border-top:1px solid #ece5d5;border-bottom:1px solid #ece5d5">
+                    <div style="font-size:14px;font-weight:700;color:#231f1b">Weekly Mystery Box</div>
+                    <div style="margin-top:2px;font-size:13.5px;line-height:1.5;color:#574d43">${escapeHtml(mysteryBoxHighlight)}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- CTA -->
+          <tr>
+            <td align="center" style="padding:22px 28px 26px">
+              <table role="presentation" cellpadding="0" cellspacing="0" align="center">
+                <tr>
+                  <td align="center" style="border-radius:10px;background-color:#ea580c">
+                    <a href="${escapeHtml(platformUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;font-size:14.5px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px">Buka Event di PlayGo</a>
+                  </td>
+                </tr>
+              </table>
+              <div style="margin-top:12px;font-size:12px;color:#6e6256;line-height:1.5">
+                Alamat resmi platform: <a href="${escapeHtml(platformUrl)}" target="_blank" rel="noopener noreferrer" style="color:#c2410c;text-decoration:underline">${escapeHtml(platformUrl)}</a>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="padding:18px 28px 22px;background-color:#fbf8f2;border-top:1px solid #e6decb;font-size:12px;color:#6e6256;line-height:1.6">
+              Anda menerima pemberitahuan ini karena alamat email ini terdaftar pada akun PlayGo. Seluruh perolehan hadiah selama event tercatat aman di akun dan dapat digunakan di JakLudo maupun game PlayGo lainnya.<br>
+              <span style="display:inline-block;margin-top:8px">
+                <a href="${escapeHtml(platformUrl)}" target="_blank" rel="noopener noreferrer" style="color:#4a423a;font-weight:600;text-decoration:none">PlayGo</a>
+                &nbsp;&bull;&nbsp;
+                <a href="${escapeHtml(unsubscribeUrl)}" target="_blank" rel="noopener noreferrer" style="color:#6e6256;text-decoration:underline">Berhenti menerima email informasi event</a>
+              </span>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+    const text = [
+      `${eventName}`,
+      `Periode Event: ${periodText}`,
+      '',
+      `Halo ${greet},`,
+      '',
+      `Periode Weekly Rewards di PlayGo berlangsung pada ${periodText} (reset harian ${dailyResetTime}).`,
+      '',
+      'Rangkaian Fitur Hadiah:',
+      `1. Daily Roulette: ${rouletteHighlight}`,
+      `2. Weekly Login Streak (7 Hari): ${streakHighlight}`,
+      `3. Weekly Mystery Box: ${mysteryBoxHighlight}`,
+      '',
+      'Masuk ke PlayGo untuk melihat jadwal dan membuka Weekly Rewards:',
+      platformUrl,
+      '',
+      '---',
+      'Email ini dikirim kepada pengguna terdaftar di PlayGo.',
+      `Berhenti menerima email informasi event: ${unsubscribeUrl}`
+    ].join('\n');
+
+    return { subject, html, text };
   }
 };
 

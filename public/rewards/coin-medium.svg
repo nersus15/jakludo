@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="cm-edge" x1="20" y1="40" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="50%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#92400E"/>
+    </linearGradient>
+    <radialGradient id="cm-top" cx="35%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="55%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="64" cy="112" rx="44" ry="8" fill="#2B2420" opacity="0.22"/>
+  <!-- Bottom Coin -->
+  <path d="M24 81 V93 C24 102.4 41.9 110 64 110 C86.1 110 104 102.4 104 93 V81 Z" fill="url(#cm-edge)" stroke="#2B2420" stroke-width="4" stroke-linejoin="round"/>
+  <ellipse cx="64" cy="81" rx="40" ry="17" fill="url(#cm-top)" stroke="#2B2420" stroke-width="4"/>
+  <!-- Middle Coin (offset left) -->
+  <path d="M20 60 V72 C20 81.4 37.9 89 60 89 C82.1 89 100 81.4 100 72 V60 Z" fill="url(#cm-edge)" stroke="#2B2420" stroke-width="4" stroke-linejoin="round"/>
+  <ellipse cx="60" cy="60" rx="40" ry="17" fill="url(#cm-top)" stroke="#2B2420" stroke-width="4"/>
+  <!-- Top Coin (offset right) -->
+  <path d="M28 38 V50 C28 59.4 45.9 67 68 67 C90.1 67 108 59.4 108 50 V38 Z" fill="url(#cm-edge)" stroke="#2B2420" stroke-width="4" stroke-linejoin="round"/>
+  <ellipse cx="68" cy="38" rx="40" ry="17" fill="url(#cm-top)" stroke="#2B2420" stroke-width="4"/>
+  <ellipse cx="68" cy="38" rx="30" ry="11.5" stroke="#FEF3C7" stroke-width="2" opacity="0.85"/>
+  <path d="M68 29 L71.2 35.4 L78.4 36.4 L73.2 41.2 L74.4 47.6 L68 44.3 L61.6 47.6 L62.8 41.2 L57.6 36.4 L64.8 35.4 Z" fill="#FFFBEB" stroke="#92400E" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M104 20 L106.5 26.5 L113 29 L106.5 31.5 L104 38 L101.5 31.5 L95 29 L101.5 26.5 Z" fill="#FFFBEB" stroke="#2B2420" stroke-width="2"/>
+</svg>

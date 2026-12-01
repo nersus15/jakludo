@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="cr-gold" x1="20" y1="24" x2="108" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="45%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="cr-velvet" x1="64" y1="40" x2="64" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#7F1D1D"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="64" cy="111" rx="44" ry="7" fill="#2B2420" opacity="0.22"/>
+  <!-- Inner velvet -->
+  <path d="M24 85 C28 56 44 42 64 42 C84 42 100 56 104 85 Z" fill="url(#cr-velvet)" stroke="#2B2420" stroke-width="4"/>
+  <!-- Crown gold frame -->
+  <path d="M20 88 L12 42 L40 62 L64 26 L88 62 L116 42 L108 88 Z" fill="url(#cr-gold)" stroke="#2B2420" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- Crown band -->
+  <rect x="18" y="88" width="92" height="16" rx="6" fill="#D97706" stroke="#2B2420" stroke-width="4.5"/>
+  <!-- Gems on band -->
+  <polygon points="64,90 71,96 64,102 57,96" fill="#38BDF8" stroke="#2B2420" stroke-width="2.2"/>
+  <circle cx="38" cy="96" r="4.5" fill="#F43F5E" stroke="#2B2420" stroke-width="2"/>
+  <circle cx="90" cy="96" r="4.5" fill="#F43F5E" stroke="#2B2420" stroke-width="2"/>
+  <!-- Crown peak orbs -->
+  <circle cx="64" cy="23" r="7.5" fill="#F43F5E" stroke="#2B2420" stroke-width="3.5"/>
+  <circle cx="12" cy="40" r="6" fill="#38BDF8" stroke="#2B2420" stroke-width="3.5"/>
+  <circle cx="116" cy="40" r="6" fill="#38BDF8" stroke="#2B2420" stroke-width="3.5"/>
+  <!-- Center facet ruby -->
+  <polygon points="64,53 73,67 64,81 55,67" fill="#FB7185" stroke="#2B2420" stroke-width="2.8"/>
+</svg>

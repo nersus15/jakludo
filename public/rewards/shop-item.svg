@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="si-outer" x1="22" y1="16" x2="106" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="50%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="si-inner" x1="30" y1="24" x2="98" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4ADE80"/>
+      <stop offset="55%" stop-color="#16A34A"/>
+      <stop offset="100%" stop-color="#14532D"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="64" cy="115" rx="28" ry="6" fill="#2B2420" opacity="0.2"/>
+  <path d="M64 14 L104 29 V61 C104 86 86 103 64 113 C42 103 24 86 24 61 V29 Z" fill="url(#si-outer)" stroke="#2B2420" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="M64 23 L95 35 V60 C95 80 81 94 64 103 C47 94 33 80 33 60 V35 Z" fill="url(#si-inner)" stroke="#2B2420" stroke-width="3.2" stroke-linejoin="round"/>
+  <!-- Left specular half -->
+  <path d="M64 23 L33 35 V60 C33 80 47 94 64 103 Z" fill="#FFFFFF" opacity="0.14"/>
+  <!-- Center Emblem -->
+  <path d="M64 42 L69.8 53.8 L82.8 55.7 L73.4 64.9 L75.6 77.8 L64 71.7 L52.4 77.8 L54.6 64.9 L45.2 55.7 L58.2 53.8 Z" fill="#FEF08A" stroke="#2B2420" stroke-width="2.8" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <ellipse cx="64" cy="113" rx="38" ry="6.5" fill="#2B2420" opacity="0.22"/>
+  <!-- Outer Metallic Ring -->
+  <circle cx="64" cy="66" r="46" fill="#F59E0B" stroke="#2B2420" stroke-width="4.5"/>
+  <!-- 6 Pie Slices -->
+  <path d="M64 66 L64 27 A39 39 0 0 1 97.8 46.5 Z" fill="#EF4444" stroke="#2B2420" stroke-width="2.5"/>
+  <path d="M64 66 L97.8 46.5 A39 39 0 0 1 97.8 85.5 Z" fill="#FBBF24" stroke="#2B2420" stroke-width="2.5"/>
+  <path d="M64 66 L97.8 85.5 A39 39 0 0 1 64 105 Z" fill="#22C55E" stroke="#2B2420" stroke-width="2.5"/>
+  <path d="M64 66 L64 105 A39 39 0 0 1 30.2 85.5 Z" fill="#38BDF8" stroke="#2B2420" stroke-width="2.5"/>
+  <path d="M64 66 L30.2 85.5 A39 39 0 0 1 30.2 46.5 Z" fill="#A855F7" stroke="#2B2420" stroke-width="2.5"/>
+  <path d="M64 66 L30.2 46.5 A39 39 0 0 1 64 27 Z" fill="#EC4899" stroke="#2B2420" stroke-width="2.5"/>
+  <!-- Rim Studs -->
+  <circle cx="64" cy="23.5" r="2.5" fill="#FFFBEB"/>
+  <circle cx="100.8" cy="44.8" r="2.5" fill="#FFFBEB"/>
+  <circle cx="100.8" cy="87.2" r="2.5" fill="#FFFBEB"/>
+  <circle cx="64" cy="108.5" r="2.5" fill="#FFFBEB"/>
+  <circle cx="27.2" cy="87.2" r="2.5" fill="#FFFBEB"/>
+  <circle cx="27.2" cy="44.8" r="2.5" fill="#FFFBEB"/>
+  <!-- Center Hub -->
+  <circle cx="64" cy="66" r="13" fill="#FFFBEB" stroke="#2B2420" stroke-width="4"/>
+  <circle cx="64" cy="66" r="5" fill="#FF6200"/>
+  <!-- Top Pointer -->
+  <polygon points="64,33 53,13 75,13" fill="#FF6200" stroke="#2B2420" stroke-width="3.8" stroke-linejoin="round"/>
+</svg>

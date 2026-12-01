@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <ellipse cx="64" cy="113" rx="38" ry="6.5" fill="#2B2420" opacity="0.22"/>
+  <!-- Back-left Violet Gem -->
+  <g transform="translate(-14 6) rotate(-14 48 56)">
+    <polygon points="28,24 68,24 82,42 48,86 14,42" fill="#818CF8" stroke="#2B2420" stroke-width="4" stroke-linejoin="round"/>
+    <polygon points="36,42 60,42 48,24" fill="#E0E7FF"/>
+    <polygon points="36,42 60,42 48,86" fill="#4F46E5" opacity="0.65"/>
+    <path d="M14 42 H82 M28 24 L36 42 L48 86 M68 24 L60 42 L48 86" stroke="#312E81" stroke-width="2" opacity="0.7"/>
+  </g>
+  <!-- Front-right Cyan Gem -->
+  <g transform="translate(14 8) rotate(8 74 68)">
+    <polygon points="48,24 94,24 110,45 71,95 32,45" fill="#38BDF8" stroke="#2B2420" stroke-width="4.2" stroke-linejoin="round"/>
+    <polygon points="56,45 86,45 71,24" fill="#F0F9FF"/>
+    <polygon points="32,45 56,45 71,95" fill="#0284C7" opacity="0.65"/>
+    <polygon points="86,45 110,45 71,95" fill="#0369A1" opacity="0.8"/>
+    <path d="M32 45 H110 M48 24 L56 45 L71 95 M94 24 L86 45 L71 95" stroke="#0C4A6E" stroke-width="2" opacity="0.75"/>
+  </g>
+  <path d="M98 12 L101 20 L109 23 L101 26 L98 34 L95 26 L87 23 L95 20 Z" fill="#FFFFFF" stroke="#2B2420" stroke-width="2"/>
+</svg>

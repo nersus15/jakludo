@@ -9,6 +9,7 @@ import UsersModule from './modules/UsersModule';
 import RoomsModule from './modules/RoomsModule';
 import FinanceModule from './modules/FinanceModule';
 import EmailQueueModule from './modules/EmailQueueModule';
+import WeeklyRewardsModule from './modules/WeeklyRewardsModule';
 import playgoLogo from '../assets/playgo-logo-sm.webp';
 
 function getSavedTheme() {
@@ -149,7 +150,7 @@ export default function AdminApp() {
   }
 
   const currentModMeta = ADMIN_MODULES.find(m => m.id === activeModule) || ADMIN_MODULES[0];
-  const groups = ['Operasional Inti', 'Modul Berikutnya'];
+  const groups = ['Operasional Inti', 'Game Management', 'Modul Berikutnya'];
 
   return (
     <div className="adm-shell">
@@ -253,6 +254,7 @@ export default function AdminApp() {
           {activeModule === 'rooms' && <RoomsModule onToast={pushToast} />}
           {activeModule === 'finance' && <FinanceModule onToast={pushToast} />}
           {activeModule === 'email-queue' && <EmailQueueModule onToast={pushToast} />}
+          {activeModule === 'weekly-rewards' && <WeeklyRewardsModule onToast={pushToast} />}
         </main>
       </div>
 

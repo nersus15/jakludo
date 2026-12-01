@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="mb-box" x1="22" y1="48" x2="106" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#5B21B6"/>
+    </linearGradient>
+    <linearGradient id="mb-lid" x1="16" y1="30" x2="112" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#7E22CE"/>
+    </linearGradient>
+    <linearGradient id="mb-rib" x1="54" y1="16" x2="74" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="50%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="64" cy="113" rx="44" ry="7" fill="#2B2420" opacity="0.22"/>
+  <!-- Ribbon Bow -->
+  <path d="M64 34 C46 34 32 14 48 13 C58 12 63 25 64 34 Z" fill="url(#mb-rib)" stroke="#2B2420" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M64 34 C82 34 96 14 80 13 C70 12 65 25 64 34 Z" fill="url(#mb-rib)" stroke="#2B2420" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Box Base -->
+  <rect x="24" y="54" width="80" height="54" rx="10" fill="url(#mb-box)" stroke="#2B2420" stroke-width="4.5"/>
+  <!-- Vertical Gold Ribbon -->
+  <rect x="55" y="54" width="18" height="54" fill="url(#mb-rib)" stroke="#2B2420" stroke-width="3.5"/>
+  <!-- Lid -->
+  <rect x="17" y="34" width="94" height="22" rx="7" fill="url(#mb-lid)" stroke="#2B2420" stroke-width="4.5"/>
+  <rect x="55" y="34" width="18" height="22" fill="url(#mb-rib)" stroke="#2B2420" stroke-width="3.5"/>
+  <!-- Gold Clasp Emblem -->
+  <rect x="51" y="59" width="26" height="22" rx="6" fill="#FEF08A" stroke="#2B2420" stroke-width="3.5"/>
+  <circle cx="64" cy="70" r="4.5" fill="#7E22CE"/>
+  <!-- Sparkles -->
+  <path d="M107 16 L109.5 22.5 L116 25 L109.5 27.5 L107 34 L104.5 27.5 L98 25 L104.5 22.5 Z" fill="#FEF08A" stroke="#2B2420" stroke-width="2"/>
+  <circle cx="22" cy="24" r="4" fill="#FDE047" stroke="#2B2420" stroke-width="2"/>
+</svg>

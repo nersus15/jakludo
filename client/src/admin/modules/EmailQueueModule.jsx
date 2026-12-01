@@ -10,7 +10,8 @@ import { formatDateTime, formatNumber, formatRelativeTime } from '../utils/forma
 
 const TYPE_LABELS = {
   friend_request: 'Permintaan Pertemanan',
-  friend_accepted: 'Pertemanan Diterima'
+  friend_accepted: 'Pertemanan Diterima',
+  weekly_rewards_campaign: 'Email Blast Weekly Rewards'
 };
 
 const STATUS_LABELS = {
@@ -353,6 +354,7 @@ export default function EmailQueueModule({ onToast }) {
               <option value="all">Semua Tipe</option>
               <option value="friend_request">Permintaan Pertemanan</option>
               <option value="friend_accepted">Pertemanan Diterima</option>
+              <option value="weekly_rewards_campaign">Email Blast Weekly Rewards</option>
             </select>
 
             <div className="adm-search-box">

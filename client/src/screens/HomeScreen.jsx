@@ -253,6 +253,8 @@ function PlatformLinks({ onOpenLeaderboard, isInstalled, onInstall }) {
 
 export default function HomeScreen({
   user,
+  authToken,
+  weeklyRewardsRevision = 0,
   checkingAuth,
   gameMode = 'hub',
   code,
@@ -271,9 +273,25 @@ export default function HomeScreen({
   onOpenGroups,
   onOpenAuth,
   onOpenLeaderboard,
+  onOpenWeeklyRewards,
   onOpenMonsterQuiz,
   onInstall
 }) {
+  const [wrSummary, setWrSummary] = React.useState(null);
+
+  React.useEffect(() => {
+    if (gameMode !== 'hub') return undefined;
+    let active = true;
+    const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+    fetch('/api/weekly-rewards/status', { headers })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (!active || !data?.success) return;
+        setWrSummary(data);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [gameMode, authToken, user?.id, weeklyRewardsRevision]);
   const selectLudo = () => {
     if (onSelectGame) onSelectGame('ludo');
   };
@@ -457,6 +475,41 @@ export default function HomeScreen({
           )}
         </section>
       )}
+
+      {/* WEEKLY REWARDS BANNER (Dinamis dari CMS Admin; otomatis tersembunyi saat nonaktif/berakhir) */}
+      {onOpenWeeklyRewards &&
+        wrSummary?.enabled &&
+        ['active', 'upcoming', 'paused'].includes(wrSummary?.eventState) && (
+          <section className="wr-hub-banner card" aria-label="PlayGo Weekly Rewards">
+            <div className="wr-hub-banner__left">
+              <div className="wr-hub-banner__icon" aria-hidden="true">
+                <img src="/rewards/mystery-box.svg" alt="" className="wr-hub-banner__art" />
+              </div>
+              <div className="wr-hub-banner__text">
+                <div className="wr-hub-banner__title">
+                  <strong>{wrSummary.campaign?.name || 'PlayGo Weekly Rewards'}</strong>
+                  <span className={`badge ${wrSummary.eventState === 'active' ? 'badge--success' : wrSummary.eventState === 'paused' ? 'badge--warning' : 'badge--info'}`}>
+                    {wrSummary.eventState === 'active'
+                      ? wrSummary.dailySpinState === 'available'
+                        ? 'Daily Spin Siap!'
+                        : wrSummary.mysteryBoxState === 'available'
+                        ? 'Mystery Box Siap!'
+                        : `${wrSummary.weeklyStreak?.completedCount || 0}/7 Hari`
+                      : wrSummary.eventState === 'paused'
+                      ? 'Event Dijeda'
+                      : 'Segera Hadir'}
+                  </span>
+                </div>
+                <p className="muted wr-hub-banner__sub">
+                  {wrSummary.campaign?.description || 'Putar Daily Roulette & kumpulkan streak 7 hari berhadiah Coins, Diamonds & Skin JakLudo!'}
+                </p>
+              </div>
+            </div>
+            <button type="button" className="btn btn--primary" onClick={onOpenWeeklyRewards}>
+              Buka Weekly Rewards
+            </button>
+          </section>
+        )}
 
       {/* DAFTAR GAME PLAYGO */}
       <section className="playgo-catalog" aria-label="Daftar Game PlayGo">

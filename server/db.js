@@ -721,6 +721,8 @@ async function init(options = {}) {
       await require('./snakes/store').hydrateFromPostgres();
       await require('./economy/store').hydrateFromPostgres();
       await require('./email/queue').hydrateFromPostgres();
+      await require('./email/unsubscribe').hydrateFromPostgres();
+      await require('./weeklyRewards/store').hydrateFromPostgres();
       console.log(`[PG] Terhubung ke PostgreSQL (${state.usersById.size} user, ${state.leaderboard.size} leaderboard, ${state.rooms.size} room aktif).`);
     } else {
       console.warn('[DB] DATABASE_URL belum diset; berjalan dengan penyimpanan lokal di', DATA_DIR);
@@ -763,6 +765,7 @@ function buildUserObject(row) {
     email: row.email || undefined,
     googleId: row.googleId || undefined,
     role: resolveUserRole(row.role, row.username),
+    adminPermissions: Array.isArray(row.adminPermissions) ? row.adminPermissions : undefined,
     referralCode: row.referralCode,
     referredBy: row.referredBy,
     createdAt: row.createdAt,
@@ -2877,6 +2880,12 @@ module.exports = {
   deductUserPoints,
   isUserAdmin,
   setUserRole,
+  setAdminPermissionsInState(userId, permissions) {
+    const row = state.usersById.get(userId);
+    if (!row) return false;
+    row.adminPermissions = Array.isArray(permissions) ? [...permissions] : undefined;
+    return true;
+  },
   syncUserRoleInState,
   REFERRAL_REWARD_COINS,
   findUserByReferralCode,

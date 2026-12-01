@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="cj-cup" x1="32" y1="18" x2="96" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="45%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="cj-base" x1="36" y1="88" x2="92" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C2D12"/>
+      <stop offset="100%" stop-color="#451A03"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="64" cy="115" rx="38" ry="6.5" fill="#2B2420" opacity="0.22"/>
+  <!-- Trophy Handles -->
+  <path d="M36 28 H22 C16 28 15 50 28 56 L38 59" stroke="#F59E0B" stroke-width="9" stroke-linecap="round"/>
+  <path d="M36 28 H22 C16 28 15 50 28 56 L38 59" stroke="#2B2420" stroke-width="4" stroke-linecap="round"/>
+  <path d="M92 28 H106 C112 28 113 50 100 56 L90 59" stroke="#F59E0B" stroke-width="9" stroke-linecap="round"/>
+  <path d="M92 28 H106 C112 28 113 50 100 56 L90 59" stroke="#2B2420" stroke-width="4" stroke-linecap="round"/>
+  <!-- Stem -->
+  <rect x="56" y="74" width="16" height="17" fill="#D97706" stroke="#2B2420" stroke-width="4"/>
+  <!-- Pedestal -->
+  <path d="M40 91 H88 L93 102 H35 Z" fill="url(#cj-cup)" stroke="#2B2420" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="31" y="102" width="66" height="11" rx="4" fill="url(#cj-base)" stroke="#2B2420" stroke-width="4"/>
+  <rect x="48" y="105" width="32" height="4.5" rx="2" fill="#FDE047"/>
+  <!-- Cup Body -->
+  <path d="M34 19 H94 V47 C94 64 80.5 78 64 78 C47.5 78 34 64 34 47 Z" fill="url(#cj-cup)" stroke="#2B2420" stroke-width="4.5" stroke-linejoin="round"/>
+  <rect x="30" y="14" width="68" height="9" rx="4.5" fill="#FEF08A" stroke="#2B2420" stroke-width="4"/>
+  <!-- Gloss & Star -->
+  <path d="M42 29 V45 C42 54 47 62 53 66" stroke="#FFFBEB" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
+  <path d="M64 32 L68.5 41.4 L78.8 42.9 L71.4 50.1 L73.1 60.4 L64 55.5 L54.9 60.4 L56.6 50.1 L49.2 42.9 L59.5 41.4 Z" fill="#FFFBEB" stroke="#92400E" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M106 12 L108.5 18.5 L115 21 L108.5 23.5 L106 30 L103.5 23.5 L97 21 L103.5 18.5 Z" fill="#FFFBEB" stroke="#2B2420" stroke-width="2"/>
+</svg>

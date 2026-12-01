@@ -70,6 +70,35 @@ export const adminApi = {
     return this.request(path, { method: 'DELETE' });
   },
 
+  async uploadFile(path, file, fieldName = 'file') {
+    const token = this.getToken();
+    const formData = new FormData();
+    formData.append(fieldName, file);
+    const headers = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const res = await fetch(path, {
+      method: 'POST',
+      headers,
+      body: formData
+    });
+    const text = await res.text();
+    let data = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      const err = new Error(`Respon server tidak valid (${res.status}).`);
+      err.status = res.status;
+      throw err;
+    }
+    if (!res.ok || data.success === false) {
+      const err = new Error(data.error || `Upload gagal (${res.status}).`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  },
+
   async downloadCsv(path, params, fallbackFilename = 'export.csv') {
     const token = this.getToken();
     const url = buildUrl(path, params);

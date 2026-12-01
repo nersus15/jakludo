@@ -18,9 +18,12 @@ const templates = require('./templates');
 const transport = require('./transport');
 const emailQueue = require('./queue');
 const emailNotifications = require('./notifications');
+const emailUnsubscribe = require('./unsubscribe');
+const wrSeeder = require('../weeklyRewards/seeder');
 
 test.after(() => {
   emailQueue.resetForTests();
+  emailUnsubscribe.resetForTests();
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
@@ -378,4 +381,130 @@ test('transport menormalkan header anti-spam & resendJob me-refresh template ter
     if (prevReplyTo === undefined) delete process.env.EMAIL_REPLY_TO;
     else process.env.EMAIL_REPLY_TO = prevReplyTo;
   }
+});
+
+test('template weekly_rewards_campaign merender body editorial bebas XSS & mendukung unsubscribe link', () => {
+  const unsubUrl = emailUnsubscribe.buildUnsubscribeUrl('pemain@playgo.test', 'https://playgo.devgate.my.id');
+  const rendered = templates.renderEmail('weekly_rewards_campaign', {
+    recipientName: '<script>alert(1)</script> & Tim',
+    eventName: 'Weekly Rewards PlayGo',
+    eventDescription: 'Putar Daily Roulette & kumpulkan streak selama periode Desember.',
+    periodText: '2 – 9 Desember 2026 (WIB)',
+    unsubscribeUrl: unsubUrl
+  });
+
+  assert.ok(rendered.subject.includes('Weekly Rewards'));
+  assert.ok(!rendered.html.includes('<script>'));
+  assert.ok(rendered.html.includes('&lt;script&gt;alert(1)&lt;/script&gt; &amp; Tim'));
+  assert.ok(rendered.html.includes('https://playgo.devgate.my.id/playgo-logo.jpg'));
+  assert.ok(rendered.html.includes('01 /'));
+  assert.ok(rendered.html.includes('02 /'));
+  assert.ok(rendered.html.includes('03 /'));
+  assert.ok(rendered.html.includes(unsubUrl.replace(/&/g, '&amp;')));
+  assert.ok(rendered.text.includes('2 – 9 Desember 2026 (WIB)'));
+  assert.ok(rendered.text.includes(unsubUrl));
+});
+
+test('email unsubscribe memvalidasi HMAC token & menyimpan status opt-out', async () => {
+  emailUnsubscribe.resetForTests();
+  const targetEmail = 'BlastOptOut@PlayGo.Test';
+  const unsubUrl = emailUnsubscribe.buildUnsubscribeUrl(targetEmail, 'https://playgo.devgate.my.id');
+  const parsed = new URL(unsubUrl);
+  const emailParam = parsed.searchParams.get('email');
+  const sigParam = parsed.searchParams.get('sig');
+
+  assert.equal(emailParam, 'blastoptout@playgo.test');
+  assert.equal(emailUnsubscribe.verifyUnsubscribeSignature(emailParam, sigParam), true);
+  assert.equal(emailUnsubscribe.verifyUnsubscribeSignature(emailParam, `${sigParam}tampered`), false);
+  assert.equal(emailUnsubscribe.isOptedOut(targetEmail), false);
+
+  await emailUnsubscribe.recordOptOut(targetEmail, 'unit_test');
+  assert.equal(emailUnsubscribe.isOptedOut('blastoptout@playgo.test'), true);
+});
+
+test('enqueueWeeklyRewardsBlast melakukan filter opt-out/duplikat, header RFC 8058, staggered pacing, dan idempotensi kampanye', async () => {
+  emailQueue.resetForTests();
+  emailUnsubscribe.resetForTests();
+
+  await db.registerUser({
+    username: 'blast_p1',
+    email: 'blast_p1@playgo.test',
+    password: 'Password#123',
+    name: 'Blast Player One'
+  });
+  await db.registerUser({
+    username: 'blast_p2',
+    email: 'blast_p2@playgo.test',
+    password: 'Password#123',
+    name: 'Blast Player Two'
+  });
+  await db.registerUser({
+    username: 'blast_opted_out',
+    email: 'blast_opted_out@playgo.test',
+    password: 'Password#123',
+    name: 'Blast Opt Out'
+  });
+  await emailUnsubscribe.recordOptOut('blast_opted_out@playgo.test', 'user_click');
+
+  const seeded = await wrSeeder.seedWeeklyRewardsDec2026Campaign({
+    adminUser: { username: 'test_admin' },
+    deactivateDefault: true
+  });
+  assert.equal(seeded.campaign.id, wrSeeder.DEC_2026_CAMPAIGN_ID);
+
+  // 1. Dry-run preview
+  const preview = await emailNotifications.enqueueWeeklyRewardsBlast({
+    campaign: seeded.campaign,
+    dryRun: true
+  });
+  assert.equal(preview.dryRun, true);
+  assert.ok(preview.eligibleCount >= 2);
+  assert.ok(preview.skippedOptOut >= 1);
+  assert.ok(preview.preview.html.includes('Weekly Rewards'));
+  assert.ok(preview.preview.text.includes('Berhenti menerima email informasi event'));
+
+  // 2. Single test email + header RFC 8058 One-Click Unsubscribe
+  const testSend = await emailNotifications.enqueueWeeklyRewardsBlast({
+    campaign: seeded.campaign,
+    triggeredBy: 'test:admin',
+    dryRun: false,
+    testEmail: 'qa_blast@playgo.test'
+  });
+  assert.equal(testSend.mode, 'test');
+  assert.equal(testSend.enqueued, 1);
+
+  emailQueue.startWorker();
+  await emailQueue.waitUntilIdle(1500);
+
+  const testMail = transport.memoryOutbox.find(m => m.to === 'qa_blast@playgo.test');
+  assert.ok(testMail);
+  assert.equal(testMail.headers['Auto-Submitted'], 'no');
+  assert.equal(testMail.headers.Precedence, 'bulk');
+  assert.ok(String(testMail.headers['List-Unsubscribe'] || '').includes('/api/email/unsubscribe'));
+  assert.equal(testMail.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
+
+  // 3. Full blast dengan pacing cepat untuk test + dedupe kampanye pada pemanggilan kedua
+  const blast1 = await emailNotifications.enqueueWeeklyRewardsBlast({
+    campaign: seeded.campaign,
+    triggeredBy: 'test:blast1',
+    dryRun: false,
+    paceMs: 15
+  });
+  assert.ok(blast1.enqueued >= 2);
+  assert.ok(blast1.skippedOptOut >= 1);
+
+  const blast2 = await emailNotifications.enqueueWeeklyRewardsBlast({
+    campaign: seeded.campaign,
+    triggeredBy: 'test:blast2',
+    dryRun: false,
+    paceMs: 15
+  });
+  assert.equal(blast2.enqueued, 0, 'Pemain yang sudah masuk antrean kampanye tidak boleh dikirimi dua kali');
+  assert.ok(blast2.alreadyQueued >= blast1.enqueued);
+
+  await emailQueue.waitUntilIdle(2000);
+  const sentTargets = new Set(transport.memoryOutbox.map(m => m.to));
+  assert.equal(sentTargets.has('blast_p1@playgo.test'), true);
+  assert.equal(sentTargets.has('blast_p2@playgo.test'), true);
+  assert.equal(sentTargets.has('blast_opted_out@playgo.test'), false);
 });

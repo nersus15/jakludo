@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="dm-body" x1="20" y1="20" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE"/>
+      <stop offset="50%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0369A1"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="64" cy="114" rx="28" ry="6" fill="#2B2420" opacity="0.2"/>
+  <!-- Main outline silhouette -->
+  <polygon points="34,24 94,24 114,50 64,109 14,50" fill="url(#dm-body)" stroke="#2B2420" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- Crown facets -->
+  <polygon points="34,24 64,24 46,50 14,50" fill="#BAE6FD" opacity="0.85"/>
+  <polygon points="64,24 94,24 114,50 82,50" fill="#7DD3FC" opacity="0.7"/>
+  <polygon points="46,50 82,50 64,24" fill="#F0F9FF" opacity="0.95"/>
+  <!-- Pavilion facets -->
+  <polygon points="14,50 46,50 64,109" fill="#0284C7" opacity="0.6"/>
+  <polygon points="46,50 82,50 64,109" fill="#38BDF8" opacity="0.85"/>
+  <polygon points="82,50 114,50 64,109" fill="#0369A1" opacity="0.8"/>
+  <!-- Facet crisp strokes -->
+  <path d="M14 50 H114 M34 24 L46 50 L64 109 M94 24 L82 50 L64 109 M46 50 L64 24 L82 50" stroke="#0C4A6E" stroke-width="2.2" stroke-linejoin="round" opacity="0.7"/>
+  <polygon points="34,24 94,24 114,50 64,109 14,50" stroke="#2B2420" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- Sparkle glint -->
+  <path d="M104 14 L106.5 21.5 L114 24 L106.5 26.5 L104 34 L101.5 26.5 L94 24 L101.5 21.5 Z" fill="#FFFFFF" stroke="#2B2420" stroke-width="2"/>
+</svg>

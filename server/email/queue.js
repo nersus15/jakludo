@@ -25,6 +25,7 @@ let workerStarted = false;
 let paused = false;
 let pollTimer = null;
 let wakeTimer = null;
+let wakeTargetAt = Infinity;
 let activeCycle = null;
 
 function getPollMs() {
@@ -230,15 +231,22 @@ function getJob(id) {
 
 function scheduleTick(delayMs = 0) {
   if (!workerStarted || paused) return;
+  const safeDelay = Math.max(0, Number(delayMs) || 0);
+  const targetAt = Date.now() + safeDelay;
+  if (wakeTimer && wakeTargetAt <= targetAt) {
+    return;
+  }
   if (wakeTimer) {
     clearTimeout(wakeTimer);
     wakeTimer = null;
   }
+  wakeTargetAt = targetAt;
   wakeTimer = setTimeout(() => {
     wakeTimer = null;
+    wakeTargetAt = Infinity;
     if (!workerStarted || paused) return;
     processDue().catch(err => console.error('[EMAIL QUEUE]', err));
-  }, Math.max(0, Number(delayMs) || 0));
+  }, safeDelay);
   if (wakeTimer.unref) wakeTimer.unref();
 }
 
@@ -250,7 +258,8 @@ function enqueue({
   payload = {},
   dedupeKey = null,
   dedupePermanent = false,
-  maxAttempts = null
+  maxAttempts = null,
+  delayMs = 0
 }) {
   const cleanEmail = String(toEmail || '').trim().toLowerCase();
   if (!EMAIL_REGEX.test(cleanEmail)) {
@@ -258,6 +267,7 @@ function enqueue({
   }
 
   const now = Date.now();
+  const safeDelay = Math.max(0, Number(delayMs) || 0);
   const cleanDedupe = dedupeKey ? String(dedupeKey).trim() : null;
   if (cleanDedupe) {
     for (const existing of jobs.values()) {
@@ -290,7 +300,7 @@ function enqueue({
     attempts: 0,
     maxAttempts: attemptsLimit,
     lastError: null,
-    nextAttemptAt: now,
+    nextAttemptAt: now + safeDelay,
     lockedAt: null,
     sentAt: null,
     provider: null,
@@ -304,7 +314,7 @@ function enqueue({
   jobs.set(job.id, job);
   persistLocalQueue();
   saveJobPg(job);
-  scheduleTick(0);
+  scheduleTick(safeDelay);
 
   return { enqueued: true, job: summarizeJob(job) };
 }
@@ -322,12 +332,28 @@ async function processJob(job) {
   saveJobPg(job);
 
   try {
+    let extraHeaders = {};
+    if (job.type === 'weekly_rewards_campaign') {
+      const unsubscribe = require('./unsubscribe');
+      const unsubUrl =
+        job.payload?.unsubscribeUrl ||
+        unsubscribe.buildUnsubscribeUrl(job.toEmail, templates.publicBaseUrl(job.payload?.platformUrl));
+      const senderDomain = transport.getSenderDomain();
+      extraHeaders = {
+        'Auto-Submitted': 'no',
+        Precedence: 'bulk',
+        'List-Unsubscribe': `<mailto:no-reply@${senderDomain}?subject=unsubscribe>, <${unsubUrl}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+      };
+    }
+
     const result = await transport.send({
       to: job.toEmail,
       subject: job.subject,
       html: job.html,
       text: job.textBody,
-      entityRefId: job.id
+      entityRefId: job.id,
+      headers: extraHeaders
     });
     const doneAt = Date.now();
     job.status = 'sent';

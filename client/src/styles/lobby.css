@@ -1,50 +1,215 @@
-/* Ruang tunggu: kode room sebagai fokus, lalu pemain, aturan, dan tombol mulai */
+/* Ruang tunggu JakLudo: top bar ringkas, strip kode room, daftar pemain, aksi utama & ajak bermain */
 
 .lobby {
   width: 100%;
-  max-width: 960px;
+  max-width: 940px;
   margin: 0 auto;
-  padding: var(--space-5) var(--gutter) var(--space-6);
+  padding: var(--space-4) var(--gutter) var(--space-6);
   display: grid;
   gap: var(--space-4);
 }
 
-.lobby > .card {
+.lobby .card {
   padding: var(--space-4);
 }
 
-.lobby__code {
+/* ---------- Top Bar ---------- */
+.lobby-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.lobby-topbar__leave {
+  flex-shrink: 0;
+  padding-inline: var(--space-3);
+}
+
+.lobby-topbar__title {
+  flex: 1 1 160px;
+  min-width: 0;
   text-align: center;
+}
+
+.lobby-topbar__title h1 {
+  font-size: clamp(1.1rem, 3.2vw, 1.35rem);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lobby-topbar__title p {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.lobby-topbar__count {
+  flex-shrink: 0;
+}
+
+/* ---------- Strip Kode Room ---------- */
+.lobby-codebar {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.lobby-codebar__group {
+  display: flex;
+  justify-content: center;
+}
+
+.lobby-codebar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.lobby-codebar__id {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.lobby-codebar__label {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.lobby-codebar__code {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  border: 2px dashed var(--ink-line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: clamp(1.5rem, 5.5vw, 2.1rem);
+  font-weight: 700;
+  line-height: 1;
+  transition: background-color 0.15s var(--ease), transform 0.1s var(--ease);
+}
+
+.lobby-codebar__code:hover {
+  background: var(--brand-soft);
+}
+
+.lobby-codebar__code:active {
+  transform: scale(0.98);
+}
+
+.lobby-codebar__tap-hint {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.lobby-codebar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.lobby-codebar__actions .btn {
+  min-height: 40px;
+}
+
+.lobby-codebar__status {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--success);
+}
+
+/* ---------- Grid Responsif (Mobile: 1 kolom berurutan UX; Desktop: 2 kolom) ---------- */
+.lobby-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.lobby-main,
+.lobby-side {
+  display: contents;
+}
+
+.lobby-players {
+  order: 1;
+}
+
+.lobby-cta {
+  order: 2;
   display: grid;
   gap: var(--space-2);
-  justify-items: center;
 }
 
-.lobby__code-value {
-  font-size: clamp(3rem, 14vw, 4.25rem);
-  line-height: 1;
-  color: var(--text);
-  padding: var(--space-2) var(--space-4);
-  border: 2px dashed var(--ink-line);
-  border-radius: var(--radius-md);
+.lobby-recruit {
+  order: 3;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.lobby-rules {
+  order: 4;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+/* ---------- Daftar Pemain ---------- */
+.lobby-players {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.lobby-players__head {
+  gap: var(--space-2);
+}
+
+.lobby-players__heading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lobby-skin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
   background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
 }
 
-.lobby__code-hint {
-  max-width: 36ch;
-  font-size: var(--fs-sm);
+.lobby-skin-pill:hover {
+  border-color: var(--ink-line);
+  background: var(--surface-3);
 }
 
-.lobby__code .btn {
-  max-width: 360px;
-  margin-top: var(--space-2);
+.lobby-skin-pill strong {
+  color: var(--text);
 }
 
-.lobby__copy-state {
-  min-height: 1.5em;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--success);
+.lobby-skin-pill__action {
+  color: var(--brand-text);
+  font-weight: 700;
 }
 
 .slots {
@@ -59,10 +224,12 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 60px;
+  min-height: 62px;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--pc, var(--ink-line));
 }
 
 .slot .avatar {
@@ -81,11 +248,10 @@
 }
 
 .slot--offline {
-  opacity: 0.75;
+  opacity: 0.72;
 }
 
-.slot__text,
-.slot--empty > span:last-child {
+.slot__text {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -96,61 +262,26 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
+  gap: 4px 6px;
   overflow-wrap: anywhere;
+}
+
+.slot__role {
+  font-size: var(--fs-xs);
 }
 
 .slot__status {
   font-size: var(--fs-xs);
   font-weight: 700;
   color: var(--success);
+  flex-shrink: 0;
 }
 
 .slot__status.is-offline {
   color: var(--danger);
 }
 
-.lobby__code-actions {
-  display: grid;
-  gap: var(--space-2);
-  width: 100%;
-  max-width: 360px;
-  margin-top: var(--space-2);
-}
-
-.lobby__code-actions .btn {
-  max-width: none;
-  margin-top: 0;
-}
-
-.lobby__matchmaking {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.lobby__matchmaking-desc {
-  font-size: var(--fs-sm);
-}
-
-.lobby__matchmaking-controls {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.lobby__matchmaking-label {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.lobby__matchmaking-label > span {
-  font-size: var(--fs-sm);
-  font-weight: 700;
-}
-
-.lobby__matchmaking-note {
-  font-size: var(--fs-xs);
-}
-
+/* ---------- Pencarian Lawan Acak ---------- */
 .lobby__searching {
   display: flex;
   flex-wrap: wrap;
@@ -179,13 +310,148 @@
   font-size: var(--fs-sm);
 }
 
-.lobby__settings {
+/* ---------- Aksi Utama & Tab Ajak Bermain ---------- */
+.lobby__hint,
+.lobby__waiting {
+  text-align: center;
+  font-size: var(--fs-sm);
+}
+
+.lobby__waiting {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.lobby-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.lobby-tabs__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px var(--space-2);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: 600 var(--fs-sm) var(--font-display);
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.lobby-tabs__btn.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: inset 0 0 0 2px var(--ink-line);
+}
+
+.lobby-recruit__panel {
   display: grid;
   gap: var(--space-3);
 }
 
-.lobby__settings h2 {
+.lobby-recruit__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.lobby-friend-list {
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.lobby__matchmaking-desc {
+  font-size: var(--fs-sm);
+}
+
+.lobby__matchmaking-controls {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.lobby__matchmaking-label {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.lobby__matchmaking-label > span {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+/* ---------- Aturan Room (Collapsible) ---------- */
+.lobby-rules__toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--text);
+  transition: background-color 0.15s var(--ease);
+}
+
+.lobby-rules__toggle:hover {
+  background: var(--surface-2);
+}
+
+.lobby-rules__summary {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lobby-rules__summary h2 {
   font-size: var(--fs-md);
+}
+
+.lobby-rules__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lobby-rules__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--brand-text);
+}
+
+.lobby-rules__chevron {
+  display: inline-block;
+  font-size: 14px;
+  transition: transform 0.2s var(--ease);
+}
+
+.lobby-rules__chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.lobby-rules__panel {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4);
 }
 
 .setting {
@@ -193,7 +459,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-2) 0;
+  padding: var(--space-3) 0 0;
   border-top: 1px solid var(--border);
 }
 
@@ -202,7 +468,7 @@
 }
 
 .setting__note {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
 }
 
 /* Saklar nyala/mati (role="switch") */
@@ -250,56 +516,13 @@
   transform: translateX(32px);
 }
 
-.lobby__start {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.lobby__hint,
-.lobby__waiting {
-  text-align: center;
-  font-size: var(--fs-sm);
-}
-
-.lobby__waiting {
-  padding: var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-weight: 600;
-}
-
-@media (min-width: 768px) {
-  .lobby {
-    grid-template-columns: 1fr 1fr;
-    align-items: start;
-  }
-
-  .lobby__code,
-  .lobby__matchmaking,
-  .lobby__start {
-    grid-column: 1 / -1;
-  }
-
-  .lobby__start {
-    max-width: 420px;
-    width: 100%;
-    justify-self: center;
-  }
-
-  .slots {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Pilihan lokasi Black Hole (tampil saat Black Hole aktif) */
 .setting--sub {
   display: grid;
   gap: var(--space-2);
   margin: 0;
-  padding: var(--space-2) 0 0;
+  padding: var(--space-3) 0 0;
   border: 0;
-  border-top: 2px solid var(--border);
+  border-top: 1px solid var(--border);
 }
 
 .setting__legend {
@@ -334,7 +557,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  font: 600 var(--fs-md) var(--font-display);
+  font: 600 var(--fs-sm) var(--font-display);
   color: var(--text-2);
 }
 
@@ -346,4 +569,64 @@
 
 .setting--sub:disabled .segmented__option {
   cursor: default;
+}
+
+/* ---------- Breakpoints Responsif ---------- */
+@media (max-width: 599px) {
+  .lobby-codebar__row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .lobby-codebar__id {
+    justify-content: space-between;
+  }
+
+  .lobby-codebar__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 600px) {
+  .slots {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 840px) {
+  .lobby-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+    align-items: start;
+  }
+
+  .lobby-main,
+  .lobby-side {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .lobby-players,
+  .lobby-cta,
+  .lobby-recruit,
+  .lobby-rules {
+    order: initial;
+  }
+
+  .slots {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lobby-codebar__code,
+  .lobby-skin-pill,
+  .lobby-tabs__btn,
+  .lobby-rules__toggle,
+  .lobby-rules__chevron,
+  .switch::before,
+  .switch__thumb {
+    transition: none;
+  }
 }

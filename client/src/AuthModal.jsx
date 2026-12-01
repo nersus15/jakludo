@@ -27,7 +27,12 @@ async function postJson(url, body) {
   } catch {
     throw new Error(`Respon server tidak valid (${res.status}).`);
   }
-  if (!res.ok || !data.success) throw new Error(data.error || 'Permintaan gagal. Coba lagi.');
+  if (!res.ok || !data.success) {
+    const err = new Error(data.error || 'Permintaan gagal. Coba lagi.');
+    err.data = data;
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 
@@ -125,6 +130,10 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   const [emailCheck, setEmailCheck] = useState({ status: 'idle', message: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [pendingVerification, setPendingVerification] = useState(null);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendFeedback, setResendFeedback] = useState({ type: '', text: '' });
   const [googleConfig, setGoogleConfig] = useState({ enabled: false, clientId: '' });
   const [recaptchaConfig, setRecaptchaConfig] = useState({ enabled: false, siteKey: '' });
   const [googleHelpOpen, setGoogleHelpOpen] = useState(false);
@@ -232,6 +241,13 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   }, [isOpen, googleConfig.clientId, tab]);
 
   useEffect(() => {
+    if (!isOpen) {
+      setPendingVerification(null);
+      setResendLoading(false);
+      setResendCooldown(0);
+      setResendFeedback({ type: '', text: '' });
+      return;
+    }
     if (isOpen) {
       setError('');
       setConfirmPassword('');
@@ -251,6 +267,14 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const t = setInterval(() => {
+      setResendCooldown(prev => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [resendCooldown]);
+
   const rules = useMemo(() => PASSWORD_RULES.map(r => ({ ...r, ok: r.test(password) })), [password]);
   const passwordOk = rules.every(r => r.ok);
   const matches = confirmPassword.length > 0 && password === confirmPassword;
@@ -259,8 +283,39 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   const switchTab = next => {
     setTab(next);
     setError('');
+    setPendingVerification(null);
+    setResendFeedback({ type: '', text: '' });
     setUsernameCheck({ status: 'idle', message: '' });
     setEmailCheck({ status: 'idle', message: '' });
+  };
+
+  const handleResendVerification = async () => {
+    if (!pendingVerification || resendLoading || resendCooldown > 0) return;
+    setResendLoading(true);
+    setResendFeedback({ type: '', text: '' });
+    sound.playClick();
+    try {
+      const data = await postJson('/api/auth/resend-verification', {
+        email: pendingVerification.email || '',
+        identifier: pendingVerification.identifier || ''
+      });
+      if (data.alreadyVerified) {
+        setResendFeedback({ type: 'ok', text: data.message || 'Email akun sudah terverifikasi. Silakan langsung masuk.' });
+      } else {
+        setResendCooldown(Number(data.cooldownSeconds || 60));
+        setResendFeedback({
+          type: 'ok',
+          text: data.message || 'Tautan verifikasi baru telah dikirim. Periksa kotak masuk atau folder Spam.'
+        });
+      }
+    } catch (err) {
+      if (err.data?.retryAfterSeconds) {
+        setResendCooldown(Number(err.data.retryAfterSeconds));
+      }
+      setResendFeedback({ type: 'error', text: err.message || 'Gagal mengirim ulang email verifikasi.' });
+    } finally {
+      setResendLoading(false);
+    }
   };
 
   // Pemeriksaan real-time keunikan username (debounced 400ms) saat mode daftar manual
@@ -445,8 +500,35 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
         : { username: name, password, recaptchaToken };
 
       const data = await postJson(isRegister ? '/api/auth/register' : '/api/auth/login', payload);
+      if (data.requiresEmailVerification) {
+        setPendingVerification({
+          email: data.email || cleanEmail,
+          maskedEmail: data.maskedEmail || cleanEmail,
+          identifier: name,
+          message:
+            data.message ||
+            'Kami telah mengirimkan tautan verifikasi ke alamat email kamu. Klik tautan di email untuk mengaktifkan akun PlayGo.'
+        });
+        setResendCooldown(60);
+        setResendFeedback({ type: '', text: '' });
+        return;
+      }
       onLoginSuccess(data.user, data.token, isRegister || Boolean(data.isNewUser));
     } catch (err) {
+      if (err.data?.requiresEmailVerification) {
+        setPendingVerification({
+          email: err.data.email || '',
+          maskedEmail: err.data.maskedEmail || err.data.email || name,
+          identifier: name,
+          message:
+            err.message ||
+            'Email akun kamu belum diverifikasi. Silakan cek kotak masuk atau kirim ulang tautan verifikasi.'
+        });
+        setResendCooldown(0);
+        setResendFeedback({ type: '', text: '' });
+        setError('');
+        return;
+      }
       setError(err.message);
     } finally {
       setLoading(false);
@@ -458,10 +540,77 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
       isOpen={isOpen}
       onClose={onClose}
       size="sm"
-      icon="🎲"
-      title={isRegister ? 'Daftar akun PlayGo' : 'Masuk ke PlayGo'}
-      subtitle={isRegister ? 'Satu akun PlayGo untuk semua game, Coins, item toko, dan peringkat.' : 'Masuk untuk memilih game, membuat room, dan mengumpulkan Coins.'}
+      icon={pendingVerification ? 'mail' : '🎲'}
+      title={
+        pendingVerification
+          ? 'Verifikasi Email Kamu'
+          : isRegister
+            ? 'Daftar akun PlayGo'
+            : 'Masuk ke PlayGo'
+      }
+      subtitle={
+        pendingVerification
+          ? 'Konfirmasi alamat email diperlukan sebelum menggunakan platform PlayGo.'
+          : isRegister
+            ? 'Satu akun PlayGo untuk semua game, Coins, item toko, dan peringkat.'
+            : 'Masuk untuk memilih game, membuat room, dan mengumpulkan Coins.'
+      }
     >
+      {pendingVerification ? (
+        <div className="auth-verify-card" role="status" aria-live="polite">
+          <div className="auth-verify-card__icon" aria-hidden="true">
+            <Icon name="mail" size={28} />
+          </div>
+          <h3 className="auth-verify-card__title">Cek Kotak Masuk Email</h3>
+          <p className="auth-verify-card__desc">{pendingVerification.message}</p>
+          {pendingVerification.maskedEmail && (
+            <div className="auth-verify-card__email">{pendingVerification.maskedEmail}</div>
+          )}
+          <p className="muted auth-verify-card__hint">
+            Buka email dari PlayGo lalu klik tombol <strong>Verifikasi Email &amp; Masuk PlayGo</strong> (berlaku 24 jam). Periksa juga folder Spam / Promosi jika belum masuk.
+          </p>
+
+          {resendFeedback.text && (
+            <p
+              className={`alert ${resendFeedback.type === 'error' ? 'alert--error' : 'alert--success'}`}
+              role="alert"
+            >
+              {resendFeedback.text}
+            </p>
+          )}
+
+          <div className="auth-verify-card__actions">
+            <button
+              type="button"
+              className="btn btn--primary btn--block"
+              onClick={handleResendVerification}
+              disabled={resendLoading || resendCooldown > 0}
+            >
+              {resendLoading
+                ? 'Mengirim Ulang...'
+                : resendCooldown > 0
+                  ? `Kirim Ulang dalam ${resendCooldown}d`
+                  : 'Kirim Ulang Email Verifikasi'}
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary btn--block"
+              onClick={() => {
+                sound.playClick();
+                setPendingVerification(null);
+                setTab('login');
+                setError('');
+                setPassword('');
+                setConfirmPassword('');
+                setResendFeedback({ type: '', text: '' });
+              }}
+            >
+              Kembali ke Halaman Masuk
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
       <div className="tabs" role="tablist" aria-label="Pilih masuk atau daftar">
         <button type="button" role="tab" aria-selected={!isRegister} className="tabs__tab" onClick={() => switchTab('login')}>Masuk</button>
         <button type="button" role="tab" aria-selected={isRegister} className="tabs__tab" onClick={() => switchTab('register')}>Daftar</button>
@@ -633,6 +782,8 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
           </p>
         )}
       </form>
+        </>
+      )}
     </Modal>
   );
 }

@@ -2562,3 +2562,143 @@ test('pergantian skin bidak JakLudo ditolak (409) saat pertandingan berlangsung 
   });
   assert.equal(eqAfter.status, 200);
 });
+
+test('Verifikasi Email Akun Manual: wajib verifikasi sebelum login/bermain, cooldown resend, & Google OAuth bebas verifikasi', async () => {
+  const emailQueue = require('./email/queue');
+  const transport = require('./email/transport');
+  const prevReqVerif = process.env.REQUIRE_EMAIL_VERIFICATION;
+  const prevEmailDriver = process.env.EMAIL_DRIVER;
+  process.env.REQUIRE_EMAIL_VERIFICATION = '1';
+  process.env.EMAIL_DRIVER = 'memory';
+  emailQueue.resetForTests();
+
+  try {
+    const ts = Date.now();
+    const uname = `manver_${ts}`;
+    const email = `manver_${ts}@playgo.id`;
+
+    // 1. Registrasi manual -> memerlukan verifikasi email & TIDAK memberi token sesi
+    const regRes = await fetch(`${url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: uname,
+        email,
+        password: 'Password#123',
+        name: 'Manual Verify Player'
+      })
+    });
+    assert.equal(regRes.status, 200);
+    const regData = await regRes.json();
+    assert.equal(regData.success, true);
+    assert.equal(regData.requiresEmailVerification, true);
+    assert.equal(regData.token, undefined);
+    assert.equal(regData.user.emailVerified, false);
+
+    // Email verifikasi harus masuk antrean dengan URL token
+    emailQueue.startWorker();
+    await emailQueue.waitUntilIdle(1500);
+    const sentMail = transport.memoryOutbox.find(m => m.to === email);
+    assert.ok(sentMail, 'Email verifikasi harus dikirim setelah registrasi manual');
+    const tokenMatch = /verify_email=([a-f0-9]{64})/i.exec(sentMail.text || '');
+    assert.ok(tokenMatch, 'Email verifikasi harus memuat token 64-hex');
+    const verifToken = tokenMatch[1];
+
+    // 2. Login manual sebelum verifikasi -> ditolak HTTP 403 EMAIL_NOT_VERIFIED
+    const blockedLogin = await fetch(`${url}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: uname, password: 'Password#123' })
+    });
+    assert.equal(blockedLogin.status, 403);
+    const blockedBody = await blockedLogin.json();
+    assert.equal(blockedBody.code, 'EMAIL_NOT_VERIFIED');
+    assert.equal(blockedBody.requiresEmailVerification, true);
+
+    // 3. Resend langsung dalam jendela cooldown 60 detik -> HTTP 429
+    const resendTooFast = await fetch(`${url}/api/auth/resend-verification`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    assert.equal(resendTooFast.status, 429);
+
+    // 4. Token salah ditolak HTTP 400
+    const badVerify = await fetch(`${url}/api/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: '0'.repeat(64) })
+    });
+    assert.equal(badVerify.status, 400);
+
+    // 5. GET /api/auth/verify-email melakukan redirect aman tanpa memakan token
+    const getRedir = await fetch(`${url}/api/auth/verify-email?token=${verifToken}`, { redirect: 'manual' });
+    assert.equal(getRedir.status, 302);
+    assert.ok(String(getRedir.headers.get('location') || '').includes(`verify_email=${verifToken}`));
+
+    // 6. POST /api/auth/verify-email dengan token valid -> aktifkan akun & terbitkan token sesi
+    const okVerify = await fetch(`${url}/api/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: verifToken })
+    });
+    assert.equal(okVerify.status, 200);
+    const verifyData = await okVerify.json();
+    assert.equal(verifyData.success, true);
+    assert.ok(verifyData.token);
+    assert.equal(verifyData.user.emailVerified, true);
+
+    // Sesi valid untuk akses /api/auth/me
+    const meRes = await fetch(`${url}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${verifyData.token}` }
+    });
+    assert.equal(meRes.status, 200);
+    const meBody = await meRes.json();
+    assert.equal(meBody.user.emailVerified, true);
+
+    // Token tidak bisa dipakai ulang kedua kali
+    const reuseVerify = await fetch(`${url}/api/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: verifToken })
+    });
+    assert.equal(reuseVerify.status, 400);
+
+    // Login manual setelah terverifikasi -> berhasil 200
+    const okLogin = await fetch(`${url}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: uname, password: 'Password#123' })
+    });
+    assert.equal(okLogin.status, 200);
+    const okLoginData = await okLogin.json();
+    assert.ok(okLoginData.token);
+
+    // 7. Google OAuth tetap langsung aktif (dan bisa memverifikasi akun manual yang belum terverifikasi dengan email sama)
+    const manual2Email = `glink_${ts}@gmail.com`;
+    const reg2 = await fetch(`${url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: `glink_${ts}`, email: manual2Email, password: 'Password#123' })
+    }).then(r => r.json());
+    assert.equal(reg2.requiresEmailVerification, true);
+
+    const gLinkRes = await fetch(`${url}/api/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        testUser: { googleId: `gid_${ts}`, email: manual2Email, name: 'Google Verified' }
+      })
+    });
+    assert.equal(gLinkRes.status, 200);
+    const gLinkData = await gLinkRes.json();
+    assert.ok(gLinkData.token);
+    assert.equal(gLinkData.user.emailVerified, true);
+  } finally {
+    emailQueue.resetForTests();
+    if (prevReqVerif === undefined) delete process.env.REQUIRE_EMAIL_VERIFICATION;
+    else process.env.REQUIRE_EMAIL_VERIFICATION = prevReqVerif;
+    if (prevEmailDriver === undefined) delete process.env.EMAIL_DRIVER;
+    else process.env.EMAIL_DRIVER = prevEmailDriver;
+  }
+});

@@ -388,6 +388,16 @@ function setUserInState(u) {
     role: resolveUserRole(u.role, u.username),
     referralCode,
     referredBy,
+    emailVerified:
+      u.emailVerified !== undefined
+        ? Boolean(u.emailVerified)
+        : u.email_verified !== undefined
+        ? Boolean(u.email_verified)
+        : true,
+    emailVerifiedAt: u.emailVerifiedAt ?? u.email_verified_at ?? null,
+    emailVerificationTokenHash: u.emailVerificationTokenHash ?? u.email_verification_token_hash ?? null,
+    emailVerificationExpiresAt: u.emailVerificationExpiresAt ?? u.email_verification_expires_at ?? null,
+    emailVerificationSentAt: u.emailVerificationSentAt ?? u.email_verification_sent_at ?? null,
     createdAt: u.createdAt || u.created_at || new Date().toISOString()
   };
   state.usersById.set(row.id, row);
@@ -905,10 +915,51 @@ async function verifyPassword(password, storedHash) {
 }
 
 // ==========================================
-// MANAJEMEN USER
+// MANAJEMEN USER & VERIFIKASI EMAIL
 // ==========================================
 
-async function registerUser({ username, email, password, name, referralCode }) {
+const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+const EMAIL_VERIFICATION_RESEND_COOLDOWN_MS = 60 * 1000;
+
+function isEmailVerificationRequired() {
+  const flag = String(process.env.REQUIRE_EMAIL_VERIFICATION || '').trim().toLowerCase();
+  if (flag === '0' || flag === 'false') return false;
+  if (flag === '1' || flag === 'true') return true;
+  return process.env.NODE_ENV !== 'test';
+}
+
+function maskEmail(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  const at = clean.indexOf('@');
+  if (at <= 0) return clean;
+  const local = clean.slice(0, at);
+  const domain = clean.slice(at + 1);
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***@${domain}`;
+}
+
+function createVerificationTokenRecord(nowMs = Date.now()) {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  return {
+    rawToken,
+    tokenHash: hashToken(rawToken),
+    expiresAt: new Date(nowMs + EMAIL_VERIFICATION_TTL_MS).toISOString(),
+    sentAt: new Date(nowMs).toISOString()
+  };
+}
+
+function timingSafeHexEqual(a, b) {
+  const strA = String(a || '');
+  const strB = String(b || '');
+  if (!strA || strA.length !== strB.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(strA, 'utf8'), Buffer.from(strB, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+async function registerUser({ username, email, password, name, referralCode, requireEmailVerification }) {
   const userValid = validateUsername(username);
   if (!userValid.valid) return { error: userValid.message };
 
@@ -954,14 +1005,36 @@ async function registerUser({ username, email, password, name, referralCode }) {
   const createdAt = new Date().toISOString();
   const myReferralCode = generateUniqueReferralCode();
   const referredByUserId = referrer ? referrer.id : null;
+  const mustVerify =
+    requireEmailVerification !== undefined ? Boolean(requireEmailVerification) : isEmailVerificationRequired();
+  const verif = mustVerify ? createVerificationTokenRecord() : null;
+  const emailVerified = !mustVerify;
+  const emailVerifiedAt = mustVerify ? null : createdAt;
 
   if (pool && !closed) {
     try {
       await execPgTransaction(async client => {
         await client.query(
-          `INSERT INTO users (id, username, name, password_hash, auth_type, avatar, email, created_at, referral_code, referred_by)
-           VALUES ($1, $2, $3, $4, 'password', '🎯', $5, $6, $7, $8)`,
-          [id, userValid.cleanUsername, displayName, passwordHash, emailValid.cleanEmail, createdAt, myReferralCode, referredByUserId]
+          `INSERT INTO users (
+             id, username, name, password_hash, auth_type, avatar, email, created_at, referral_code, referred_by,
+             email_verified, email_verified_at, email_verification_token_hash, email_verification_expires_at, email_verification_sent_at
+           )
+           VALUES ($1, $2, $3, $4, 'password', '🎯', $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+          [
+            id,
+            userValid.cleanUsername,
+            displayName,
+            passwordHash,
+            emailValid.cleanEmail,
+            createdAt,
+            myReferralCode,
+            referredByUserId,
+            emailVerified,
+            emailVerifiedAt,
+            verif ? verif.tokenHash : null,
+            verif ? verif.expiresAt : null,
+            verif ? verif.sentAt : null
+          ]
         );
         await client.query(
           `INSERT INTO leaderboard (user_id, username, name, avatar, wins, matches_played, points, auth_type)
@@ -1008,7 +1081,12 @@ async function registerUser({ username, email, password, name, referralCode }) {
     email: emailValid.cleanEmail,
     createdAt,
     referralCode: myReferralCode,
-    referredBy: referredByUserId
+    referredBy: referredByUserId,
+    emailVerified,
+    emailVerifiedAt,
+    emailVerificationTokenHash: verif ? verif.tokenHash : null,
+    emailVerificationExpiresAt: verif ? verif.expiresAt : null,
+    emailVerificationSentAt: verif ? verif.sentAt : null
   });
   state.leaderboard.set(id, {
     userId: id,
@@ -1039,7 +1117,21 @@ async function registerUser({ username, email, password, name, referralCode }) {
 
   persistLocalFallback();
 
-  return { user: sanitizeUser(findUserById(id)), token: createSession(id) };
+  if (mustVerify) {
+    return {
+      user: sanitizeUser(findUserById(id)),
+      token: null,
+      requiresEmailVerification: true,
+      verificationToken: verif.rawToken,
+      verificationExpiresAt: verif.expiresAt
+    };
+  }
+
+  return {
+    user: sanitizeUser(findUserById(id)),
+    token: createSession(id),
+    requiresEmailVerification: false
+  };
 }
 
 async function loginUser({ username, password }) {
@@ -1054,7 +1146,125 @@ async function loginUser({ username, password }) {
   if (!(await verifyPassword(password, user.passwordHash))) {
     return { error: 'Username atau password salah.' };
   }
+  if (user.authType === 'password' && user.emailVerified === false) {
+    return {
+      error: 'Email akun kamu belum diverifikasi. Silakan cek kotak masuk email atau kirim ulang tautan verifikasi.',
+      code: 'EMAIL_NOT_VERIFIED',
+      requiresEmailVerification: true,
+      email: user.email,
+      maskedEmail: maskEmail(user.email)
+    };
+  }
   return { user: sanitizeUser(user), token: createSession(user.id) };
+}
+
+async function verifyUserEmailByToken(rawToken) {
+  const token = typeof rawToken === 'string' ? rawToken.trim().toLowerCase() : '';
+  if (!/^[a-f0-9]{64}$/.test(token)) {
+    return { error: 'Tautan verifikasi tidak valid.', code: 'INVALID_VERIFICATION_TOKEN' };
+  }
+  const incomingHash = hashToken(token);
+  let matchedUser = null;
+  for (const u of state.usersById.values()) {
+    if (u.emailVerificationTokenHash && timingSafeHexEqual(u.emailVerificationTokenHash, incomingHash)) {
+      matchedUser = u;
+      break;
+    }
+  }
+  if (!matchedUser) {
+    return { error: 'Tautan verifikasi tidak valid atau sudah pernah digunakan.', code: 'INVALID_VERIFICATION_TOKEN' };
+  }
+  if (matchedUser.emailVerified === true) {
+    return { user: sanitizeUser(matchedUser), token: createSession(matchedUser.id), alreadyVerified: true };
+  }
+  const expiresMs = matchedUser.emailVerificationExpiresAt ? Date.parse(matchedUser.emailVerificationExpiresAt) : 0;
+  if (!Number.isFinite(expiresMs) || Date.now() > expiresMs) {
+    return {
+      error: 'Tautan verifikasi sudah kedaluwarsa. Silakan kirim ulang tautan verifikasi baru.',
+      code: 'EXPIRED_VERIFICATION_TOKEN',
+      email: matchedUser.email,
+      maskedEmail: maskEmail(matchedUser.email)
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  matchedUser.emailVerified = true;
+  matchedUser.emailVerifiedAt = nowIso;
+  matchedUser.emailVerificationTokenHash = null;
+  matchedUser.emailVerificationExpiresAt = null;
+
+  if (pool && !closed) {
+    await execPg(
+      `UPDATE users
+       SET email_verified = TRUE,
+           email_verified_at = $1,
+           email_verification_token_hash = NULL,
+           email_verification_expires_at = NULL
+       WHERE id = $2`,
+      [nowIso, matchedUser.id]
+    );
+  }
+  persistLocalFallback();
+
+  return {
+    user: sanitizeUser(matchedUser),
+    token: createSession(matchedUser.id),
+    alreadyVerified: false
+  };
+}
+
+async function issueNewEmailVerificationToken(identifier, { cooldownMs = EMAIL_VERIFICATION_RESEND_COOLDOWN_MS } = {}) {
+  const clean = typeof identifier === 'string' ? identifier.trim().toLowerCase() : '';
+  if (!clean) {
+    return { error: 'Email atau username wajib diisi.' };
+  }
+  const user = clean.includes('@') ? findUserByEmail(clean) : findUserByUsername(clean);
+  if (!user) {
+    return { notFound: true };
+  }
+  if (user.emailVerified !== false) {
+    return { alreadyVerified: true };
+  }
+  if (!user.email) {
+    return { error: 'Akun ini belum memiliki alamat email.' };
+  }
+
+  const nowMs = Date.now();
+  const sentMs = user.emailVerificationSentAt ? Date.parse(user.emailVerificationSentAt) : 0;
+  if (Number.isFinite(sentMs) && sentMs > 0 && nowMs - sentMs < cooldownMs) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((cooldownMs - (nowMs - sentMs)) / 1000));
+    return {
+      cooldown: true,
+      retryAfterSeconds,
+      email: user.email,
+      maskedEmail: maskEmail(user.email)
+    };
+  }
+
+  const verif = createVerificationTokenRecord(nowMs);
+  user.emailVerificationTokenHash = verif.tokenHash;
+  user.emailVerificationExpiresAt = verif.expiresAt;
+  user.emailVerificationSentAt = verif.sentAt;
+
+  if (pool && !closed) {
+    await execPg(
+      `UPDATE users
+       SET email_verification_token_hash = $1,
+           email_verification_expires_at = $2,
+           email_verification_sent_at = $3
+       WHERE id = $4`,
+      [verif.tokenHash, verif.expiresAt, verif.sentAt, user.id]
+    );
+  }
+  persistLocalFallback();
+
+  return {
+    user: sanitizeUser(user),
+    email: user.email,
+    maskedEmail: maskEmail(user.email),
+    verificationToken: verif.rawToken,
+    verificationExpiresAt: verif.expiresAt
+  };
 }
 
 async function loginOrRegisterGoogleUser({ googleId, email, name, avatar, referralCode }) {
@@ -1070,17 +1280,34 @@ async function loginOrRegisterGoogleUser({ googleId, email, name, avatar, referr
     }
   }
 
-  // 2. Cek apakah ada akun yang terdaftar dengan email yang sama (link akun)
+  // 2. Cek apakah ada akun yang terdaftar dengan email yang sama (link akun & verifikasi email via Google)
   if (email) {
     const existingByEmail = findUserByEmail(email);
     if (existingByEmail) {
+      let changed = false;
       if (googleId && !existingByEmail.googleId) {
         existingByEmail.googleId = String(googleId);
         state.usersByGoogleId.set(String(googleId), existingByEmail.id);
+        changed = true;
+      }
+      if (existingByEmail.emailVerified === false) {
+        existingByEmail.emailVerified = true;
+        existingByEmail.emailVerifiedAt = new Date().toISOString();
+        existingByEmail.emailVerificationTokenHash = null;
+        existingByEmail.emailVerificationExpiresAt = null;
+        changed = true;
+      }
+      if (changed) {
         if (pool && !closed) {
           await execPg(
-            'UPDATE users SET google_id = $1 WHERE id = $2',
-            [String(googleId), existingByEmail.id]
+            `UPDATE users
+             SET google_id = COALESCE(google_id, $1),
+                 email_verified = TRUE,
+                 email_verified_at = COALESCE(email_verified_at, $2),
+                 email_verification_token_hash = NULL,
+                 email_verification_expires_at = NULL
+             WHERE id = $3`,
+            [googleId ? String(googleId) : null, existingByEmail.emailVerifiedAt || new Date().toISOString(), existingByEmail.id]
           );
         }
         persistLocalFallback();
@@ -1124,8 +1351,8 @@ async function loginOrRegisterGoogleUser({ googleId, email, name, avatar, referr
     try {
       await execPgTransaction(async client => {
         await client.query(
-          `INSERT INTO users (id, username, name, password_hash, auth_type, avatar, email, google_id, created_at, referral_code, referred_by)
-           VALUES ($1, $2, $3, NULL, 'google', $4, $5, $6, $7, $8, $9)`,
+          `INSERT INTO users (id, username, name, password_hash, auth_type, avatar, email, google_id, created_at, referral_code, referred_by, email_verified, email_verified_at)
+           VALUES ($1, $2, $3, NULL, 'google', $4, $5, $6, $7, $8, $9, TRUE, $7)`,
           [id, finalUsername, displayName, userAvatar, userEmail, userGoogleId, createdAt, myReferralCode, referredByUserId]
         );
         await client.query(
@@ -1174,7 +1401,9 @@ async function loginOrRegisterGoogleUser({ googleId, email, name, avatar, referr
     googleId: userGoogleId,
     createdAt,
     referralCode: myReferralCode,
-    referredBy: referredByUserId
+    referredBy: referredByUserId,
+    emailVerified: true,
+    emailVerifiedAt: createdAt
   });
 
   state.leaderboard.set(id, {
@@ -1307,6 +1536,7 @@ function sanitizeUser(u) {
     name: u.name,
     avatar: u.avatar,
     email: u.email,
+    emailVerified: u.emailVerified !== false,
     authType: u.authType,
     role,
     isAdmin: role === 'admin',
@@ -1696,8 +1926,8 @@ async function adminCreateUser({ username, password, name, email = null, role = 
     try {
       await execPgTransaction(async client => {
         await client.query(
-          `INSERT INTO users (id, username, name, password_hash, auth_type, avatar, email, role, created_at, referral_code, referred_by)
-           VALUES ($1, $2, $3, $4, 'password', '🎯', $5, $6, $7, $8, NULL)`,
+          `INSERT INTO users (id, username, name, password_hash, auth_type, avatar, email, role, created_at, referral_code, referred_by, email_verified, email_verified_at)
+           VALUES ($1, $2, $3, $4, 'password', '🎯', $5, $6, $7, $8, NULL, TRUE, $7)`,
           [id, userValid.cleanUsername, displayName, passwordHash, cleanEmail, resolvedRole, createdAt, myReferralCode]
         );
         await client.query(
@@ -1726,7 +1956,9 @@ async function adminCreateUser({ username, password, name, email = null, role = 
     role: resolvedRole,
     createdAt,
     referralCode: myReferralCode,
-    referredBy: null
+    referredBy: null,
+    emailVerified: true,
+    emailVerifiedAt: createdAt
   });
   state.leaderboard.set(id, {
     userId: id,
@@ -1967,7 +2199,11 @@ function getUserByToken(token) {
     persistLocalFallback();
     return null;
   }
-  return findUserById(session.userId);
+  const user = findUserById(session.userId);
+  if (user && user.authType === 'password' && user.emailVerified === false) {
+    return null;
+  }
+  return user;
 }
 
 function deleteSession(token) {
@@ -2825,6 +3061,10 @@ module.exports = {
   registerUser,
   loginUser,
   loginOrRegisterGoogleUser,
+  isEmailVerificationRequired,
+  maskEmail,
+  verifyUserEmailByToken,
+  issueNewEmailVerificationToken,
   findUserByGoogleId,
   findUserByEmail,
   getUserByToken,

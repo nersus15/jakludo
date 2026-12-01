@@ -3,6 +3,7 @@
 // Penghubung event sosial (permintaan pertemanan & penerimaan pertemanan) ke antrean email.
 // Kegagalan di sini tidak boleh memblokir operasi utama pertemanan di aplikasi.
 
+const crypto = require('crypto');
 const db = require('../db');
 const emailQueue = require('./queue');
 const templates = require('./templates');
@@ -353,9 +354,49 @@ async function enqueueWeeklyRewardsBlast({
   };
 }
 
+/**
+ * Mengirim email transaksional verifikasi akun untuk pendaftar manual (password).
+ */
+function sendAccountVerificationEmail({ user, verificationToken, platformUrl = null, expiresHours = 24 } = {}) {
+  try {
+    if (!user || !user.email || !EMAIL_VALID_RE.test(String(user.email).trim())) {
+      return { skipped: true, reason: 'invalid_email' };
+    }
+    if (!verificationToken) {
+      return { skipped: true, reason: 'missing_token' };
+    }
+    const baseUrl = templates.publicBaseUrl(platformUrl);
+    const logoUrl = templates.resolveLogoUrl({}, baseUrl);
+    const verifyUrl = `${baseUrl}/?verify_email=${encodeURIComponent(verificationToken)}`;
+    const tokenDigest = crypto.createHash('sha256').update(String(verificationToken)).digest('hex').slice(0, 12);
+
+    return emailQueue.enqueue({
+      type: 'email_verification',
+      toEmail: String(user.email).trim().toLowerCase(),
+      toUserId: user.id || null,
+      toName: user.name || user.username || '',
+      dedupeKey: `email_verification:${user.id || user.email}:${tokenDigest}`,
+      dedupePermanent: false,
+      delayMs: 0,
+      payload: {
+        recipientName: user.name || user.username || 'Pemain PlayGo',
+        username: user.username || '',
+        verifyUrl,
+        expiresHours,
+        platformUrl: baseUrl,
+        logoUrl
+      }
+    });
+  } catch (err) {
+    console.error('[EMAIL NOTIFY email_verification]', err.message);
+    return { error: err.message };
+  }
+}
+
 module.exports = {
   notifyFriendRequest,
   notifyFriendAccepted,
   backfillPendingFriendRequests,
-  enqueueWeeklyRewardsBlast
+  enqueueWeeklyRewardsBlast,
+  sendAccountVerificationEmail
 };

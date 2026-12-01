@@ -78,10 +78,13 @@ function gameHighlightsHtml() {
     </div>`;
 }
 
-function layout({ preheader, badge, heading, bodyHtml, ctaLabel, ctaUrl, logoUrl, platformUrl }) {
+function layout({ preheader, badge, heading, bodyHtml, ctaLabel, ctaUrl, logoUrl, platformUrl, footerNote }) {
   const safePlatformUrl = platformUrl || DEFAULT_PUBLIC_URL;
   const safeCtaUrl = ctaUrl || safePlatformUrl;
   const safeLogoUrl = logoUrl || `${safePlatformUrl}${DEFAULT_LOGO_PATH}`;
+  const footerText =
+    footerNote ||
+    'Email ini dikirim otomatis oleh sistem PlayGo karena ada aktivitas pertemanan pada akunmu. Jika kamu tidak mengenal pengirim atau tidak merasa melakukan aktivitas ini, silakan abaikan email ini atau tolak permintaannya di aplikasi.';
 
   return `<!DOCTYPE html>
 <html lang="id" xmlns="http://www.w3.org/1999/xhtml">
@@ -135,7 +138,7 @@ function layout({ preheader, badge, heading, bodyHtml, ctaLabel, ctaUrl, logoUrl
           </tr>
           <tr>
             <td style="padding:18px 28px 24px;background-color:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;line-height:1.6">
-              Email ini dikirim otomatis oleh sistem PlayGo karena ada aktivitas pertemanan pada akunmu. Jika kamu tidak mengenal pengirim atau tidak merasa melakukan aktivitas ini, silakan abaikan email ini atau tolak permintaannya di aplikasi.<br>
+              ${escapeHtml(footerText)}<br>
               <span style="display:inline-block;margin-top:6px"><a href="${escapeHtml(safePlatformUrl)}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;font-weight:600;text-decoration:none">PlayGo Platform</a> &bull; ${escapeHtml(safePlatformUrl)}</span>
             </td>
           </tr>
@@ -259,6 +262,62 @@ const TEMPLATES = {
         ctaUrl: platformUrl,
         logoUrl,
         platformUrl
+      }),
+      text
+    };
+  },
+
+  // Email transaksional verifikasi akun untuk pendaftar manual (non-Google)
+  email_verification(payload) {
+    const recipientName = String(payload.recipientName || payload.username || '').trim() || 'Pemain PlayGo';
+    const username = String(payload.username || '').trim();
+    const platformUrl = publicBaseUrl(payload.platformUrl);
+    const logoUrl = resolveLogoUrl(payload, platformUrl);
+    const verifyUrl = String(payload.verifyUrl || platformUrl).trim();
+    const expiresHours = Math.max(1, Number(payload.expiresHours || 24));
+    const subject = 'Verifikasi akun PlayGo kamu';
+
+    const accountBadge = username ? `@${username}` : recipientName;
+    const bodyHtml = `
+      <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#1e293b">Hai <strong>${escapeHtml(recipientName)}</strong>,</p>
+      <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#334155">Terima kasih telah mendaftar di <strong>PlayGo</strong> dengan akun <strong>${escapeHtml(accountBadge)}</strong>. Satu langkah lagi sebelum kamu bisa masuk dan bermain bersama teman: konfirmasi alamat email ini melalui tombol di bawah.</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:14px">
+        <tr>
+          <td style="padding:14px 16px;font-size:13px;line-height:1.6;color:#475569">
+            <strong style="color:#0f172a">Informasi Keamanan Akun</strong><br>
+            Tautan verifikasi ini hanya berlaku selama <strong>${expiresHours} jam</strong> dan dapat digunakan satu kali untuk mengaktifkan akunmu.
+          </td>
+        </tr>
+      </table>
+      ${gameHighlightsHtml()}`;
+
+    const text = [
+      `Hai ${recipientName},`,
+      '',
+      `Terima kasih telah mendaftar di PlayGo (${accountBadge}).`,
+      'Klik atau buka tautan berikut di browser untuk memverifikasi alamat email dan langsung masuk ke PlayGo:',
+      verifyUrl,
+      '',
+      `Catatan: Tautan verifikasi berlaku selama ${expiresHours} jam.`,
+      '',
+      '---',
+      'Email ini dikirim otomatis oleh PlayGo karena ada pendaftaran akun baru menggunakan alamat email ini.',
+      'Jika kamu tidak merasa mendaftar, silakan abaikan email ini.'
+    ].join('\n');
+
+    return {
+      subject,
+      html: layout({
+        preheader: `Konfirmasi alamat email akun ${accountBadge} untuk mulai bermain di PlayGo.`,
+        badge: 'Verifikasi Akun',
+        heading: 'Konfirmasi Alamat Email Kamu',
+        bodyHtml,
+        ctaLabel: 'Verifikasi Email & Masuk PlayGo',
+        ctaUrl: verifyUrl,
+        logoUrl,
+        platformUrl,
+        footerNote:
+          'Email ini dikirim otomatis oleh sistem PlayGo karena kamu mendaftarkan akun menggunakan alamat email ini. Jika kamu tidak merasa melakukan pendaftaran, silakan abaikan email ini.'
       }),
       text
     };

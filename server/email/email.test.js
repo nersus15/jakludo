@@ -508,3 +508,39 @@ test('enqueueWeeklyRewardsBlast melakukan filter opt-out/duplikat, header RFC 80
   assert.equal(sentTargets.has('blast_p2@playgo.test'), true);
   assert.equal(sentTargets.has('blast_opted_out@playgo.test'), false);
 });
+
+test('template email_verification & sendAccountVerificationEmail mengirim email transaksional tanpa header bulk/unsubscribe', async () => {
+  emailQueue.resetForTests();
+  const rawToken = 'a'.repeat(64);
+  const rendered = templates.renderEmail('email_verification', {
+    recipientName: '<Budi> & Teman',
+    username: 'budi_1',
+    verifyUrl: `https://playgo.devgate.my.id/?verify_email=${rawToken}`,
+    expiresHours: 24
+  });
+
+  assert.equal(rendered.subject, 'Verifikasi akun PlayGo kamu');
+  assert.ok(!rendered.html.includes('<Budi>'));
+  assert.ok(rendered.html.includes('&lt;Budi&gt; &amp; Teman'));
+  assert.ok(rendered.html.includes('https://playgo.devgate.my.id/playgo-logo.jpg'));
+  assert.ok(rendered.html.includes(`verify_email=${rawToken}`));
+  assert.ok(rendered.html.includes('Verifikasi Email &amp; Masuk PlayGo'));
+  assert.ok(rendered.text.includes(`https://playgo.devgate.my.id/?verify_email=${rawToken}`));
+
+  const enq = emailNotifications.sendAccountVerificationEmail({
+    user: { id: 'u_ver_test', username: 'budi_1', name: 'Budi', email: 'budi@playgo.test' },
+    verificationToken: rawToken,
+    platformUrl: 'https://playgo.devgate.my.id'
+  });
+  assert.equal(enq.enqueued, true);
+
+  emailQueue.startWorker();
+  await emailQueue.waitUntilIdle(1500);
+
+  const mail = transport.memoryOutbox.find(m => m.to === 'budi@playgo.test');
+  assert.ok(mail);
+  assert.equal(mail.subject, 'Verifikasi akun PlayGo kamu');
+  assert.equal(mail.headers['Auto-Submitted'], 'auto-generated');
+  assert.equal(mail.headers.Precedence, undefined);
+  assert.equal(mail.headers['List-Unsubscribe'], undefined);
+});

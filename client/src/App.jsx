@@ -10,6 +10,8 @@ import FloatingInstallButton from './components/FloatingInstallButton';
 import NotificationPrompt from './components/NotificationPrompt';
 import SocialOnboardingTour from './components/SocialOnboardingTour';
 import AvatarCropModal from './components/AvatarCropModal';
+import Modal from './components/Modal';
+import Icon from './components/Icon';
 import HomeScreen from './screens/HomeScreen';
 import LobbyScreen from './screens/LobbyScreen';
 import GameScreen from './screens/GameScreen';
@@ -79,6 +81,7 @@ export default function App() {
   const [initialChatFriendId, setInitialChatFriendId] = useState('');
   const [cropRequest, setCropRequest] = useState(null);
   const [showReferralPrompt, setShowReferralPrompt] = useState(false);
+  const [verifyEmailModal, setVerifyEmailModal] = useState(null);
   const [weeklyRewardsRevision, setWeeklyRewardsRevision] = useState(0);
   const [shopFocus, setShopFocus] = useState(null);
   const [audio, setAudio] = useState(sound.getState());
@@ -228,15 +231,117 @@ export default function App() {
     } catch {}
   }, []);
 
+  // Tangkap ?verify_email=<token> dari tautan verifikasi email akun manual
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const params = new URLSearchParams(window.location.search);
+    const verifyToken = params.get('verify_email');
+    if (!verifyToken) return undefined;
+
+    params.delete('verify_email');
+    const qs = params.toString();
+    const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash || ''}`;
+    try {
+      window.history.replaceState(window.history.state, '', cleanUrl);
+    } catch {}
+
+    let active = true;
+    setVerifyEmailModal({
+      status: 'loading',
+      message: 'Memverifikasi tautan email akun PlayGo kamu...',
+      email: '',
+      maskedEmail: '',
+      resendLoading: false,
+      resendNotice: ''
+    });
+
+    fetch('/api/auth/verify-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: verifyToken })
+    })
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!active) return;
+        if (res.ok && data?.success && data.user && data.token) {
+          auth.loginSuccess(data.user, data.token);
+          setVerifyEmailModal({
+            status: 'success',
+            message: data.message || 'Email berhasil diverifikasi! Akun PlayGo kamu kini sudah aktif.',
+            email: data.user.email || '',
+            maskedEmail: data.user.email || '',
+            resendLoading: false,
+            resendNotice: ''
+          });
+        } else {
+          setVerifyEmailModal({
+            status: 'error',
+            message: data?.error || 'Tautan verifikasi email tidak valid atau sudah kedaluwarsa.',
+            email: data?.email || '',
+            maskedEmail: data?.maskedEmail || data?.email || '',
+            resendLoading: false,
+            resendNotice: ''
+          });
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setVerifyEmailModal({
+          status: 'error',
+          message: 'Gagal terhubung ke server untuk memverifikasi email. Silakan coba lagi.',
+          email: '',
+          maskedEmail: '',
+          resendLoading: false,
+          resendNotice: ''
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleResendFromVerifyModal = useCallback(async () => {
+    if (!verifyEmailModal?.email || verifyEmailModal.resendLoading) return;
+    setVerifyEmailModal(prev => (prev ? { ...prev, resendLoading: true, resendNotice: '' } : null));
+    try {
+      const res = await fetch('/api/auth/resend-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: verifyEmailModal.email })
+      });
+      const data = await res.json().catch(() => ({}));
+      setVerifyEmailModal(prev =>
+        prev
+          ? {
+              ...prev,
+              resendLoading: false,
+              resendNotice: data?.message || data?.error || 'Permintaan kirim ulang verifikasi diproses.'
+            }
+          : null
+      );
+    } catch {
+      setVerifyEmailModal(prev =>
+        prev
+          ? {
+              ...prev,
+              resendLoading: false,
+              resendNotice: 'Gagal menghubungi server. Silakan coba lagi.'
+            }
+          : null
+      );
+    }
+  }, [verifyEmailModal]);
+
   // Munculkan popup referral saat user pertama kali login dan masuk ke platform
   useEffect(() => {
-    if (auth.currentUser && !auth.checking && !auth.currentUser.referredBy) {
+    if (auth.currentUser && !auth.checking && !auth.currentUser.referredBy && !verifyEmailModal) {
       const seenKey = `ref_prompt_seen_${auth.currentUser.id}`;
       if (!storage.get(seenKey)) {
         setShowReferralPrompt(true);
       }
     }
-  }, [auth.currentUser, auth.checking]);
+  }, [auth.currentUser, auth.checking, verifyEmailModal]);
 
   const handleCloseReferralPrompt = useCallback(() => {
     if (auth.currentUser?.id) {
@@ -806,6 +911,74 @@ export default function App() {
         authToken={auth.authToken}
         onSuccess={handleReferralClaimSuccess}
       />
+      <Modal
+        isOpen={Boolean(verifyEmailModal)}
+        onClose={() => setVerifyEmailModal(null)}
+        size="sm"
+        icon={verifyEmailModal?.status === 'success' ? 'check' : 'mail'}
+        title={
+          verifyEmailModal?.status === 'success'
+            ? 'Email Terverifikasi'
+            : verifyEmailModal?.status === 'error'
+              ? 'Verifikasi Email Gagal'
+              : 'Memverifikasi Email...'
+        }
+      >
+        {verifyEmailModal && (
+          <div className="auth-verify-card" role="status">
+            <div className="auth-verify-card__icon" aria-hidden="true">
+              {verifyEmailModal.status === 'loading' ? (
+                <span className="spinner" />
+              ) : (
+                <Icon name={verifyEmailModal.status === 'success' ? 'check' : 'mail'} size={28} />
+              )}
+            </div>
+            <p className="auth-verify-card__desc">{verifyEmailModal.message}</p>
+            {verifyEmailModal.maskedEmail && verifyEmailModal.status !== 'loading' && (
+              <div className="auth-verify-card__email">{verifyEmailModal.maskedEmail}</div>
+            )}
+            {verifyEmailModal.resendNotice && (
+              <p className="alert alert--info" role="status">{verifyEmailModal.resendNotice}</p>
+            )}
+            <div className="auth-verify-card__actions">
+              {verifyEmailModal.status === 'error' && verifyEmailModal.email && (
+                <button
+                  type="button"
+                  className="btn btn--primary btn--block"
+                  disabled={verifyEmailModal.resendLoading}
+                  onClick={handleResendFromVerifyModal}
+                >
+                  {verifyEmailModal.resendLoading ? 'Mengirim Ulang...' : 'Kirim Ulang Email Verifikasi'}
+                </button>
+              )}
+              {verifyEmailModal.status === 'error' && (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--block"
+                  onClick={() => {
+                    setVerifyEmailModal(null);
+                    navigateTo({ modal: 'auth' });
+                  }}
+                >
+                  Buka Halaman Masuk
+                </button>
+              )}
+              {verifyEmailModal.status === 'success' && (
+                <button
+                  type="button"
+                  className="btn btn--primary btn--block"
+                  onClick={() => {
+                    sound.playClick();
+                    setVerifyEmailModal(null);
+                  }}
+                >
+                  Mulai Bermain di PlayGo
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

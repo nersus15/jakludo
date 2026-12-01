@@ -22,6 +22,7 @@ const paymentGateway = require('../lib/paymentGateway');
 const economy = require('../economy/store');
 const recaptcha = require('../lib/recaptcha');
 const emailUnsubscribe = require('../email/unsubscribe');
+const emailNotifications = require('../email/notifications');
 const { renderOrganicAvatarSvg } = require('../game/organicBots');
 
 const loginLimiter = createLimiter({ windowMs: 10 * 60 * 1000, max: 20 });
@@ -29,6 +30,20 @@ const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: Number(pr
 const googleAuthLimiter = createLimiter({ windowMs: 10 * 60 * 1000, max: Number(process.env.GOOGLE_AUTH_RATE_LIMIT || 30) });
 const basicRegisterLimiter = createLimiter({ windowMs: 10 * 60 * 1000, max: Number(process.env.BASIC_REGISTER_RATE_LIMIT || 60) });
 const availabilityLimiter = createLimiter({ windowMs: 10 * 60 * 1000, max: Number(process.env.AVAILABILITY_RATE_LIMIT || 120) });
+const verifyEmailLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: Number(process.env.VERIFY_EMAIL_RATE_LIMIT || 30) });
+const resendVerifyLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: Number(process.env.RESEND_VERIFY_RATE_LIMIT || 10) });
+
+function resolvePublicUrl(req) {
+  if (process.env.PUBLIC_URL) {
+    return String(process.env.PUBLIC_URL).replace(/\/+$/, '');
+  }
+  const host = String(req.get('host') || '').trim();
+  if (/^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i.test(host)) {
+    const proto = req.protocol === 'https' ? 'https' : 'http';
+    return `${proto}://${host}`;
+  }
+  return undefined;
+}
 
 function safeEqualString(a, b) {
   const hashA = crypto.createHash('sha256').update(String(a || ''), 'utf8').digest();
@@ -183,6 +198,24 @@ function createApiRouter() {
 
     const result = await db.registerUser({ username, email, password, name, referralCode });
     if (result.error) return res.status(400).json({ success: false, error: result.error });
+
+    if (result.requiresEmailVerification) {
+      emailNotifications.sendAccountVerificationEmail({
+        user: result.user,
+        verificationToken: result.verificationToken,
+        platformUrl: resolvePublicUrl(req)
+      });
+      return res.json({
+        success: true,
+        requiresEmailVerification: true,
+        email: result.user.email,
+        maskedEmail: db.maskEmail(result.user.email),
+        message:
+          'Akun berhasil dibuat! Kami telah mengirim tautan verifikasi ke email kamu. Silakan buka kotak masuk email untuk mengaktifkan akun PlayGo.',
+        user: withKing(result.user)
+      });
+    }
+
     res.json({ success: true, user: withKing(result.user), token: result.token });
   }));
 
@@ -261,8 +294,100 @@ function createApiRouter() {
     }
 
     const result = await db.loginUser({ username, password });
-    if (result.error) return res.status(400).json({ success: false, error: result.error });
+    if (result.error) {
+      if (result.requiresEmailVerification) {
+        return res.status(403).json({
+          success: false,
+          code: result.code || 'EMAIL_NOT_VERIFIED',
+          requiresEmailVerification: true,
+          email: result.email,
+          maskedEmail: result.maskedEmail,
+          error: result.error
+        });
+      }
+      return res.status(400).json({ success: false, error: result.error });
+    }
     res.json({ success: true, user: withKing(result.user), token: result.token });
+  }));
+
+  // Redirect aman dari link email tanpa mutasi token pada request GET (aman terhadap prefetch/scanner email)
+  api.get('/auth/verify-email', (req, res) => {
+    const token = String(req.query?.token || '').trim();
+    if (!token) {
+      return res.redirect('/');
+    }
+    return res.redirect(`/?verify_email=${encodeURIComponent(token)}`);
+  });
+
+  api.post('/auth/verify-email', asyncRoute(async (req, res) => {
+    if (!(process.env.NODE_ENV === 'test' && process.env.ENABLE_RATE_LIMIT_IN_TEST !== '1')) {
+      if (!verifyEmailLimiter(req.ip)) {
+        return res.status(429).json({ success: false, error: 'Terlalu banyak percobaan verifikasi. Coba lagi sebentar.' });
+      }
+    }
+    const result = await db.verifyUserEmailByToken(req.body?.token);
+    if (result.error) {
+      return res.status(400).json({
+        success: false,
+        code: result.code,
+        error: result.error,
+        email: result.email,
+        maskedEmail: result.maskedEmail
+      });
+    }
+    return res.json({
+      success: true,
+      message: result.alreadyVerified
+        ? 'Email akun sudah terverifikasi sebelumnya. Selamat bermain di PlayGo!'
+        : 'Email berhasil diverifikasi! Selamat datang di PlayGo.',
+      user: withKing(result.user),
+      token: result.token
+    });
+  }));
+
+  api.post('/auth/resend-verification', asyncRoute(async (req, res) => {
+    if (!(process.env.NODE_ENV === 'test' && process.env.ENABLE_RATE_LIMIT_IN_TEST !== '1')) {
+      if (!resendVerifyLimiter(req.ip)) {
+        return res.status(429).json({ success: false, error: 'Terlalu banyak permintaan kirim ulang verifikasi. Coba lagi sebentar.' });
+      }
+    }
+    const identifier = req.body?.email || req.body?.identifier || req.body?.username;
+    const result = await db.issueNewEmailVerificationToken(identifier);
+    if (result.error) {
+      return res.status(400).json({ success: false, error: result.error });
+    }
+    if (result.cooldown) {
+      return res.status(429).json({
+        success: false,
+        error: `Tunggu ${result.retryAfterSeconds} detik sebelum mengirim ulang email verifikasi.`,
+        retryAfterSeconds: result.retryAfterSeconds
+      });
+    }
+    if (result.alreadyVerified) {
+      return res.json({
+        success: true,
+        alreadyVerified: true,
+        message: 'Email akun ini sudah terverifikasi. Silakan langsung masuk.'
+      });
+    }
+    if (result.notFound) {
+      return res.json({
+        success: true,
+        message: 'Jika email terdaftar dan belum diverifikasi, tautan verifikasi baru telah dikirim.'
+      });
+    }
+
+    emailNotifications.sendAccountVerificationEmail({
+      user: result.user,
+      verificationToken: result.verificationToken,
+      platformUrl: resolvePublicUrl(req)
+    });
+    return res.json({
+      success: true,
+      maskedEmail: result.maskedEmail,
+      cooldownSeconds: 60,
+      message: 'Tautan verifikasi baru telah dikirim ke email kamu. Silakan cek kotak masuk atau folder Spam.'
+    });
   }));
 
   api.get('/auth/recaptcha/config', (req, res) => {

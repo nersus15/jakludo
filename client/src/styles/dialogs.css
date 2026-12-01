@@ -101,6 +101,63 @@
   text-decoration: underline;
 }
 
+.auth-verify-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+
+.auth-verify-card__icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border: 2px solid var(--brand);
+  color: var(--brand-text);
+}
+
+.auth-verify-card__title {
+  margin: 0;
+  font-size: var(--fs-lg, 1.05rem);
+  font-weight: 800;
+}
+
+.auth-verify-card__desc {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.auth-verify-card__email {
+  padding: 6px 14px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  word-break: break-all;
+}
+
+.auth-verify-card__hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+.auth-verify-card__actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
 .tabs__tab {
   min-height: 40px;
   border: 0;

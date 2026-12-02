@@ -99,11 +99,11 @@ function resolveInitialTab(initialTab, initialGame, activeRoomGame = null, inAct
 const DEFAULT_MIDTRANS_METHODS = [
   {
     code: 'qris',
-    label: 'QRIS (Semua E-Wallet & Bank)',
+    label: 'GoPay Dynamic QRIS',
     category: 'qris',
     bank: 'QRIS',
     badge: 'Instan',
-    description: 'Scan QR dari GoPay, OVO, DANA, ShopeePay, BCA Mobile, Livin, dll.'
+    description: 'Scan QRIS dinamis (GoPay) via GoPay, OVO, DANA, ShopeePay, atau mobile banking.'
   },
   {
     code: 'bca_va',
@@ -112,54 +112,6 @@ const DEFAULT_MIDTRANS_METHODS = [
     bank: 'BCA',
     badge: 'Populer',
     description: 'Transfer via myBCA, BCA Mobile, KlikBCA, atau ATM BCA.'
-  },
-  {
-    code: 'bni_va',
-    label: 'BNI Virtual Account',
-    category: 'va',
-    bank: 'BNI',
-    badge: 'VA',
-    description: 'Transfer via Wondr by BNI, BNI Mobile, atau ATM BNI.'
-  },
-  {
-    code: 'bri_va',
-    label: 'BRI Virtual Account (BRIVA)',
-    category: 'va',
-    bank: 'BRI',
-    badge: 'VA',
-    description: 'Transfer via BRImo, Internet Banking BRI, atau ATM BRI.'
-  },
-  {
-    code: 'gopay',
-    label: 'GoPay E-Wallet',
-    category: 'ewallet',
-    bank: 'GoPay',
-    badge: 'Instan',
-    description: 'Bayar instan via aplikasi GoPay atau scan kode QR.'
-  },
-  {
-    code: 'shopeepay',
-    label: 'ShopeePay E-Wallet',
-    category: 'ewallet',
-    bank: 'ShopeePay',
-    badge: 'Instan',
-    description: 'Bayar langsung melalui aplikasi Shopee / ShopeePay.'
-  },
-  {
-    code: 'dana',
-    label: 'DANA E-Wallet',
-    category: 'ewallet',
-    bank: 'DANA',
-    badge: 'E-Wallet',
-    description: 'Scan QRIS resmi PlayGo langsung dari aplikasi DANA.'
-  },
-  {
-    code: 'ovo',
-    label: 'OVO E-Wallet',
-    category: 'ewallet',
-    bank: 'OVO',
-    badge: 'E-Wallet',
-    description: 'Scan QRIS resmi PlayGo langsung dari aplikasi OVO.'
   }
 ];
 
@@ -258,22 +210,16 @@ function DuitkuPaymentPanel({
         {qrSrc && (
           <div className="shop-pay-block">
             <h4>
-              {payment.bank === 'DANA'
-                ? 'Scan QRIS via DANA'
-                : payment.bank === 'OVO'
-                ? 'Scan QRIS via OVO'
-                : 'Scan Kode QRIS'}
+              {payment.paymentMethodName || 'Scan GoPay Dynamic QRIS'}
             </h4>
             <div className="topup-qr-container">
-              <img src={qrSrc} alt="Kode QRIS PlayGo" className="topup-qr-image" />
+              <img src={qrSrc} alt="Kode GoPay Dynamic QRIS PlayGo" className="topup-qr-image" />
               <div className="shop-qr-caption">
-                {payment.bank === 'DANA' || payment.bank === 'OVO'
-                  ? `${payment.bank} E-Wallet · QRIS PlayGo`
-                  : 'PlayGo Indonesia · QRIS'}
+                PlayGo Indonesia · GoPay Dynamic QRIS
               </div>
             </div>
             <p className="muted shop-pay-hint">
-              Buka aplikasi e-wallet atau mobile banking yang mendukung QRIS, lalu scan kode QR di atas.
+              Buka aplikasi GoPay atau e-wallet/mobile banking yang mendukung QRIS, lalu scan kode QR dinamis di atas.
             </p>
             {payment.qrString && (
               <button
@@ -447,8 +393,14 @@ function UnifiedTopupSection({
   const [localSubmitting, setLocalSubmitting] = useState(false);
 
   useEffect(() => {
-    if (selectedMethodCode) setActiveMethod(selectedMethodCode);
-  }, [selectedMethodCode]);
+    const list = methods || [];
+    if (list.length === 0) return;
+    if (selectedMethodCode && list.some(m => m.code === selectedMethodCode)) {
+      setActiveMethod(selectedMethodCode);
+    } else if (!list.some(m => m.code === activeMethod)) {
+      setActiveMethod(list[0].code);
+    }
+  }, [selectedMethodCode, methods, activeMethod]);
 
   const handleOpenCheckout = pkg => {
     if (!currentUser) {
@@ -474,10 +426,15 @@ function UnifiedTopupSection({
     }
   };
 
-  const visibleMethods = (methods || []).filter(m => {
-    if (methodCategoryFilter === 'all') return true;
-    return m.category === methodCategoryFilter;
-  });
+  const availableCategories = [
+    { id: 'all', label: 'Semua' },
+    ...(['qris', 'va', 'ewallet']
+      .filter(catId => (methods || []).some(m => m.category === catId))
+      .map(catId => ({
+        id: catId,
+        label: catId === 'qris' ? 'QRIS' : catId === 'va' ? 'Virtual Account' : 'E-Wallet'
+      })))
+  ];
 
   const activeMethodObj = (methods || []).find(m => m.code === activeMethod) || selectedMethodObj || null;
   const checkoutPriceLabel = checkoutPkg
@@ -594,26 +551,26 @@ function UnifiedTopupSection({
               <strong className="shop-checkout-summary__price">{checkoutPriceLabel}</strong>
             </div>
 
-            <div className="shop-filter-row" role="group" aria-label="Filter metode pembayaran">
-              {[
-                { id: 'all', label: 'Semua' },
-                { id: 'qris', label: 'QRIS' },
-                { id: 'va', label: 'Virtual Account' },
-                { id: 'ewallet', label: 'E-Wallet' }
-              ].map(cat => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  className={`shop-chip ${methodCategoryFilter === cat.id ? 'is-active' : ''}`}
-                  onClick={() => setMethodCategoryFilter(cat.id)}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
+            {(methods || []).length > 2 && (
+              <div className="shop-filter-row" role="group" aria-label="Filter metode pembayaran">
+                {availableCategories.map(cat => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className={`shop-chip ${methodCategoryFilter === cat.id ? 'is-active' : ''}`}
+                    onClick={() => setMethodCategoryFilter(cat.id)}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="shop-method-grid" role="radiogroup" aria-label="Metode Pembayaran">
-              {visibleMethods.map(method => {
+              {((methods || []).length <= 2
+                ? methods || []
+                : (methods || []).filter(m => methodCategoryFilter === 'all' || m.category === methodCategoryFilter)
+              ).map(method => {
                 const isSelected = activeMethod === method.code;
                 return (
                   <button
@@ -2127,7 +2084,7 @@ export default function ShopModal({
               </div>
               <p className="muted shop-topup-subtitle">
                 {topupMode === 'diamonds'
-                  ? 'Diamonds dipakai untuk membuka Skin Bidak JakLudo. Pilih paket lalu bayar via QRIS, VA, atau E-Wallet.'
+                  ? 'Diamonds dipakai untuk membuka Skin Bidak JakLudo. Pilih paket lalu bayar via GoPay Dynamic QRIS atau BCA Virtual Account.'
                   : 'Coins dipakai untuk membeli item taktik di JakLudo, Monster Quiz, dan Chess Master.'}
               </p>
             </div>

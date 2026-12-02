@@ -68,6 +68,13 @@ services:
       # Google OAuth 2.0 (Sign-In with Google)
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      # Payment Gateway aktif ('midtrans', 'doku', atau 'duitku')
+      - PAYMENT_GATEWAY=${PAYMENT_GATEWAY:-midtrans}
+      # Midtrans Core API
+      - MIDTRANS_SERVER_KEY=${MIDTRANS_SERVER_KEY:-}
+      - MIDTRANS_CLIENT_KEY=${MIDTRANS_CLIENT_KEY:-}
+      - MIDTRANS_MERCHANT_ID=${MIDTRANS_MERCHANT_ID:-}
+      - MIDTRANS_IS_PRODUCTION=${MIDTRANS_IS_PRODUCTION:-false}
       # Duitku Payment Gateway (POP)
       - DUITKU_MERCHANT_CODE=${DUITKU_MERCHANT_CODE:-}
       - DUITKU_API_KEY=${DUITKU_API_KEY:-}

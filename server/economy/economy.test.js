@@ -514,7 +514,7 @@ test('DOKU Diamond Top-Up & Switch Gateway (.env): switch DOKU <-> Duitku, heade
   }
 });
 
-test('Midtrans Core API Top-Up: sandbox charge, 8 payment methods, SHA512 webhook verify, dan credit Diamonds', async () => {
+test('Midtrans Core API Top-Up: sandbox charge, GoPay Dynamic QRIS + BCA VA, SHA512 webhook verify, dan credit Diamonds', async () => {
   const prevEnv = {
     PAYMENT_GATEWAY: process.env.PAYMENT_GATEWAY,
     MIDTRANS_SERVER_KEY: process.env.MIDTRANS_SERVER_KEY,
@@ -529,21 +529,14 @@ test('Midtrans Core API Top-Up: sandbox charge, 8 payment methods, SHA512 webhoo
     const playerAuth = await registerUser('midtrans_player');
     const token = playerAuth.token;
 
-    // 1. Cek paket & katalog 8 payment methods Midtrans
+    // 1. Cek paket & katalog hanya memuat GoPay Dynamic QRIS & BCA Virtual Account
     const pkgRes = await apiJson('/api/economy/packages', { token });
     assert.equal(pkgRes.status, 200);
     assert.equal(pkgRes.data.gateway, 'midtrans');
-    assert.equal(pkgRes.data.paymentMethods.length, 8);
+    assert.equal(pkgRes.data.paymentMethods.length, 2);
 
     const codes = pkgRes.data.paymentMethods.map(m => m.code);
-    assert.ok(codes.includes('bca_va'));
-    assert.ok(codes.includes('bni_va'));
-    assert.ok(codes.includes('bri_va'));
-    assert.ok(codes.includes('qris'));
-    assert.ok(codes.includes('gopay'));
-    assert.ok(codes.includes('dana'));
-    assert.ok(codes.includes('ovo'));
-    assert.ok(codes.includes('shopeepay'));
+    assert.deepEqual(codes, ['qris', 'bca_va']);
 
     // 2. Buat order BCA VA via Core API
     const bcaOrderRes = await apiJson('/api/economy/topup/create', {
@@ -557,14 +550,24 @@ test('Midtrans Core API Top-Up: sandbox charge, 8 payment methods, SHA512 webhoo
     assert.equal(bcaOrderRes.data.order.paymentUrl, null, 'Must NOT use Snap paymentUrl');
     assert.ok(bcaOrderRes.data.order.vaNumber, 'Must have VA number for BCA');
 
-    // 3. Buat order GoPay via Core API
-    const gopayOrderRes = await apiJson('/api/economy/topup/create', {
+    // 3. Buat order GoPay Dynamic QRIS via Core API
+    const qrisOrderRes = await apiJson('/api/economy/topup/create', {
       method: 'POST',
       token,
-      body: { packageId: 'pkg_starter', paymentMethod: 'gopay' }
+      body: { packageId: 'pkg_starter', paymentMethod: 'qris' }
     });
-    assert.equal(gopayOrderRes.status, 200);
-    assert.ok(gopayOrderRes.data.order.deeplinkUrl, 'Must have deeplinkUrl for GoPay');
+    assert.equal(qrisOrderRes.status, 200);
+    assert.equal(qrisOrderRes.data.order.paymentMethod, 'qris');
+    assert.ok(qrisOrderRes.data.order.qrString, 'Must have qrString for GoPay Dynamic QRIS');
+    assert.ok(qrisOrderRes.data.order.qrCodeUrl, 'Must have qrCodeUrl for GoPay Dynamic QRIS');
+
+    // 4. Metode tidak didukung ditolak HTTP 400
+    const badMethodRes = await apiJson('/api/economy/topup/create', {
+      method: 'POST',
+      token,
+      body: { packageId: 'pkg_starter', paymentMethod: 'bni_va' }
+    });
+    assert.equal(badMethodRes.status, 400);
 
     // 4. Webhook Notifikasi Midtrans: SHA512(order_id + status_code + gross_amount + server_key)
     const orderId = bcaOrderRes.data.order.id;

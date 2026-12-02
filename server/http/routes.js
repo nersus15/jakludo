@@ -703,7 +703,7 @@ function createApiRouter() {
     if (!user) return;
 
     const { packageId, paymentMethod } = req.body || {};
-    const selectedMethod = String(paymentMethod || 'SP').trim().toUpperCase() || 'SP';
+    const selectedMethod = String(paymentMethod || 'qris').trim() || 'qris';
     // Ambil detail paket resmi langsung dari database PostgreSQL
     const pkg = await db.getDiamondPackageById(packageId);
     if (!pkg) {
@@ -757,7 +757,7 @@ function createApiRouter() {
       });
     } catch (err) {
       console.error('[TOPUP GATEWAY ERROR]', err.message);
-      res.status(500).json({ success: false, error: err.message || 'Gagal memproses pembayaran.' });
+      res.status(err.status || 500).json({ success: false, error: err.message || 'Gagal memproses pembayaran.' });
     }
   }));
 

@@ -8,8 +8,20 @@
 const crypto = require('crypto');
 const { reloadDotEnvIfChanged } = require('../migrate');
 
-// 8 Metode Pembayaran Resmi yang didukung Midtrans Core API untuk PlayGo
+// 2 Metode Pembayaran Resmi Midtrans Core API untuk PlayGo:
+// 1. GoPay Dynamic QRIS (payment_type: 'qris', acquirer: 'gopay')
+// 2. BCA Virtual Account (payment_type: 'bank_transfer', bank: 'bca')
 const MIDTRANS_PAYMENT_METHODS = [
+  {
+    code: 'qris',
+    midtransType: 'qris',
+    acquirer: 'gopay',
+    bank: 'QRIS',
+    label: 'GoPay Dynamic QRIS',
+    category: 'qris',
+    badge: 'Instan',
+    description: 'Scan QRIS dinamis (GoPay) via GoPay, OVO, DANA, ShopeePay, atau mobile banking.'
+  },
   {
     code: 'bca_va',
     midtransType: 'bank_transfer',
@@ -18,96 +30,29 @@ const MIDTRANS_PAYMENT_METHODS = [
     category: 'va',
     badge: 'Populer',
     description: 'Transfer via myBCA, BCA Mobile, KlikBCA, atau ATM BCA.'
-  },
-  {
-    code: 'bni_va',
-    midtransType: 'bank_transfer',
-    bank: 'BNI',
-    label: 'BNI Virtual Account',
-    category: 'va',
-    badge: 'VA',
-    description: 'Transfer via Wondr by BNI, BNI Mobile, atau ATM BNI.'
-  },
-  {
-    code: 'bri_va',
-    midtransType: 'bank_transfer',
-    bank: 'BRI',
-    label: 'BRI Virtual Account (BRIVA)',
-    category: 'va',
-    badge: 'VA',
-    description: 'Transfer via BRImo, Internet Banking BRI, atau ATM BRI.'
-  },
-  {
-    code: 'qris',
-    midtransType: 'qris',
-    bank: 'QRIS',
-    label: 'QRIS (Semua E-Wallet & Bank)',
-    category: 'qris',
-    badge: 'Instan',
-    description: 'Scan QR dari GoPay, OVO, DANA, ShopeePay, BCA Mobile, Livin, dll.'
-  },
-  {
-    code: 'gopay',
-    midtransType: 'gopay',
-    bank: 'GoPay',
-    label: 'GoPay E-Wallet',
-    category: 'ewallet',
-    badge: 'Instan',
-    description: 'Bayar instan via aplikasi GoPay atau scan kode QR.'
-  },
-  {
-    code: 'shopeepay',
-    midtransType: 'shopeepay',
-    bank: 'ShopeePay',
-    label: 'ShopeePay E-Wallet',
-    category: 'ewallet',
-    badge: 'Instan',
-    description: 'Bayar langsung melalui aplikasi Shopee / ShopeePay.'
-  },
-  {
-    code: 'dana',
-    midtransType: 'qris',
-    bank: 'DANA',
-    label: 'DANA E-Wallet',
-    category: 'ewallet',
-    badge: 'E-Wallet',
-    description: 'Scan QRIS resmi PlayGo langsung dari aplikasi DANA kamu.'
-  },
-  {
-    code: 'ovo',
-    midtransType: 'qris',
-    bank: 'OVO',
-    label: 'OVO E-Wallet',
-    category: 'ewallet',
-    badge: 'E-Wallet',
-    description: 'Scan QRIS resmi PlayGo langsung dari aplikasi OVO kamu.'
   }
 ];
 
 function findPaymentMethodMeta(code) {
-  const clean = String(code || 'qris').trim().toLowerCase();
+  const raw = String(code || '').trim().toLowerCase();
+  if (!raw) {
+    return MIDTRANS_PAYMENT_METHODS[0]; // default GoPay Dynamic QRIS
+  }
   const aliasMap = {
+    bca_va: 'bca_va',
     bca: 'bca_va',
     bc: 'bca_va',
-    bni: 'bni_va',
-    i1: 'bni_va',
-    bri: 'bri_va',
-    br: 'bri_va',
-    sp: 'qris',
+    qris: 'qris',
+    gopay_qris: 'qris',
+    gopay: 'qris',
+    gp: 'qris',
     qr: 'qris',
-    gp: 'gopay',
-    sa: 'shopeepay',
-    shopee: 'shopeepay',
-    da: 'dana',
-    ov: 'ovo'
+    sp: 'qris'
   };
 
-  const resolvedCode = aliasMap[clean] || clean;
-  return (
-    MIDTRANS_PAYMENT_METHODS.find(m => m.code.toLowerCase() === resolvedCode) ||
-    MIDTRANS_PAYMENT_METHODS.find(m => m.midtransType === resolvedCode) ||
-    MIDTRANS_PAYMENT_METHODS[3] // default QRIS
-  );
+  const resolvedCode = aliasMap[raw];
+  if (!resolvedCode) return null;
+  return MIDTRANS_PAYMENT_METHODS.find(m => m.code === resolvedCode) || null;
 }
 
 function getMidtransConfig() {
@@ -170,6 +115,11 @@ async function createInvoice({
   const unitPrice = Number(pkg?.price ?? pkg?.priceIdr ?? pkg?.amountIdr ?? 0);
   const totalDiamonds = Number(pkg?.totalDiamonds ?? pkg?.diamonds ?? pkg?.coins ?? 0);
   const methodMeta = findPaymentMethodMeta(paymentMethod);
+  if (!methodMeta) {
+    const err = new Error('Metode pembayaran tidak didukung. Gunakan GoPay Dynamic QRIS (qris) atau BCA Virtual Account (bca_va).');
+    err.status = 400;
+    throw err;
+  }
   const paymentAmount = Math.trunc(unitPrice);
 
   const isDummyKey =
@@ -185,27 +135,13 @@ async function createInvoice({
 
   // Fallback simulasi jika dalam test environment atau key belum diisi di sandbox
   if (shouldMockInTest) {
-    const isVa = methodMeta.category === 'va';
-    const isQris = methodMeta.code === 'qris' || methodMeta.code === 'dana' || methodMeta.code === 'ovo';
-    const isGopay = methodMeta.code === 'gopay';
-    const isShopee = methodMeta.code === 'shopeepay';
+    const isVa = methodMeta.code === 'bca_va';
+    const isQris = methodMeta.code === 'qris';
 
-    let mockVa = null;
-    if (isVa) {
-      if (methodMeta.code === 'bca_va') mockVa = `70070${String(Date.now()).slice(-8)}`;
-      else if (methodMeta.code === 'bni_va') mockVa = `98801${String(Date.now()).slice(-8)}`;
-      else if (methodMeta.code === 'bri_va') mockVa = `01234${String(Date.now()).slice(-8)}`;
-      else mockVa = `88000${String(Date.now()).slice(-8)}`;
-    }
+    const mockVa = isVa ? `70070${String(Date.now()).slice(-8)}` : null;
 
-    const mockQr = isQris || isGopay
+    const mockQr = isQris
       ? `00020101021226590014ID.LINKAJA.WWW01189360091800215505920208215505920303UMI520458125303360540${paymentAmount}5802ID5912PLAYGO STORE6007JAKARTA62200116${orderId}6304ABCD`
-      : null;
-
-    const mockDeeplink = isGopay
-      ? `https://simulator.sandbox.midtrans.com/gopay/partner/app/payment-pin?id=${orderId}`
-      : isShopee
-      ? `https://simulator.sandbox.midtrans.com/shopeepay/partner/app/payment-pin-test?id=${orderId}`
       : null;
 
     return {
@@ -217,9 +153,8 @@ async function createInvoice({
       vaNumber: mockVa,
       qrString: mockQr,
       qrCodeUrl: buildQrImageUrl(mockQr),
-      deeplinkUrl: mockDeeplink,
+      deeplinkUrl: null,
       actions: [
-        ...(mockDeeplink ? [{ name: 'deeplink-redirect', method: 'GET', url: mockDeeplink }] : []),
         ...(mockQr ? [{ name: 'generate-qr-code', method: 'GET', url: buildQrImageUrl(mockQr) }] : [])
       ],
       paymentMethod: methodMeta.code,
@@ -286,20 +221,11 @@ async function createInvoice({
 
   if (methodMeta.midtransType === 'bank_transfer') {
     chargePayload.bank_transfer = {
-      bank: methodMeta.bank.toLowerCase()
+      bank: 'bca'
     };
   } else if (methodMeta.midtransType === 'qris') {
     chargePayload.qris = {
-      acquirer: 'gopay'
-    };
-  } else if (methodMeta.midtransType === 'gopay') {
-    chargePayload.gopay = {
-      enable_callback: true,
-      callback_url: returnUrl
-    };
-  } else if (methodMeta.midtransType === 'shopeepay') {
-    chargePayload.shopeepay = {
-      callback_url: returnUrl
+      acquirer: methodMeta.acquirer || 'gopay'
     };
   }
 
@@ -352,7 +278,9 @@ async function createInvoice({
   const deeplinkAction = actions.find(
     a => a.name === 'deeplink-redirect' || a.name === 'deeplink'
   );
-  const qrAction = actions.find(a => a.name === 'generate-qr-code');
+  const qrAction = actions.find(
+    a => a.name === 'generate-qr-code' || a.name === 'generate-qr-code-v2'
+  );
 
   const deeplinkUrl = deeplinkAction?.url || null;
   const qrCodeUrl = qrAction?.url || (qrString ? buildQrImageUrl(qrString) : null);

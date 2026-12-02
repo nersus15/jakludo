@@ -514,7 +514,7 @@ test('DOKU Diamond Top-Up & Switch Gateway (.env): switch DOKU <-> Duitku, heade
   }
 });
 
-test('Midtrans Core API Top-Up: sandbox charge, GoPay Dynamic QRIS + BCA VA, SHA512 webhook verify, dan credit Diamonds', async () => {
+test('Midtrans Snap API Top-Up: sandbox token, snap/qris/bank_transfer, SHA512 webhook verify, dan credit Diamonds', async () => {
   const prevEnv = {
     PAYMENT_GATEWAY: process.env.PAYMENT_GATEWAY,
     MIDTRANS_SERVER_KEY: process.env.MIDTRANS_SERVER_KEY,
@@ -529,16 +529,17 @@ test('Midtrans Core API Top-Up: sandbox charge, GoPay Dynamic QRIS + BCA VA, SHA
     const playerAuth = await registerUser('midtrans_player');
     const token = playerAuth.token;
 
-    // 1. Cek paket & katalog hanya memuat GoPay Dynamic QRIS & BCA Virtual Account
+    // 1. Cek paket & katalog Midtrans Snap + snapConfig
     const pkgRes = await apiJson('/api/economy/packages', { token });
     assert.equal(pkgRes.status, 200);
     assert.equal(pkgRes.data.gateway, 'midtrans');
-    assert.equal(pkgRes.data.paymentMethods.length, 2);
+    assert.equal(pkgRes.data.paymentMethods.length, 3);
+    assert.ok(pkgRes.data.snapConfig?.snapJsUrl, 'Must return snapJsUrl in snapConfig');
 
     const codes = pkgRes.data.paymentMethods.map(m => m.code);
-    assert.deepEqual(codes, ['qris', 'bca_va']);
+    assert.deepEqual(codes, ['snap', 'qris', 'bank_transfer']);
 
-    // 2. Buat order BCA VA via Core API
+    // 2. Buat order BCA VA (alias -> bank_transfer) via Snap API
     const bcaOrderRes = await apiJson('/api/economy/topup/create', {
       method: 'POST',
       token,
@@ -547,10 +548,13 @@ test('Midtrans Core API Top-Up: sandbox charge, GoPay Dynamic QRIS + BCA VA, SHA
     assert.equal(bcaOrderRes.status, 200);
     assert.equal(bcaOrderRes.data.success, true);
     assert.equal(bcaOrderRes.data.order.gateway, 'midtrans');
-    assert.equal(bcaOrderRes.data.order.paymentUrl, null, 'Must NOT use Snap paymentUrl');
-    assert.ok(bcaOrderRes.data.order.vaNumber, 'Must have VA number for BCA');
+    assert.equal(bcaOrderRes.data.order.mode, 'snap');
+    assert.equal(bcaOrderRes.data.order.paymentMethod, 'bank_transfer');
+    assert.ok(bcaOrderRes.data.invoice.snapToken, 'Must have Snap token');
+    assert.ok(bcaOrderRes.data.order.paymentUrl, 'Must have Snap paymentUrl');
+    assert.ok(bcaOrderRes.data.invoice.snapJsUrl, 'Must have snapJsUrl');
 
-    // 3. Buat order GoPay Dynamic QRIS via Core API
+    // 3. Buat order GoPay Dynamic QRIS via Snap API
     const qrisOrderRes = await apiJson('/api/economy/topup/create', {
       method: 'POST',
       token,
@@ -558,14 +562,14 @@ test('Midtrans Core API Top-Up: sandbox charge, GoPay Dynamic QRIS + BCA VA, SHA
     });
     assert.equal(qrisOrderRes.status, 200);
     assert.equal(qrisOrderRes.data.order.paymentMethod, 'qris');
-    assert.ok(qrisOrderRes.data.order.qrString, 'Must have qrString for GoPay Dynamic QRIS');
-    assert.ok(qrisOrderRes.data.order.qrCodeUrl, 'Must have qrCodeUrl for GoPay Dynamic QRIS');
+    assert.ok(qrisOrderRes.data.invoice.snapToken, 'Must have Snap token for GoPay Dynamic QRIS');
+    assert.ok(qrisOrderRes.data.order.paymentUrl, 'Must have Snap paymentUrl for GoPay Dynamic QRIS');
 
     // 4. Metode tidak didukung ditolak HTTP 400
     const badMethodRes = await apiJson('/api/economy/topup/create', {
       method: 'POST',
       token,
-      body: { packageId: 'pkg_starter', paymentMethod: 'bni_va' }
+      body: { packageId: 'pkg_starter', paymentMethod: 'dana' }
     });
     assert.equal(badMethodRes.status, 400);
 

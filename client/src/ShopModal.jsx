@@ -61,6 +61,7 @@ function orderStatusMeta(status) {
 }
 
 function methodCategoryLabel(category) {
+  if (category === 'snap') return 'Snap';
   if (category === 'qris') return 'QRIS';
   if (category === 'ewallet') return 'E-Wallet';
   return 'VA Bank';
@@ -98,22 +99,105 @@ function resolveInitialTab(initialTab, initialGame, activeRoomGame = null, inAct
 
 const DEFAULT_MIDTRANS_METHODS = [
   {
+    code: 'snap',
+    label: 'Midtrans Snap (QRIS, GoPay & VA)',
+    category: 'snap',
+    bank: 'Midtrans',
+    badge: 'Instan',
+    description: 'Bayar instan via GoPay Dynamic QRIS, GoPay, atau Virtual Account aktif melalui pop-up resmi Midtrans Snap.'
+  },
+  {
     code: 'qris',
     label: 'GoPay Dynamic QRIS',
     category: 'qris',
     bank: 'QRIS',
     badge: 'Instan',
-    description: 'Scan QRIS dinamis (GoPay) via GoPay, OVO, DANA, ShopeePay, atau mobile banking.'
+    description: 'Scan QRIS dinamis atau bayar via aplikasi GoPay melalui Midtrans Snap.'
   },
   {
-    code: 'bca_va',
-    label: 'BCA Virtual Account',
+    code: 'bank_transfer',
+    label: 'Virtual Account Bank',
     category: 'va',
-    bank: 'BCA',
+    bank: 'VA Bank',
     badge: 'Populer',
-    description: 'Transfer via myBCA, BCA Mobile, KlikBCA, atau ATM BCA.'
+    description: 'Transfer Virtual Account (BNI, BRI, Mandiri, Permata, CIMB, BCA) via Midtrans Snap.'
   }
 ];
+
+function openMidtransSnap({
+  snapToken,
+  clientKey,
+  snapJsUrl,
+  paymentUrl,
+  isSimulation = false,
+  onSuccess,
+  onPending,
+  onError,
+  onClose
+}) {
+  if (!snapToken || isSimulation || !clientKey || !snapJsUrl) {
+    if (paymentUrl && !isSimulation) {
+      window.open(paymentUrl, '_blank', 'noopener,noreferrer');
+      return true;
+    }
+    return false;
+  }
+
+  const callbacks = {
+    onSuccess: result => onSuccess?.(result),
+    onPending: result => onPending?.(result),
+    onError: result => onError?.(result),
+    onClose: () => onClose?.()
+  };
+
+  const invokeSnapPay = () => {
+    if (typeof window.snap?.pay !== 'function') return false;
+    try {
+      window.snap.pay(snapToken, callbacks);
+      return true;
+    } catch (e) {
+      console.warn('[MIDTRANS SNAP] snap.pay failed:', e);
+      if (paymentUrl) {
+        window.open(paymentUrl, '_blank', 'noopener,noreferrer');
+        return true;
+      }
+      return false;
+    }
+  };
+
+  const existingScript = document.querySelector('script[data-playgo-midtrans-snap="true"]');
+  if (
+    existingScript &&
+    existingScript.getAttribute('src') === snapJsUrl &&
+    existingScript.getAttribute('data-client-key') === clientKey &&
+    typeof window.snap?.pay === 'function'
+  ) {
+    return invokeSnapPay();
+  }
+
+  if (existingScript) {
+    existingScript.remove();
+  }
+
+  const script = document.createElement('script');
+  script.src = snapJsUrl;
+  script.async = true;
+  script.setAttribute('data-client-key', clientKey);
+  script.setAttribute('data-playgo-midtrans-snap', 'true');
+  script.onload = () => {
+    invokeSnapPay();
+  };
+  script.onerror = () => {
+    console.warn('[MIDTRANS SNAP] Gagal memuat snap.js, fallback ke redirect URL.');
+    if (paymentUrl) {
+      window.open(paymentUrl, '_blank', 'noopener,noreferrer');
+    } else {
+      onError?.(new Error('Gagal memuat skrip Midtrans Snap.'));
+    }
+  };
+  document.head.appendChild(script);
+  return true;
+}
 
 function openDokuCheckout(paymentUrl) {
   if (!paymentUrl) return false;
@@ -155,7 +239,8 @@ function DuitkuPaymentPanel({
   onCopy,
   onCheckStatus,
   onCancelOrder,
-  onBack
+  onBack,
+  onOpenSnap
 }) {
   if (!payment) return null;
   const qrSrc =
@@ -251,6 +336,36 @@ function DuitkuPaymentPanel({
               Transfer tepat sebesar <strong>{formatIdr(payment.amountIdr)}</strong>. Saldo otomatis bertambah begitu
               pembayaran terkonfirmasi.
             </p>
+          </div>
+        )}
+
+        {payment.gateway === 'midtrans' && (payment.snapToken || payment.paymentUrl) && (
+          <div className="shop-pay-block">
+            <h4>Pembayaran Resmi Midtrans Snap</h4>
+            <p className="muted shop-pay-hint">
+              Selesaikan pembayaran melalui jendela pop-up Midtrans Snap (mendukung GoPay Dynamic QRIS, GoPay, dan Virtual Account).
+            </p>
+            <div className="shop-pay-actions">
+              {payment.snapToken && !payment.isSimulation && onOpenSnap && (
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={onOpenSnap}
+                >
+                  Buka Pop-up Midtrans Snap
+                </button>
+              )}
+              {payment.paymentUrl && (
+                <a
+                  href={payment.paymentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={payment.snapToken && !payment.isSimulation && onOpenSnap ? 'btn btn--secondary' : 'btn btn--primary'}
+                >
+                  Buka Halaman Midtrans ↗
+                </a>
+              )}
+            </div>
           </div>
         )}
 
@@ -381,6 +496,7 @@ function UnifiedTopupSection({
   onCheckStatus,
   onCancelOrder,
   onBackPayment,
+  onOpenSnap,
   currentUser,
   onOpenAuth,
   submitting,
@@ -388,7 +504,7 @@ function UnifiedTopupSection({
 }) {
   const isCoins = mode === 'coins';
   const [checkoutPkg, setCheckoutPkg] = useState(null);
-  const [activeMethod, setActiveMethod] = useState(selectedMethodCode || 'qris');
+  const [activeMethod, setActiveMethod] = useState(selectedMethodCode || 'snap');
   const [methodCategoryFilter, setMethodCategoryFilter] = useState('all');
   const [localSubmitting, setLocalSubmitting] = useState(false);
 
@@ -455,6 +571,7 @@ function UnifiedTopupSection({
           onCheckStatus={() => onCheckStatus(activePayment.orderId, false)}
           onCancelOrder={() => onCancelOrder(activePayment.orderId)}
           onBack={onBackPayment}
+          onOpenSnap={onOpenSnap}
         />
       ) : packages.length === 0 ? (
         <div className="card shop-empty">
@@ -634,7 +751,7 @@ function PendingOrdersBanner({ orders, checkingOrderId, onOpenInstruction, onVer
                 </p>
               </div>
               <div className="shop-history-item__actions">
-                {(ord.vaNumber || ord.qrCodeUrl || ord.qrString || ord.paymentUrl) && (
+                {(ord.vaNumber || ord.qrCodeUrl || ord.qrString || ord.paymentUrl || ord.snapToken || ord.rawCreateResponse?.snapToken) && (
                   <button
                     type="button"
                     className="btn btn--primary btn--sm"
@@ -730,7 +847,8 @@ export default function ShopModal({
 
   // Payment Gateway Top-Up State
   const [duitkuMethods, setDuitkuMethods] = useState(DEFAULT_MIDTRANS_METHODS);
-  const [paymentMethod, setPaymentMethod] = useState('qris');
+  const [paymentMethod, setPaymentMethod] = useState('snap');
+  const [midtransSnapConfig, setMidtransSnapConfig] = useState({ clientKey: '', snapJsUrl: '', isProduction: false });
   const [selectedPkgId, setSelectedPkgId] = useState('');
   const [selectedCoinPkgId, setSelectedCoinPkgId] = useState('');
   const [creatingOrderPkgId, setCreatingOrderPkgId] = useState('');
@@ -814,6 +932,13 @@ export default function ShopModal({
         if (Array.isArray(pkgData.paymentMethods) && pkgData.paymentMethods.length > 0) {
           setDuitkuMethods(pkgData.paymentMethods);
         }
+        if (pkgData.snapConfig) {
+          setMidtransSnapConfig({
+            clientKey: pkgData.snapConfig.clientKey || '',
+            snapJsUrl: pkgData.snapConfig.snapJsUrl || '',
+            isProduction: Boolean(pkgData.snapConfig.isProduction)
+          });
+        }
         if (pkgData.settings) {
           setEconomySettings(pkgData.settings);
         }
@@ -868,6 +993,13 @@ export default function ShopModal({
         });
         if (Array.isArray(data.paymentMethods) && data.paymentMethods.length > 0) {
           setDuitkuMethods(data.paymentMethods);
+        }
+        if (data.clientKey || data.snapJsUrl) {
+          setMidtransSnapConfig({
+            clientKey: data.clientKey || '',
+            snapJsUrl: data.snapJsUrl || '',
+            isProduction: Boolean(data.isProduction)
+          });
         }
       }
     } catch {}
@@ -1066,6 +1198,46 @@ export default function ShopModal({
     } catch {}
   };
 
+  const launchMidtransSnapForPayment = useCallback(
+    paymentObj => {
+      if (!paymentObj) return false;
+      const resolvedClientKey = paymentObj.clientKey || midtransSnapConfig.clientKey;
+      const resolvedSnapJsUrl = paymentObj.snapJsUrl || midtransSnapConfig.snapJsUrl;
+      const isCoinsMode = paymentObj.mode === 'coins';
+      const verifyFn = isCoinsMode ? verifyLegacyCoinsOrder : verifyDiamondOrder;
+
+      return openMidtransSnap({
+        snapToken: paymentObj.snapToken,
+        clientKey: resolvedClientKey,
+        snapJsUrl: resolvedSnapJsUrl,
+        paymentUrl: paymentObj.paymentUrl,
+        isSimulation: Boolean(paymentObj.isSimulation),
+        onSuccess: () => {
+          verifyFn(paymentObj.orderId, false);
+        },
+        onPending: () => {
+          setFeedback({
+            type: 'info',
+            message: `Menunggu penyelesaian pembayaran untuk pesanan ${paymentObj.orderId}...`
+          });
+        },
+        onError: () => {
+          setFeedback({
+            type: 'error',
+            message: 'Pembayaran belum selesai atau gagal diproses. Kamu bisa mencoba lagi lewat tombol Midtrans Snap.'
+          });
+        },
+        onClose: () => {
+          setFeedback({
+            type: 'info',
+            message: `Jendela Midtrans Snap ditutup. Gunakan tombol "Buka Pop-up Midtrans Snap" untuk melanjutkan pembayaran ${paymentObj.orderId}.`
+          });
+        }
+      });
+    },
+    [midtransSnapConfig, verifyDiamondOrder, verifyLegacyCoinsOrder]
+  );
+
   // ---- DIAMOND TOP-UP ----
   const handleCreateDiamondTopup = async (pkg, methodOverride) => {
     if (!pkg) return false;
@@ -1073,7 +1245,7 @@ export default function ShopModal({
       setFeedback({ type: 'error', message: 'Silakan masuk terlebih dahulu untuk top-up Diamonds.' });
       return false;
     }
-    const chosenMethod = methodOverride || paymentMethod || 'qris';
+    const chosenMethod = methodOverride || paymentMethod || 'snap';
     setCreatingOrderPkgId(pkg.id);
     setFeedback(null);
     sound.playClick();
@@ -1090,27 +1262,40 @@ export default function ShopModal({
       const inv = data.invoice || {};
       const selectedMethodItem = duitkuMethods.find(m => m.code === (inv.paymentMethod || chosenMethod));
       const payUrl = inv.paymentUrl || order.paymentUrl || null;
+      const gateway = order.gateway || inv.gateway;
+      const snapToken = inv.snapToken || order.snapToken || null;
+      const clientKey = inv.clientKey || order.clientKey || midtransSnapConfig.clientKey || null;
+      const snapJsUrl = inv.snapJsUrl || order.snapJsUrl || midtransSnapConfig.snapJsUrl || null;
+      const isSimulation = Boolean(inv.isSimulation);
 
-      setActivePayment({
+      const nextPayment = {
         mode: 'diamonds',
         orderId: order.id,
         reference: inv.reference || order.gatewayReference,
+        snapToken,
+        clientKey,
+        snapJsUrl,
+        isSimulation,
         title: `${order.packageName} (${order.totalDiamonds} Diamonds)`,
         amountIdr: order.amountIdr,
         paymentMethod: inv.paymentMethod || order.paymentMethod || chosenMethod,
         paymentMethodName: inv.paymentMethodName || selectedMethodItem?.label || order.paymentMethod,
-        paymentCategory: inv.paymentCategory || selectedMethodItem?.category || 'va',
+        paymentCategory: inv.paymentCategory || selectedMethodItem?.category || 'snap',
         bank: inv.bank || selectedMethodItem?.bank || null,
         vaNumber: inv.vaNumber || order.vaNumber || null,
         qrString: inv.qrString || order.qrString || null,
         qrCodeUrl: inv.qrCodeUrl || order.qrCodeUrl || null,
         deeplinkUrl: inv.deeplinkUrl || order.deeplinkUrl || null,
         paymentUrl: payUrl,
-        gateway: order.gateway || inv.gateway,
+        gateway,
         status: order.status
-      });
+      };
 
-      if (payUrl && (order.gateway === 'doku' || inv.gateway === 'doku')) {
+      setActivePayment(nextPayment);
+
+      if (gateway === 'midtrans' && (snapToken || payUrl) && !isSimulation) {
+        launchMidtransSnapForPayment(nextPayment);
+      } else if (payUrl && gateway === 'doku') {
         openDokuCheckout(payUrl);
       }
 
@@ -1136,29 +1321,43 @@ export default function ShopModal({
     const id = ord.id || ord.orderId;
     const isCoins = mode === 'coins';
     const payUrl = ord.paymentUrl || raw.paymentUrl || null;
-    setActiveTab('topup');
-    setTopupMode(isCoins ? 'coins' : 'diamonds');
-    setActivePayment({
+    const gateway = ord.gateway || raw.gateway || null;
+    const snapToken = ord.snapToken || raw.snapToken || (gateway === 'midtrans' ? ord.gatewayReference || raw.reference : null);
+    const clientKey = ord.clientKey || raw.clientKey || midtransSnapConfig.clientKey || null;
+    const snapJsUrl = ord.snapJsUrl || raw.snapJsUrl || midtransSnapConfig.snapJsUrl || null;
+    const isSimulation = Boolean(raw.isSimulation);
+
+    const nextPayment = {
       mode: isCoins ? 'coins' : 'diamonds',
       orderId: id,
       reference: ord.gatewayReference || ord.reference || raw.reference || null,
+      snapToken,
+      clientKey,
+      snapJsUrl,
+      isSimulation,
       title: isCoins
         ? ord.packageName || `${ord.coins} Coins`
         : `${ord.packageName} (${ord.totalDiamonds} Diamonds)`,
       amountIdr: ord.amountIdr ?? ord.grossAmount,
       paymentMethod: ord.paymentMethod || raw.paymentMethod,
       paymentMethodName: ord.paymentMethodName || raw.paymentMethodName || methodObj?.label || ord.paymentMethod,
-      paymentCategory: ord.paymentCategory || raw.paymentCategory || methodObj?.category || 'va',
+      paymentCategory: ord.paymentCategory || raw.paymentCategory || methodObj?.category || 'snap',
       bank: ord.bank || raw.bank || methodObj?.bank || null,
       vaNumber: ord.vaNumber || raw.vaNumber || null,
       qrString: ord.qrString || raw.qrString || null,
       qrCodeUrl: ord.qrCodeUrl || raw.qrCodeUrl || null,
       deeplinkUrl: ord.deeplinkUrl || raw.deeplinkUrl || null,
       paymentUrl: payUrl,
-      gateway: ord.gateway || raw.gateway || null,
+      gateway,
       status: ord.status
-    });
-    if (payUrl && (ord.gateway === 'doku' || raw.gateway === 'doku')) {
+    };
+
+    setActiveTab('topup');
+    setTopupMode(isCoins ? 'coins' : 'diamonds');
+    setActivePayment(nextPayment);
+    if (gateway === 'midtrans' && (snapToken || payUrl) && !isSimulation) {
+      launchMidtransSnapForPayment(nextPayment);
+    } else if (payUrl && gateway === 'doku') {
       openDokuCheckout(payUrl);
     }
     window.scrollTo({ top: 120, behavior: 'smooth' });
@@ -1293,7 +1492,7 @@ export default function ShopModal({
       setFeedback({ type: 'error', message: 'Silakan masuk terlebih dahulu.' });
       return false;
     }
-    const chosenMethod = methodOverride || paymentMethod || 'qris';
+    const chosenMethod = methodOverride || paymentMethod || 'snap';
     setTopupLegacyId(pkg.id);
     setFeedback(null);
     sound.playClick();
@@ -1308,27 +1507,40 @@ export default function ShopModal({
 
       const methodObj = duitkuMethods.find(m => m.code === (data.paymentMethod || chosenMethod));
       const payUrl = data.paymentUrl || data.payment?.paymentUrl || null;
+      const gateway = data.gateway || data.payment?.gateway || null;
+      const snapToken = data.snapToken || data.payment?.snapToken || null;
+      const clientKey = data.clientKey || data.payment?.clientKey || midtransSnapConfig.clientKey || null;
+      const snapJsUrl = data.snapJsUrl || data.payment?.snapJsUrl || midtransSnapConfig.snapJsUrl || null;
+      const isSimulation = Boolean(data.isSimulation);
 
-      setActivePayment({
+      const nextPayment = {
         mode: 'coins',
         orderId: data.orderId,
         reference: data.reference || null,
+        snapToken,
+        clientKey,
+        snapJsUrl,
+        isSimulation,
         title: `${pkg.name}`,
         amountIdr: pkg.price,
         paymentMethod: data.paymentMethod || chosenMethod,
         paymentMethodName: data.paymentMethodName || methodObj?.label || data.paymentMethod,
-        paymentCategory: data.paymentCategory || methodObj?.category || 'va',
+        paymentCategory: data.paymentCategory || methodObj?.category || 'snap',
         bank: data.bank || methodObj?.bank || null,
         vaNumber: data.vaNumber || data.payment?.vaNumber || null,
         qrString: data.qrString || data.payment?.qrString || null,
         qrCodeUrl: data.qrCodeUrl || data.payment?.qrCodeUrl || null,
         deeplinkUrl: data.deeplinkUrl || data.payment?.deeplinkUrl || null,
         paymentUrl: payUrl,
-        gateway: data.gateway || data.payment?.gateway || null,
+        gateway,
         status: 'PENDING'
-      });
+      };
 
-      if (payUrl && (data.gateway === 'doku' || data.payment?.gateway === 'doku')) {
+      setActivePayment(nextPayment);
+
+      if (gateway === 'midtrans' && (snapToken || payUrl) && !isSimulation) {
+        launchMidtransSnapForPayment(nextPayment);
+      } else if (payUrl && gateway === 'doku') {
         openDokuCheckout(payUrl);
       }
 
@@ -2084,7 +2296,7 @@ export default function ShopModal({
               </div>
               <p className="muted shop-topup-subtitle">
                 {topupMode === 'diamonds'
-                  ? 'Diamonds dipakai untuk membuka Skin Bidak JakLudo. Pilih paket lalu bayar via GoPay Dynamic QRIS atau BCA Virtual Account.'
+                  ? 'Diamonds dipakai untuk membuka Skin Bidak JakLudo. Pilih paket lalu bayar instan via Midtrans Snap (GoPay Dynamic QRIS, GoPay, atau Virtual Account).'
                   : 'Coins dipakai untuk membeli item taktik di JakLudo, Monster Quiz, dan Chess Master.'}
               </p>
             </div>
@@ -2107,6 +2319,7 @@ export default function ShopModal({
                 onCheckStatus={verifyDiamondOrder}
                 onCancelOrder={cancelDiamondOrder}
                 onBackPayment={() => setActivePayment(null)}
+                onOpenSnap={() => launchMidtransSnapForPayment(activePayment)}
                 currentUser={currentUser}
                 onOpenAuth={onOpenAuth}
                 submitting={Boolean(selectedPkg && creatingOrderPkgId === selectedPkg.id)}
@@ -2130,6 +2343,7 @@ export default function ShopModal({
                 onCheckStatus={verifyLegacyCoinsOrder}
                 onCancelOrder={cancelLegacyCoinsOrder}
                 onBackPayment={() => setActivePayment(null)}
+                onOpenSnap={() => launchMidtransSnapForPayment(activePayment)}
                 currentUser={currentUser}
                 onOpenAuth={onOpenAuth}
                 submitting={Boolean(selectedCoinPkg && topupLegacyId === selectedCoinPkg.id)}

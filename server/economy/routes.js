@@ -131,11 +131,19 @@ function registerEconomyRoutes(api) {
   router.get('/economy/packages', asyncRoute(async (req, res) => {
     const user = resolveUser(req);
     const activeGateway = paymentGateway.getActiveGatewayName();
+    const gatewayConfig = paymentGateway.getActiveConfig(activeGateway);
     res.json({
       success: true,
       gateway: activeGateway,
       packages: economy.listDiamondPackages({ includeInactive: false }),
       paymentMethods: paymentGateway.getPaymentMethodsCatalog(activeGateway),
+      snapConfig: activeGateway === 'midtrans'
+        ? {
+            clientKey: gatewayConfig.clientKey || '',
+            snapJsUrl: gatewayConfig.snapJsUrl || '',
+            isProduction: Boolean(gatewayConfig.isProduction)
+          }
+        : null,
       settings: economy.getEconomySettings(),
       wallet: user ? economy.formatWalletResponse(user.id) : null
     });

@@ -1066,7 +1066,7 @@ function listDiamondPackages({ includeInactive = false } = {}) {
     }));
 }
 
-async function createDiamondTopupOrder({ userId, packageId, paymentMethod = 'SP', host = '' }) {
+async function createDiamondTopupOrder({ userId, packageId, paymentMethod = '', host = '' }) {
   const db = getDb();
   const user = db.findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
@@ -1080,10 +1080,11 @@ async function createDiamondTopupOrder({ userId, packageId, paymentMethod = 'SP'
     const orderId = `PGD_${Date.now()}_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     const totalDiamonds = Number(pkg.diamonds) + Number(pkg.bonusDiamonds || 0);
     const amountIdr = Number(pkg.priceIdr);
-    const resolvedMethod = String(paymentMethod || 'SP').trim().toUpperCase().slice(0, 16) || 'SP';
+    const activeGateway = paymentGateway.getActiveGatewayName();
+    const defaultMethod = activeGateway === 'midtrans' ? 'snap' : 'SP';
+    const resolvedMethod = String(paymentMethod || defaultMethod).trim().toUpperCase().slice(0, 24) || defaultMethod.toUpperCase();
     const now = new Date().toISOString();
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-    const activeGateway = paymentGateway.getActiveGatewayName();
 
     const invoice = await paymentGateway.createInvoice({
       gateway: activeGateway,
@@ -1121,7 +1122,11 @@ async function createDiamondTopupOrder({ userId, packageId, paymentMethod = 'SP'
       qrCodeUrl: invoice.qrCodeUrl || null,
       deeplinkUrl: invoice.deeplinkUrl || null,
       gateway: orderGateway,
+      mode: invoice.mode || null,
       gatewayReference: invoice.reference || null,
+      snapToken: invoice.snapToken || null,
+      clientKey: invoice.clientKey || null,
+      snapJsUrl: invoice.snapJsUrl || null,
       paymentUrl: invoice.paymentUrl || null,
       status: 'PENDING',
       creditedAt: null,
@@ -1167,7 +1172,12 @@ async function createDiamondTopupOrder({ userId, packageId, paymentMethod = 'SP'
       invoice: {
         orderId: order.id,
         gateway: order.gateway,
+        mode: order.mode,
         reference: order.gatewayReference,
+        snapToken: order.snapToken,
+        clientKey: order.clientKey,
+        snapJsUrl: order.snapJsUrl,
+        isProduction: Boolean(invoice.isProduction),
         paymentUrl: order.paymentUrl,
         vaNumber: order.vaNumber,
         qrString: order.qrString,

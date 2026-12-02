@@ -1,53 +1,74 @@
-// Integrasi Midtrans Core API (Direct Charge API v2) Sandbox untuk PlayGo
-// Dokumentasi resmi: https://docs.midtrans.com/reference/core-api-overview
-// - Charge API      : POST /v2/charge
-// - Status API      : GET /v2/{order_id}/status
-// - Cancel API      : POST /v2/{order_id}/cancel
-// - Callback Verify : SHA512(order_id + status_code + gross_amount + ServerKey)
-// PENTING: Menggunakan CORE API, BUKAN SNAP (tanpa popup snap, tanpa redirect snap)!
+// Integrasi Midtrans Snap API untuk PlayGo
+// Dokumentasi resmi: https://docs.midtrans.com/reference/snap-overview
+// - Snap Transaction : POST https://app(.sandbox).midtrans.com/snap/v1/transactions
+// - Snap.js Popup    : https://app(.sandbox).midtrans.com/snap/snap.js
+// - Status API v2    : GET  https://api(.sandbox).midtrans.com/v2/{order_id}/status
+// - Cancel API v2    : POST https://api(.sandbox).midtrans.com/v2/{order_id}/cancel
+// - Callback Verify  : SHA512(order_id + status_code + gross_amount + ServerKey)
 const crypto = require('crypto');
 const { reloadDotEnvIfChanged } = require('../migrate');
 
-// 2 Metode Pembayaran Resmi Midtrans Core API untuk PlayGo:
-// 1. GoPay Dynamic QRIS (payment_type: 'qris', acquirer: 'gopay')
-// 2. BCA Virtual Account (payment_type: 'bank_transfer', bank: 'bca')
+// Metode Pembayaran Resmi Midtrans Snap API untuk PlayGo:
+// 1. Midtrans Snap (Semua Channel Aktif) -> enabled_payments dihilangkan agar memakai semua channel aktif di Dashboard
+// 2. GoPay Dynamic QRIS -> enabled_payments: ['other_qris', 'gopay']
+// 3. Virtual Account Bank -> enabled_payments: ['bca_va', 'bni_va', 'bri_va', 'echannel', 'permata_va', 'cimb_va']
 const MIDTRANS_PAYMENT_METHODS = [
   {
-    code: 'qris',
-    midtransType: 'qris',
-    acquirer: 'gopay',
-    bank: 'QRIS',
-    label: 'GoPay Dynamic QRIS',
-    category: 'qris',
+    code: 'snap',
+    category: 'snap',
+    bank: 'Midtrans',
+    label: 'Midtrans Snap (QRIS, GoPay & VA)',
     badge: 'Instan',
-    description: 'Scan QRIS dinamis (GoPay) via GoPay, OVO, DANA, ShopeePay, atau mobile banking.'
+    enabledPayments: null,
+    description: 'Bayar instan via GoPay Dynamic QRIS, GoPay, atau Virtual Account aktif melalui pop-up resmi Midtrans Snap.'
   },
   {
-    code: 'bca_va',
-    midtransType: 'bank_transfer',
-    bank: 'BCA',
-    label: 'BCA Virtual Account',
+    code: 'qris',
+    category: 'qris',
+    bank: 'QRIS',
+    label: 'GoPay Dynamic QRIS',
+    categoryBadge: 'QRIS',
+    badge: 'Instan',
+    enabledPayments: ['other_qris', 'gopay'],
+    description: 'Scan QRIS dinamis atau bayar via aplikasi GoPay melalui Midtrans Snap.'
+  },
+  {
+    code: 'bank_transfer',
     category: 'va',
+    bank: 'VA Bank',
     badge: 'Populer',
-    description: 'Transfer via myBCA, BCA Mobile, KlikBCA, atau ATM BCA.'
+    label: 'Virtual Account Bank',
+    enabledPayments: ['bca_va', 'bni_va', 'bri_va', 'echannel', 'permata_va', 'cimb_va'],
+    description: 'Transfer Virtual Account (BNI, BRI, Mandiri, Permata, CIMB, BCA) via Midtrans Snap.'
   }
 ];
 
 function findPaymentMethodMeta(code) {
   const raw = String(code || '').trim().toLowerCase();
   if (!raw) {
-    return MIDTRANS_PAYMENT_METHODS[0]; // default GoPay Dynamic QRIS
+    return MIDTRANS_PAYMENT_METHODS[0]; // default Midtrans Snap (semua channel aktif)
   }
   const aliasMap = {
-    bca_va: 'bca_va',
-    bca: 'bca_va',
-    bc: 'bca_va',
+    snap: 'snap',
+    midtrans: 'snap',
+    midtrans_snap: 'snap',
+    sp: 'snap',
     qris: 'qris',
     gopay_qris: 'qris',
     gopay: 'qris',
     gp: 'qris',
     qr: 'qris',
-    sp: 'qris'
+    bank_transfer: 'bank_transfer',
+    va: 'bank_transfer',
+    bca_va: 'bank_transfer',
+    bca: 'bank_transfer',
+    bc: 'bank_transfer',
+    bni_va: 'bank_transfer',
+    bri_va: 'bank_transfer',
+    mandiri_va: 'bank_transfer',
+    echannel: 'bank_transfer',
+    permata_va: 'bank_transfer',
+    cimb_va: 'bank_transfer'
   };
 
   const resolvedCode = aliasMap[raw];
@@ -88,46 +109,52 @@ function getMidtransConfig() {
   const baseUrl = isProduction
     ? 'https://api.midtrans.com'
     : 'https://api.sandbox.midtrans.com';
+  const snapBaseUrl = isProduction
+    ? 'https://app.midtrans.com'
+    : 'https://app.sandbox.midtrans.com';
 
   return {
     gateway: 'midtrans',
+    mode: 'snap',
     serverKey,
     clientKey,
     merchantId,
     isProduction,
     isConfigured: Boolean(serverKey),
     baseUrl,
-    chargeUrl: `${baseUrl}/v2/charge`,
+    snapBaseUrl,
+    snapUrl: `${snapBaseUrl}/snap/v1/transactions`,
+    snapJsUrl: `${snapBaseUrl}/snap/snap.js`,
     statusUrl: orderId => `${baseUrl}/v2/${encodeURIComponent(orderId)}/status`,
     cancelUrl: orderId => `${baseUrl}/v2/${encodeURIComponent(orderId)}/cancel`
   };
 }
 
-async function sendMidtransCharge(config, chargePayload) {
+async function sendMidtransSnap(config, snapPayload) {
   const basicAuthHeader = `Basic ${Buffer.from(`${config.serverKey}:`).toString('base64')}`;
 
   let res;
   try {
-    res = await fetch(config.chargeUrl, {
+    res = await fetch(config.snapUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         Authorization: basicAuthHeader
       },
-      body: JSON.stringify(chargePayload),
+      body: JSON.stringify(snapPayload),
       signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
         ? AbortSignal.timeout(15000)
         : undefined
     });
   } catch (netErr) {
-    console.error('[MIDTRANS NETWORK ERROR]', {
-      url: config.chargeUrl,
+    console.error('[MIDTRANS SNAP NETWORK ERROR]', {
+      url: config.snapUrl,
       isProduction: config.isProduction,
-      paymentType: chargePayload.payment_type,
+      enabledPayments: snapPayload.enabled_payments || null,
       error: netErr.message
     });
-    const err = new Error('Tidak dapat terhubung ke server Midtrans. Silakan coba beberapa saat lagi.');
+    const err = new Error('Tidak dapat terhubung ke server Midtrans Snap. Silakan coba beberapa saat lagi.');
     err.status = 502;
     err.expose = true;
     throw err;
@@ -141,24 +168,35 @@ async function sendMidtransCharge(config, chargePayload) {
     data = { status_message: rawText };
   }
 
-  const codeStr = data.status_code !== undefined && data.status_code !== null ? String(data.status_code) : '';
-  const ok = res.ok && (!codeStr || codeStr === '200' || codeStr === '201');
-  if (ok) {
-    return { ok: true, httpStatus: res.status, statusCode: codeStr || '201', data };
+  if (res.ok && Boolean(data.token)) {
+    return {
+      ok: true,
+      httpStatus: res.status,
+      statusCode: String(data.status_code || '201'),
+      data
+    };
   }
 
+  const snapErrors = Array.isArray(data.error_messages) && data.error_messages.length > 0
+    ? data.error_messages.join(', ')
+    : '';
   const validationMsg = Array.isArray(data.validation_messages) && data.validation_messages.length > 0
     ? data.validation_messages.join(', ')
     : '';
-  const parts = [data.status_message, validationMsg].filter(Boolean);
-  const errorMsg = parts.length > 0 ? parts.join(' - ') : rawText || `Midtrans Core API Error (${res.status})`;
+  const parts = [snapErrors, data.status_message, validationMsg].filter(Boolean);
+  const errorMsg = parts.length > 0 ? parts.join(' - ') : rawText || `Midtrans Snap Error (${res.status})`;
 
-  console.error('[MIDTRANS CHARGE ERROR]', {
-    url: config.chargeUrl,
+  const codeStr = data.status_code !== undefined && data.status_code !== null
+    ? String(data.status_code)
+    : String(res.status);
+
+  console.error('[MIDTRANS SNAP ERROR]', {
+    url: config.snapUrl,
     isProduction: config.isProduction,
-    paymentType: chargePayload.payment_type,
+    enabledPayments: snapPayload.enabled_payments || null,
     httpStatus: res.status,
-    statusCode: codeStr || String(res.status),
+    statusCode: codeStr,
+    errorMessages: data.error_messages,
     statusMessage: data.status_message,
     validationMessages: data.validation_messages
   });
@@ -166,7 +204,7 @@ async function sendMidtransCharge(config, chargePayload) {
   return {
     ok: false,
     httpStatus: res.status,
-    statusCode: codeStr || String(res.status),
+    statusCode: codeStr,
     errorMsg,
     data
   };
@@ -174,11 +212,11 @@ async function sendMidtransCharge(config, chargePayload) {
 
 function buildMidtransFailureError(result) {
   const code = String(result?.statusCode || result?.httpStatus || '502');
-  let detail = result?.errorMsg || 'Transaksi Midtrans gagal diproses.';
+  let detail = result?.errorMsg || 'Transaksi Midtrans Snap gagal diproses.';
   if (code === '401') {
-    detail += ' Pastikan MIDTRANS_SERVER_KEY sesuai dengan mode Sandbox/Production di Dashboard Midtrans.';
+    detail += ' Pastikan MIDTRANS_SERVER_KEY & MIDTRANS_CLIENT_KEY sesuai dengan mode Sandbox/Production di Dashboard Midtrans.';
   } else if (code === '402') {
-    detail += ' Pastikan channel pembayaran (GoPay/QRIS & BCA Virtual Account) sudah diaktifkan di Dashboard Midtrans.';
+    detail += ' Pastikan Snap Checkout dan channel pembayaran sudah diaktifkan di Dashboard Midtrans.';
   }
   const err = new Error(`Midtrans (${code}): ${detail}`);
   err.status = ['400', '401', '402', '404', '406', '409', '412', '422'].includes(code) ? 400 : 502;
@@ -196,15 +234,15 @@ async function getPaymentMethods(amount = 10000) {
   return {
     success: true,
     gateway: 'midtrans',
-    source: 'midtrans_core_catalog',
+    source: 'midtrans_snap_catalog',
     amount: Number(amount) || 10000,
     methods: MIDTRANS_PAYMENT_METHODS
   };
 }
 
 /**
- * Buat transaksi langsung via Midtrans Core API v2 Charge (TANPA SNAP)
- * Endpoint: POST https://api.sandbox.midtrans.com/v2/charge
+ * Buat transaksi via Midtrans Snap API
+ * Endpoint: POST https://app(.sandbox).midtrans.com/snap/v1/transactions
  * Auth: Basic base64(serverKey + ':')
  */
 async function createInvoice({
@@ -214,15 +252,18 @@ async function createInvoice({
   host = '',
   callbackPath = '/api/topup/notification',
   returnUrlOverride = '',
-  paymentMethod = 'qris'
+  paymentMethod = 'snap'
 }) {
   const config = getMidtransConfig();
   const unitPrice = Number(pkg?.price ?? pkg?.priceIdr ?? pkg?.amountIdr ?? 0);
   const totalDiamonds = Number(pkg?.totalDiamonds ?? pkg?.diamonds ?? pkg?.coins ?? 0);
   const methodMeta = findPaymentMethodMeta(paymentMethod);
   if (!methodMeta) {
-    const err = new Error('Metode pembayaran tidak didukung. Gunakan GoPay Dynamic QRIS (qris) atau BCA Virtual Account (bca_va).');
+    const err = new Error(
+      'Metode pembayaran tidak didukung. Gunakan Midtrans Snap (snap), GoPay Dynamic QRIS (qris), atau Virtual Account Bank (bank_transfer).'
+    );
     err.status = 400;
+    err.expose = true;
     throw err;
   }
   const paymentAmount = Math.trunc(unitPrice);
@@ -238,36 +279,30 @@ async function createInvoice({
     process.env.MIDTRANS_SIMULATION === 'true' ||
     isDummyKey;
 
-  // Fallback simulasi jika dalam test environment atau key belum diisi di sandbox
   if (shouldMockInTest) {
-    const isVa = methodMeta.code === 'bca_va';
-    const isQris = methodMeta.code === 'qris';
-
-    const mockVa = isVa ? `70070${String(Date.now()).slice(-8)}` : null;
-
-    const mockQr = isQris
-      ? `00020101021226590014ID.LINKAJA.WWW01189360091800215505920208215505920303UMI520458125303360540${paymentAmount}5802ID5912PLAYGO STORE6007JAKARTA62200116${orderId}6304ABCD`
-      : null;
-
+    const mockToken = `snap_mock_${orderId}`;
     return {
       success: true,
       gateway: 'midtrans',
+      mode: 'snap',
       orderId,
-      reference: `midtrans_tx_${orderId}`,
-      paymentUrl: null, // PENTING: Tidak ada SNAP redirect/popup
-      vaNumber: mockVa,
-      qrString: mockQr,
-      qrCodeUrl: buildQrImageUrl(mockQr),
+      reference: mockToken,
+      snapToken: mockToken,
+      paymentUrl: `${config.snapBaseUrl}/snap/v4/redirection/${mockToken}`,
+      clientKey: config.clientKey || 'SB-Mid-client-playgo-mock',
+      snapJsUrl: config.snapJsUrl,
+      isProduction: config.isProduction,
+      vaNumber: null,
+      qrString: null,
+      qrCodeUrl: null,
       deeplinkUrl: null,
-      actions: [
-        ...(mockQr ? [{ name: 'generate-qr-code', method: 'GET', url: buildQrImageUrl(mockQr) }] : [])
-      ],
+      actions: [],
       paymentMethod: methodMeta.code,
       paymentMethodName: methodMeta.label,
       paymentCategory: methodMeta.category,
       bank: methodMeta.bank || null,
       statusCode: '201',
-      statusMessage: 'SUCCESS (MIDTRANS CORE API SIMULATION)',
+      statusMessage: 'SUCCESS (MIDTRANS SNAP SIMULATION)',
       grossAmount: paymentAmount,
       diamonds: totalDiamonds,
       status: 'pending',
@@ -277,7 +312,7 @@ async function createInvoice({
 
   if (!config.isConfigured) {
     const err = new Error(
-      'Sistem pembayaran Midtrans Core API belum dikonfigurasi. Pastikan MIDTRANS_SERVER_KEY telah diisi di file .env.'
+      'Sistem pembayaran Midtrans Snap belum dikonfigurasi. Pastikan MIDTRANS_SERVER_KEY telah diisi di file .env.'
     );
     err.status = 503;
     err.expose = true;
@@ -317,104 +352,85 @@ async function createInvoice({
   const rawTitle = `${pkg?.name || 'Diamonds'} (${totalDiamonds} ${callbackPath.includes('economy') ? 'Diamonds' : 'Coins'})`;
   const productTitle = rawTitle.replace(/[^a-zA-Z0-9 ()_+\-.,]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'PlayGo Topup';
 
-  // Susun payload Core API charge sesuai tipe pembayaran
-  const baseDetails = {
-    transaction_details: {
-      order_id: orderId,
-      gross_amount: paymentAmount
-    },
-    customer_details: {
-      first_name: cleanCustomerName,
-      email,
-      phone: phoneNumber
-    },
-    item_details: [
-      {
-        id: String(pkg?.id || 'diamonds_topup').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50) || 'diamonds_topup',
-        price: paymentAmount,
-        quantity: 1,
-        name: productTitle
+  const buildSnapPayload = (includeEnabledPayments = true) => {
+    const payload = {
+      transaction_details: {
+        order_id: orderId,
+        gross_amount: paymentAmount
+      },
+      customer_details: {
+        first_name: cleanCustomerName,
+        email,
+        phone: phoneNumber
+      },
+      item_details: [
+        {
+          id: String(pkg?.id || 'diamonds_topup').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50) || 'diamonds_topup',
+          price: paymentAmount,
+          quantity: 1,
+          name: productTitle
+        }
+      ],
+      callbacks: {
+        finish: returnUrl
       }
-    ]
-  };
-
-  const buildChargePayload = typeOverride => {
-    const pType = typeOverride || methodMeta.midtransType;
-    const payload = { ...baseDetails, payment_type: pType };
-    if (pType === 'bank_transfer') {
-      payload.bank_transfer = { bank: 'bca' };
-    } else if (pType === 'qris') {
-      payload.qris = { acquirer: methodMeta.acquirer || 'gopay' };
-    } else if (pType === 'gopay') {
-      payload.gopay = { enable_callback: true, callback_url: returnUrl };
+    };
+    if (
+      includeEnabledPayments &&
+      Array.isArray(methodMeta.enabledPayments) &&
+      methodMeta.enabledPayments.length > 0
+    ) {
+      payload.enabled_payments = methodMeta.enabledPayments;
     }
     return payload;
   };
 
-  let chargeRes = await sendMidtransCharge(config, buildChargePayload());
+  let snapRes = await sendMidtransSnap(config, buildSnapPayload(true));
 
-  // Jika akun merchant produksi hanya mengaktifkan channel GoPay (tanpa QRIS terpisah),
-  // fallback otomatis ke payment_type='gopay' yang tetap mengeluarkan QR dinamis GoPay + deeplink.
   if (
-    !chargeRes.ok &&
-    methodMeta.code === 'qris' &&
-    (chargeRes.statusCode === '402' || /not activated|not enabled|unsupported payment_type/i.test(chargeRes.errorMsg || ''))
+    !snapRes.ok &&
+    Array.isArray(methodMeta.enabledPayments) &&
+    methodMeta.enabledPayments.length > 0 &&
+    (snapRes.statusCode === '400' ||
+      snapRes.statusCode === '402' ||
+      /enabled_payments|not activated|not enabled|payment channel/i.test(snapRes.errorMsg || ''))
   ) {
-    console.warn('[MIDTRANS] Channel qris belum aktif di merchant, fallback otomatis ke payment_type=gopay (Dynamic QRIS).');
-    chargeRes = await sendMidtransCharge(config, buildChargePayload('gopay'));
+    console.warn(
+      '[MIDTRANS SNAP] Channel enabled_payments tertentu ditolak oleh merchant, fallback otomatis ke semua channel Snap aktif.'
+    );
+    snapRes = await sendMidtransSnap(config, buildSnapPayload(false));
   }
 
-  if (!chargeRes.ok) {
-    throw buildMidtransFailureError(chargeRes);
+  if (!snapRes.ok) {
+    throw buildMidtransFailureError(snapRes);
   }
 
-  const data = chargeRes.data;
-
-  // Parse VA Numbers
-  let vaNumber = null;
-  if (Array.isArray(data.va_numbers) && data.va_numbers.length > 0) {
-    vaNumber = data.va_numbers[0].va_number || null;
-  } else if (data.briva_number) {
-    vaNumber = data.briva_number;
-  } else if (data.permata_va_number) {
-    vaNumber = data.permata_va_number;
-  } else if (data.bill_key) {
-    vaNumber = `${data.biller_code || ''} ${data.bill_key}`;
-  }
-
-  // Parse QRIS
-  const qrString = data.qr_string || null;
-
-  // Parse Actions (Deeplink, QR image)
-  const actions = Array.isArray(data.actions) ? data.actions : [];
-  const deeplinkAction = actions.find(
-    a => a.name === 'deeplink-redirect' || a.name === 'deeplink'
-  );
-  const qrAction = actions.find(
-    a => a.name === 'generate-qr-code' || a.name === 'generate-qr-code-v2'
-  );
-
-  const deeplinkUrl = deeplinkAction?.url || null;
-  const qrCodeUrl = qrAction?.url || (qrString ? buildQrImageUrl(qrString) : null);
+  const data = snapRes.data;
+  const redirectUrl = data.redirect_url || `${config.snapBaseUrl}/snap/v4/redirection/${data.token}`;
 
   return {
     success: true,
     gateway: 'midtrans',
+    mode: 'snap',
     orderId,
-    reference: data.transaction_id || null,
-    paymentUrl: null, // STRICTLY CORE API: no snap redirect
-    vaNumber,
-    qrString,
-    qrCodeUrl,
-    deeplinkUrl,
-    actions,
+    reference: data.token,
+    snapToken: data.token,
+    paymentUrl: redirectUrl,
+    clientKey: config.clientKey || null,
+    snapJsUrl: config.snapJsUrl,
+    isProduction: config.isProduction,
+    vaNumber: null,
+    qrString: null,
+    qrCodeUrl: null,
+    deeplinkUrl: null,
+    actions: [],
     paymentMethod: methodMeta.code,
     paymentMethodName: methodMeta.label,
     paymentCategory: methodMeta.category,
     bank: methodMeta.bank || null,
-    statusCode: String(data.status_code || '201'),
-    statusMessage: data.status_message || 'SUCCESS',
-    grossAmount: Number(data.gross_amount || paymentAmount),
+    statusCode: String(snapRes.statusCode || '201'),
+    statusMessage: 'SUCCESS',
+    grossAmount: paymentAmount,
     diamonds: totalDiamonds,
     status: 'pending'
   };

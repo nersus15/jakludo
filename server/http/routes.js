@@ -688,22 +688,25 @@ function createApiRouter() {
     res.json({
       success: true,
       gateway: config.gateway,
-      mode: 'direct_api',
+      mode: config.gateway === 'midtrans' ? 'snap' : 'direct_api',
       packages,
       paymentMethods: paymentGateway.getPaymentMethodsCatalog(config.gateway),
       merchantCode: config.merchantCode || config.clientId || '',
+      clientKey: config.clientKey || '',
+      snapJsUrl: config.snapJsUrl || null,
       isProduction: config.isProduction,
       isConfigured: config.isConfigured
     });
   }));
 
-  // Buat transaksi pembayaran via gateway aktif (DOKU atau Duitku sesuai .env)
+  // Buat transaksi pembayaran via gateway aktif (Midtrans Snap / DOKU / Duitku sesuai .env)
   api.post(['/topup/create', '/topup/charge'], asyncRoute(async (req, res) => {
     const user = requireUser(req, res, 'Silakan login terlebih dahulu untuk melakukan topup Coins.');
     if (!user) return;
 
     const { packageId, paymentMethod } = req.body || {};
-    const selectedMethod = String(paymentMethod || 'qris').trim() || 'qris';
+    const activeGateway = paymentGateway.getActiveGatewayName();
+    const selectedMethod = String(paymentMethod || (activeGateway === 'midtrans' ? 'snap' : 'qris')).trim() || 'snap';
     // Ambil detail paket resmi langsung dari database PostgreSQL
     const pkg = await db.getDiamondPackageById(packageId);
     if (!pkg) {
@@ -714,7 +717,6 @@ function createApiRouter() {
 
     try {
       const host = req.get('host') || '';
-      const activeGateway = paymentGateway.getActiveGatewayName();
       const gwRes = await paymentGateway.createInvoice({
         gateway: activeGateway,
         orderId,
@@ -731,7 +733,7 @@ function createApiRouter() {
         packageId: pkg.id,
         diamonds: pkg.diamonds,
         grossAmount: pkg.price,
-        snapToken: gwRes.reference,
+        snapToken: gwRes.snapToken || gwRes.reference,
         paymentType: gwRes.paymentMethod || selectedMethod,
         paymentDetails: gwRes
       });
@@ -739,9 +741,14 @@ function createApiRouter() {
       res.json({
         success: true,
         gateway: gwRes.gateway || activeGateway,
+        mode: gwRes.mode || null,
         orderId,
         package: pkg,
         reference: gwRes.reference,
+        snapToken: gwRes.snapToken || null,
+        clientKey: gwRes.clientKey || null,
+        snapJsUrl: gwRes.snapJsUrl || null,
+        isProduction: Boolean(gwRes.isProduction),
         paymentUrl: gwRes.paymentUrl,
         vaNumber: gwRes.vaNumber || null,
         qrString: gwRes.qrString || null,

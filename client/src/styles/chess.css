@@ -2441,6 +2441,11 @@
     overflow-y: auto;
     padding-right: 4px;
   }
+
+  /* Isi panel tidak boleh ikut menyusut saat tinggi panel dibatasi (kartu komentar & grafik jadi saling tumpuk) */
+  .cm-rv__panel > * {
+    flex-shrink: 0;
+  }
 }
 
 @media (max-width: 900px) {

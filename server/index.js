@@ -179,6 +179,22 @@ ${urlNodes}
 // harus selalu dicek ulang agar update langsung sampai; file publik lain (musik, ikon) cukup sehari.
 app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
 
+// Engine Stockfish untuk review catur. Nama file memuat versi, jadi aman di-cache selamanya. File wasm ~7 MB
+// dikirim versi gzip (dibuat saat build) bila browser mendukung karena Nginx default tidak mengompres wasm.
+app.get('/engine/:file', (req, res) => {
+  const file = path.basename(req.params.file);
+  const fullPath = path.join(dist, 'engine', file);
+  if (file.endsWith('.gz') || !fs.existsSync(fullPath)) return res.status(404).end();
+  res.type(file.endsWith('.wasm') ? 'application/wasm' : 'application/javascript');
+  res.setHeader('Vary', 'Accept-Encoding');
+  const gzPath = `${fullPath}.gz`;
+  if (/\bgzip\b/.test(req.headers['accept-encoding'] || '') && fs.existsSync(gzPath)) {
+    res.setHeader('Content-Encoding', 'gzip');
+    return res.sendFile(gzPath, { maxAge: '1y', immutable: true });
+  }
+  res.sendFile(fullPath, { maxAge: '1y', immutable: true });
+});
+
 // Panel Admin CMS terpisah (Vite MPA entry: dist/admin.html)
 app.get(['/admin', '/admin/*', '/admin.html'], (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');

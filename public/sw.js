@@ -63,6 +63,11 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // Engine Stockfish (~7 MB) sudah di-cache permanen oleh browser; revalidasi SW akan mengunduhnya ulang tiap dibuka
+  if (url.pathname.startsWith('/engine/')) {
+    return;
+  }
+
   // Jangan intersep WebSocket & socket.io polling/handshake
   if (url.pathname.startsWith('/socket.io')) {
     return;

@@ -55,14 +55,35 @@ function findPaymentMethodMeta(code) {
   return MIDTRANS_PAYMENT_METHODS.find(m => m.code === resolvedCode) || null;
 }
 
+function stripEnvQuotes(val) {
+  return String(val || '').trim().replace(/^['"]|['"]$/g, '');
+}
+
+let lastKeyMismatchWarning = '';
+
 function getMidtransConfig() {
   reloadDotEnvIfChanged();
-  const serverKey = String(process.env.MIDTRANS_SERVER_KEY || '').trim();
-  const clientKey = String(process.env.MIDTRANS_CLIENT_KEY || '').trim();
-  const merchantId = String(process.env.MIDTRANS_MERCHANT_ID || '').trim();
-  const isProduction =
+  const serverKey = stripEnvQuotes(process.env.MIDTRANS_SERVER_KEY);
+  const clientKey = stripEnvQuotes(process.env.MIDTRANS_CLIENT_KEY);
+  const merchantId = stripEnvQuotes(process.env.MIDTRANS_MERCHANT_ID);
+  const envIsProd =
     process.env.MIDTRANS_IS_PRODUCTION === 'true' ||
     process.env.MIDTRANS_IS_PRODUCTION === '1';
+
+  let isProduction = envIsProd;
+  if (serverKey.startsWith('SB-Mid-') || serverKey.startsWith('SB-')) {
+    isProduction = false;
+    if (envIsProd && lastKeyMismatchWarning !== 'sandbox_override') {
+      lastKeyMismatchWarning = 'sandbox_override';
+      console.warn('[MIDTRANS CONFIG] MIDTRANS_SERVER_KEY memakai prefix Sandbox (SB-Mid-), otomatis memakai endpoint Sandbox.');
+    }
+  } else if (serverKey.startsWith('Mid-server-') || serverKey.startsWith('Mid-')) {
+    isProduction = true;
+    if (!envIsProd && lastKeyMismatchWarning !== 'prod_override') {
+      lastKeyMismatchWarning = 'prod_override';
+      console.warn('[MIDTRANS CONFIG] MIDTRANS_SERVER_KEY memakai prefix Production (Mid-server-), otomatis memakai endpoint Production.');
+    }
+  }
 
   const baseUrl = isProduction
     ? 'https://api.midtrans.com'
@@ -80,6 +101,90 @@ function getMidtransConfig() {
     statusUrl: orderId => `${baseUrl}/v2/${encodeURIComponent(orderId)}/status`,
     cancelUrl: orderId => `${baseUrl}/v2/${encodeURIComponent(orderId)}/cancel`
   };
+}
+
+async function sendMidtransCharge(config, chargePayload) {
+  const basicAuthHeader = `Basic ${Buffer.from(`${config.serverKey}:`).toString('base64')}`;
+
+  let res;
+  try {
+    res = await fetch(config.chargeUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: basicAuthHeader
+      },
+      body: JSON.stringify(chargePayload),
+      signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(15000)
+        : undefined
+    });
+  } catch (netErr) {
+    console.error('[MIDTRANS NETWORK ERROR]', {
+      url: config.chargeUrl,
+      isProduction: config.isProduction,
+      paymentType: chargePayload.payment_type,
+      error: netErr.message
+    });
+    const err = new Error('Tidak dapat terhubung ke server Midtrans. Silakan coba beberapa saat lagi.');
+    err.status = 502;
+    err.expose = true;
+    throw err;
+  }
+
+  const rawText = await res.text();
+  let data = {};
+  try {
+    data = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    data = { status_message: rawText };
+  }
+
+  const codeStr = data.status_code !== undefined && data.status_code !== null ? String(data.status_code) : '';
+  const ok = res.ok && (!codeStr || codeStr === '200' || codeStr === '201');
+  if (ok) {
+    return { ok: true, httpStatus: res.status, statusCode: codeStr || '201', data };
+  }
+
+  const validationMsg = Array.isArray(data.validation_messages) && data.validation_messages.length > 0
+    ? data.validation_messages.join(', ')
+    : '';
+  const parts = [data.status_message, validationMsg].filter(Boolean);
+  const errorMsg = parts.length > 0 ? parts.join(' - ') : rawText || `Midtrans Core API Error (${res.status})`;
+
+  console.error('[MIDTRANS CHARGE ERROR]', {
+    url: config.chargeUrl,
+    isProduction: config.isProduction,
+    paymentType: chargePayload.payment_type,
+    httpStatus: res.status,
+    statusCode: codeStr || String(res.status),
+    statusMessage: data.status_message,
+    validationMessages: data.validation_messages
+  });
+
+  return {
+    ok: false,
+    httpStatus: res.status,
+    statusCode: codeStr || String(res.status),
+    errorMsg,
+    data
+  };
+}
+
+function buildMidtransFailureError(result) {
+  const code = String(result?.statusCode || result?.httpStatus || '502');
+  let detail = result?.errorMsg || 'Transaksi Midtrans gagal diproses.';
+  if (code === '401') {
+    detail += ' Pastikan MIDTRANS_SERVER_KEY sesuai dengan mode Sandbox/Production di Dashboard Midtrans.';
+  } else if (code === '402') {
+    detail += ' Pastikan channel pembayaran (GoPay/QRIS & BCA Virtual Account) sudah diaktifkan di Dashboard Midtrans.';
+  }
+  const err = new Error(`Midtrans (${code}): ${detail}`);
+  err.status = ['400', '401', '402', '404', '406', '409', '412', '422'].includes(code) ? 400 : 502;
+  err.expose = true;
+  err.midtransCode = code;
+  return err;
 }
 
 function buildQrImageUrl(qrString) {
@@ -171,9 +276,19 @@ async function createInvoice({
   }
 
   if (!config.isConfigured) {
-    throw new Error(
+    const err = new Error(
       'Sistem pembayaran Midtrans Core API belum dikonfigurasi. Pastikan MIDTRANS_SERVER_KEY telah diisi di file .env.'
     );
+    err.status = 503;
+    err.expose = true;
+    throw err;
+  }
+
+  if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+    const err = new Error('Nominal pembayaran harus lebih dari 0.');
+    err.status = 400;
+    err.expose = true;
+    throw err;
   }
 
   const configuredBaseUrl = String(process.env.PUBLIC_URL || process.env.APP_URL || '').trim().replace(/\/+$/, '');
@@ -193,13 +308,17 @@ async function createInvoice({
       .replace(/[^a-zA-Z0-9 ]/g, ' ')
       .trim()
       .slice(0, 30) || 'PlayGo Player';
-  const email = user?.email || `${cleanUsername}@playgo.game`;
-  const phoneNumber = user?.phone || '081234567890';
-  const productTitle = `${pkg.name} (${totalDiamonds} ${callbackPath.includes('economy') ? 'Diamonds' : 'Coins'})`;
+  const rawEmail = String(user?.email || '').trim().toLowerCase();
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)
+    ? rawEmail
+    : `${cleanUsername}@playgo.devgate.my.id`;
+  const digitsPhone = String(user?.phone || '').replace(/\D/g, '');
+  const phoneNumber = digitsPhone.length >= 8 && digitsPhone.length <= 15 ? digitsPhone : '081234567890';
+  const rawTitle = `${pkg?.name || 'Diamonds'} (${totalDiamonds} ${callbackPath.includes('economy') ? 'Diamonds' : 'Coins'})`;
+  const productTitle = rawTitle.replace(/[^a-zA-Z0-9 ()_+\-.,]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'PlayGo Topup';
 
   // Susun payload Core API charge sesuai tipe pembayaran
-  const chargePayload = {
-    payment_type: methodMeta.midtransType,
+  const baseDetails = {
     transaction_details: {
       order_id: orderId,
       gross_amount: paymentAmount
@@ -211,52 +330,45 @@ async function createInvoice({
     },
     item_details: [
       {
-        id: String(pkg?.id || 'diamonds_topup').slice(0, 50),
+        id: String(pkg?.id || 'diamonds_topup').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50) || 'diamonds_topup',
         price: paymentAmount,
         quantity: 1,
-        name: productTitle.slice(0, 50)
+        name: productTitle
       }
     ]
   };
 
-  if (methodMeta.midtransType === 'bank_transfer') {
-    chargePayload.bank_transfer = {
-      bank: 'bca'
-    };
-  } else if (methodMeta.midtransType === 'qris') {
-    chargePayload.qris = {
-      acquirer: methodMeta.acquirer || 'gopay'
-    };
+  const buildChargePayload = typeOverride => {
+    const pType = typeOverride || methodMeta.midtransType;
+    const payload = { ...baseDetails, payment_type: pType };
+    if (pType === 'bank_transfer') {
+      payload.bank_transfer = { bank: 'bca' };
+    } else if (pType === 'qris') {
+      payload.qris = { acquirer: methodMeta.acquirer || 'gopay' };
+    } else if (pType === 'gopay') {
+      payload.gopay = { enable_callback: true, callback_url: returnUrl };
+    }
+    return payload;
+  };
+
+  let chargeRes = await sendMidtransCharge(config, buildChargePayload());
+
+  // Jika akun merchant produksi hanya mengaktifkan channel GoPay (tanpa QRIS terpisah),
+  // fallback otomatis ke payment_type='gopay' yang tetap mengeluarkan QR dinamis GoPay + deeplink.
+  if (
+    !chargeRes.ok &&
+    methodMeta.code === 'qris' &&
+    (chargeRes.statusCode === '402' || /not activated|not enabled|unsupported payment_type/i.test(chargeRes.errorMsg || ''))
+  ) {
+    console.warn('[MIDTRANS] Channel qris belum aktif di merchant, fallback otomatis ke payment_type=gopay (Dynamic QRIS).');
+    chargeRes = await sendMidtransCharge(config, buildChargePayload('gopay'));
   }
 
-  const basicAuthHeader = `Basic ${Buffer.from(`${config.serverKey}:`).toString('base64')}`;
-
-  const res = await fetch(config.chargeUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      Authorization: basicAuthHeader
-    },
-    body: JSON.stringify(chargePayload)
-  });
-
-  const rawText = await res.text();
-  let data = {};
-  try {
-    data = JSON.parse(rawText);
-  } catch {
-    data = { status_message: rawText };
+  if (!chargeRes.ok) {
+    throw buildMidtransFailureError(chargeRes);
   }
 
-  if (!res.ok || (data.status_code && !['200', '201'].includes(String(data.status_code)))) {
-    const errorMsg =
-      data.status_message ||
-      (Array.isArray(data.validation_messages) ? data.validation_messages.join(', ') : '') ||
-      rawText ||
-      `Midtrans Core API Error (${res.status})`;
-    throw new Error(errorMsg);
-  }
+  const data = chargeRes.data;
 
   // Parse VA Numbers
   let vaNumber = null;

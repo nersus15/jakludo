@@ -59,12 +59,19 @@ const asyncRoute = fn => async (req, res) => {
     await fn(req, res);
   } catch (err) {
     const status = Number(err.status) || 500;
-    if (status >= 500) {
-      console.error('[ECONOMY ROUTE ERROR]', err);
+    if (status >= 500 || err.midtransCode) {
+      console.error('[ECONOMY ROUTE ERROR]', {
+        method: req.method,
+        path: req.originalUrl,
+        status,
+        message: err.message,
+        code: err.code || err.midtransCode,
+        detail: err.detail
+      });
     }
     res.status(status).json({
       success: false,
-      error: status >= 500 ? 'Terjadi kesalahan pada server ekonomi.' : err.message
+      error: status >= 500 && !err.expose ? 'Terjadi kesalahan pada server ekonomi.' : err.message
     });
   }
 };

@@ -54,7 +54,6 @@ export function useChessMaster({ socket, authToken, currentUser, onUpdateUser, o
 
   // Modal Replay & Analisis Pertandingan
   const [replayMatch, setReplayMatch] = useState(null);
-  const [replayPly, setReplayPly] = useState(0);
   const [loadingReplay, setLoadingReplay] = useState(false);
 
   // Obrolan room & notifikasi chat
@@ -788,7 +787,6 @@ export function useChessMaster({ socket, authToken, currentUser, onUpdateUser, o
       );
       if (res?.success && res.match) {
         setReplayMatch(res.match);
-        setReplayPly(res.match.moves?.length || 0);
       } else {
         showError('Detail pertandingan tidak ditemukan.');
       }
@@ -802,7 +800,6 @@ export function useChessMaster({ socket, authToken, currentUser, onUpdateUser, o
   const closeReplay = useCallback(() => {
     sound.playClick();
     setReplayMatch(null);
-    setReplayPly(0);
   }, []);
 
   const downloadPgn = useCallback(matchId => {
@@ -834,8 +831,6 @@ export function useChessMaster({ socket, authToken, currentUser, onUpdateUser, o
     leaderboardMeta,
     loadingMeta,
     replayMatch,
-    replayPly,
-    setReplayPly,
     loadingReplay,
     chats,
     unreadChats,

@@ -2430,7 +2430,7 @@ test('urutan giliran tetap searah jarum jam (red -> green -> yellow -> blue) mes
   assert.deepEqual(room.players.map(p => p.color), ['red', 'green', 'yellow', 'blue']);
 
   // Pemain kursi ke-2 (green) keluar di lobby, lalu pemain baru E bergabung (mendapat warna green)
-  const leftGreen = once(sockets[0].socket, 'room:update');
+  const leftGreen = waitForRoom(sockets[0].socket, r => r.players.length === 3);
   sockets[1].socket.emit('room:leave', {});
   await leftGreen;
   assert.deepEqual(room.players.map(p => p.color), ['red', 'yellow', 'blue']);

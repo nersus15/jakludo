@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon';
 import Modal from '../components/Modal';
 import PlayerAvatar from '../components/PlayerAvatar';
@@ -8,6 +8,9 @@ import { CHESS_TIME_CONTROLS } from '../hooks/useChessMaster';
 import { sound } from '../sound';
 import { copyOrShareRoom } from '../utils/shareRoom';
 import chessMasterLogo from '../assets/chess-master-logo.webp';
+
+// Layar review (engine Stockfish + klasifikasi langkah) baru dimuat saat dibuka
+const ChessGameReview = lazy(() => import('../components/chess/ChessGameReview'));
 
 const INITIAL_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const REACTIONS = ['🎲', '🔥', '👏', '😂', '😭', '👑'];
@@ -73,101 +76,6 @@ function groupMovePairs(moves = []) {
   return pairs;
 }
 
-const PIECE_NAMES_ID = {
-  p: 'Pion',
-  n: 'Kuda',
-  b: 'Gajah',
-  r: 'Benteng',
-  q: 'Menteri',
-  k: 'Raja'
-};
-
-function describeChessMove(mv, totalMoves = 0) {
-  if (!mv) {
-    return {
-      title: 'Posisi Awal Permainan',
-      detail: 'Kedua pemain siap di posisi standar. Putih memegang giliran pertama.',
-      tag: 'Pembukaan',
-      tagType: 'neutral'
-    };
-  }
-
-  const san = String(mv.san || '');
-  const sideLabel = mv.color === 'w' ? 'Putih' : 'Hitam';
-  const moveNum = Math.floor(((mv.ply || 1) - 1) / 2) + 1;
-  const prefix = mv.color === 'w' ? `${moveNum}. ${san}` : `${moveNum}... ${san}`;
-
-  const isCheckmate = san.includes('#');
-  const isCheck = !isCheckmate && san.includes('+');
-  const isCapture = Boolean(mv.captured) || san.includes('x');
-  const isCastleKingside = san.startsWith('O-O') && !san.startsWith('O-O-O');
-  const isCastleQueenside = san.startsWith('O-O-O');
-  const isPromotion = Boolean(mv.promotion) || san.includes('=');
-
-  const pieceKey = String(mv.piece || '').toLowerCase();
-  const pieceName = PIECE_NAMES_ID[pieceKey] || (
-    san[0] === 'N' ? 'Kuda' :
-    san[0] === 'B' ? 'Gajah' :
-    san[0] === 'R' ? 'Benteng' :
-    san[0] === 'Q' ? 'Menteri' :
-    san[0] === 'K' ? 'Raja' : 'Pion'
-  );
-  const capturedName = mv.captured ? PIECE_NAMES_ID[String(mv.captured).toLowerCase()] || 'bidak lawan' : 'bidak lawan';
-  const promoName = mv.promotion ? PIECE_NAMES_ID[String(mv.promotion).toLowerCase()] || 'Menteri' : 'Menteri';
-
-  let actionDesc = '';
-  if (isCastleKingside) {
-    actionDesc = `${sideLabel} melakukan Rokade Pendek (O-O) untuk mengamankan Raja dan mengaktifkan Benteng.`;
-  } else if (isCastleQueenside) {
-    actionDesc = `${sideLabel} melakukan Rokade Panjang (O-O-O) ke sisi Menteri.`;
-  } else if (isCapture) {
-    actionDesc = `${sideLabel} menggerakkan ${pieceName} dari ${mv.from || '-'} ke ${mv.to || '-'} dan memakan ${capturedName}.`;
-  } else {
-    actionDesc = `${sideLabel} menggerakkan ${pieceName} dari petak ${mv.from || '-'} ke ${mv.to || '-'}.`;
-  }
-
-  if (isPromotion) {
-    actionDesc += ` Pion dipromosikan menjadi ${promoName}!`;
-  }
-  if (isCheckmate) {
-    actionDesc += ' Langkah ini menghasilkan SKAKMAT dan mengakhiri permainan!';
-  } else if (isCheck) {
-    actionDesc += ' Raja lawan kini dalam ancaman SKAK!';
-  }
-
-  let tag = 'Langkah Taktis';
-  let tagType = 'neutral';
-  if (isCheckmate) {
-    tag = '👑 Langkah Penentu (Skakmat)';
-    tagType = 'win';
-  } else if (isCheck) {
-    tag = '⚠️ Serangan Skak';
-    tagType = 'warn';
-  } else if (isPromotion) {
-    tag = '⭐ Promosi Pion';
-    tagType = 'win';
-  } else if (isCastleKingside || isCastleQueenside) {
-    tag = '🛡️ Rokade Raja';
-    tagType = 'info';
-  } else if (isCapture) {
-    tag = '⚔️ Pertukaran Bidak';
-    tagType = 'capture';
-  } else if ((mv.ply || 0) <= 10) {
-    tag = '📖 Fase Pembukaan';
-    tagType = 'info';
-  } else if (totalMoves > 0 && mv.ply === totalMoves) {
-    tag = '🏁 Langkah Terakhir';
-    tagType = 'warn';
-  }
-
-  return {
-    title: `Langkah ${mv.ply}/${totalMoves || mv.ply}: ${prefix}`,
-    detail: actionDesc,
-    tag,
-    tagType
-  };
-}
-
 function computeMatchReviewStats(moves = []) {
   const stats = {
     totalPlies: moves.length,
@@ -212,9 +120,7 @@ export default function ChessMasterScreen({
   const [viewingPly, setViewingPly] = useState(null); // null = live
   const [mobileMovesOpen, setMobileMovesOpen] = useState(false);
   const [showResultModal, setShowResultModal] = useState(false);
-  const [reviewMode, setReviewMode] = useState(false);
-  const [autoPlayReview, setAutoPlayReview] = useState(false);
-  const [autoPlayReplay, setAutoPlayReplay] = useState(false);
+  const [reviewStartPly, setReviewStartPly] = useState(null); // null = layar review tertutup
 
   const {
     room,
@@ -235,8 +141,6 @@ export default function ChessMasterScreen({
     leaderboard,
     leaderboardMeta,
     replayMatch,
-    replayPly,
-    setReplayPly,
     chats = [],
     unreadChats = 0,
     chatOpen = false,
@@ -255,13 +159,10 @@ export default function ChessMasterScreen({
   useEffect(() => {
     if (room?.phase === 'completed') {
       setShowResultModal(true);
-      setReviewMode(false);
-      setAutoPlayReview(false);
     } else {
       setShowResultModal(false);
-      setReviewMode(false);
-      setAutoPlayReview(false);
     }
+    setReviewStartPly(null);
   }, [room?.phase, room?.match?.id]);
 
   const [shareFeedback, setShareFeedback] = useState('');
@@ -312,34 +213,7 @@ export default function ChessMasterScreen({
 
   const moves = match?.moves || [];
   const movePairs = useMemo(() => groupMovePairs(moves), [moves]);
-  const activeReviewPly = viewingPly === null ? moves.length : Math.max(0, Math.min(moves.length, viewingPly));
-  const currentReviewMove = activeReviewPly > 0 ? moves[activeReviewPly - 1] || null : null;
-  const currentReviewMoveInfo = useMemo(
-    () => describeChessMove(currentReviewMove, moves.length),
-    [currentReviewMove, moves.length]
-  );
   const reviewStats = useMemo(() => computeMatchReviewStats(moves), [moves]);
-
-  // Auto-play untuk Review Permainan di layar match
-  useEffect(() => {
-    if (!autoPlayReview) return undefined;
-    if (moves.length === 0) {
-      setAutoPlayReview(false);
-      return undefined;
-    }
-    const timer = setInterval(() => {
-      setViewingPly(prev => {
-        const cur = prev === null ? moves.length : prev;
-        if (cur >= moves.length) {
-          setAutoPlayReview(false);
-          return moves.length;
-        }
-        sound.playHop();
-        return cur + 1;
-      });
-    }, 850);
-    return () => clearInterval(timer);
-  }, [autoPlayReview, moves.length]);
 
   // FEN yang ditampilkan di papan (bisa live atau saat menavigasi langkah sebelumnya)
   const displayedFen = useMemo(() => {
@@ -362,55 +236,6 @@ export default function ChessMasterScreen({
   }, [match, moves, viewingPly]);
 
   const isLiveBoard = viewingPly === null || viewingPly >= moves.length;
-
-  // Replay modal state
-  const replayMoves = replayMatch?.moves || [];
-  const replayPairs = useMemo(() => groupMovePairs(replayMoves), [replayMoves]);
-  const replayCurrentMove =
-    replayPly > 0 && replayMoves.length > 0
-      ? replayMoves[Math.min(replayPly, replayMoves.length) - 1] || null
-      : null;
-  const replayMoveInfo = useMemo(
-    () => describeChessMove(replayCurrentMove, replayMoves.length),
-    [replayCurrentMove, replayMoves.length]
-  );
-  const replayStats = useMemo(() => computeMatchReviewStats(replayMoves), [replayMoves]);
-
-  useEffect(() => {
-    if (!replayMatch) setAutoPlayReplay(false);
-  }, [replayMatch]);
-
-  useEffect(() => {
-    if (!autoPlayReplay || !replayMatch) return undefined;
-    if (replayMoves.length === 0) {
-      setAutoPlayReplay(false);
-      return undefined;
-    }
-    const timer = setInterval(() => {
-      setReplayPly(prev => {
-        if (prev >= replayMoves.length) {
-          setAutoPlayReplay(false);
-          return replayMoves.length;
-        }
-        sound.playHop();
-        return prev + 1;
-      });
-    }, 850);
-    return () => clearInterval(timer);
-  }, [autoPlayReplay, replayMatch, replayMoves.length, setReplayPly]);
-
-  const replayFen = useMemo(() => {
-    if (!replayMatch) return INITIAL_FEN;
-    if (replayPly <= 0) return INITIAL_FEN;
-    if (replayPly >= replayMoves.length) return replayMatch.fen || INITIAL_FEN;
-    return replayMoves[replayPly - 1]?.fenAfter || replayMatch.fen || INITIAL_FEN;
-  }, [replayMatch, replayMoves, replayPly]);
-
-  const replayLastMove = useMemo(() => {
-    if (!replayMatch || replayPly <= 0) return null;
-    const mv = replayMoves[Math.min(replayPly, replayMoves.length) - 1];
-    return mv ? { from: mv.from, to: mv.to, san: mv.san, color: mv.color } : null;
-  }, [replayMatch, replayMoves, replayPly]);
 
   const myRating = profile?.rating ?? 1200;
   const myHighest = profile?.highestRating ?? 1200;
@@ -471,9 +296,7 @@ export default function ChessMasterScreen({
     const startGameReview = (startFromPly = 0) => {
       sound.playClick();
       setShowResultModal(false);
-      setReviewMode(true);
-      setAutoPlayReview(false);
-      setViewingPly(startFromPly);
+      setReviewStartPly(startFromPly);
     };
 
     return (
@@ -639,150 +462,28 @@ export default function ChessMasterScreen({
               </div>
             </div>
 
-            {/* Panel Review Permainan Interaktif (Muncul saat game selesai atau mode review aktif) */}
-            {(room.phase === 'completed' || reviewMode) && (
-              <div className="cm-review-panel" role="region" aria-label="Review Permainan Catur">
-                <div className="cm-review-panel__head">
-                  <div className="cm-review-panel__title-group">
-                    <span className="cm-review-badge">🔍 REVIEW PERMAINAN</span>
-                    <span className={`cm-review-tag cm-review-tag--${currentReviewMoveInfo.tagType}`}>
-                      {currentReviewMoveInfo.tag}
-                    </span>
-                  </div>
-                  {room.phase === 'completed' && (
-                    <button
-                      type="button"
-                      className="btn btn--primary btn--sm"
-                      onClick={() => {
-                        sound.playClick();
-                        setAutoPlayReview(false);
-                        setShowResultModal(true);
-                      }}
-                    >
-                      🏆 Lihat Pemenang
-                    </button>
-                  )}
+            {/* Ajakan review: analisis Stockfish untuk setiap langkah setelah permainan selesai */}
+            {room.phase === 'completed' && moves.length > 0 && (
+              <div className="cm-review-panel cm-review-cta" role="region" aria-label="Review Permainan Catur">
+                <div className="cm-review-cta__text">
+                  <span className="cm-review-badge">🔍 REVIEW PERMAINAN</span>
+                  <p>Lihat penilaian setiap langkah: brilian, terbaik, kurang tepat, sampai blunder, lengkap dengan akurasi kedua pemain.</p>
                 </div>
-
-                <div className="cm-review-commentary">
-                  <strong>{currentReviewMoveInfo.title}</strong>
-                  <p>{currentReviewMoveInfo.detail}</p>
+                <div className="cm-review-cta__actions">
+                  <button type="button" className="btn btn--primary btn--sm" onClick={() => startGameReview(0)}>
+                    Mulai Review
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={() => {
+                      sound.playClick();
+                      setShowResultModal(true);
+                    }}
+                  >
+                    🏆 Lihat Pemenang
+                  </button>
                 </div>
-
-                {moves.length > 0 && (
-                  <>
-                    <div className="cm-review-slider-row">
-                      <span>Awal</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={moves.length}
-                        value={activeReviewPly}
-                        onChange={e => {
-                          setAutoPlayReview(false);
-                          setViewingPly(Number(e.target.value));
-                        }}
-                        className="cm-review-slider"
-                        aria-label="Timeline langkah permainan"
-                      />
-                      <span>Akhir ({moves.length})</span>
-                    </div>
-
-                    <div className="cm-review-controls">
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        disabled={activeReviewPly <= 0}
-                        onClick={() => {
-                          setAutoPlayReview(false);
-                          setViewingPly(0);
-                        }}
-                        title="Ke Posisi Awal"
-                      >
-                        |&lt; Awal
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        disabled={activeReviewPly <= 0}
-                        onClick={() => {
-                          setAutoPlayReview(false);
-                          setViewingPly(Math.max(0, activeReviewPly - 1));
-                        }}
-                        title="Langkah Sebelumnya"
-                      >
-                        &lt; Mundur
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn btn--sm ${autoPlayReview ? 'btn--danger' : 'btn--primary'}`}
-                        onClick={() => {
-                          sound.playClick();
-                          if (!autoPlayReview && activeReviewPly >= moves.length) {
-                            setViewingPly(0);
-                          }
-                          setAutoPlayReview(v => !v);
-                        }}
-                      >
-                        {autoPlayReview ? '⏸️ Jeda' : '▶️ Putar Otomatis'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        disabled={activeReviewPly >= moves.length}
-                        onClick={() => {
-                          setAutoPlayReview(false);
-                          setViewingPly(Math.min(moves.length, activeReviewPly + 1));
-                        }}
-                        title="Langkah Berikutnya"
-                      >
-                        Maju &gt;
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        disabled={activeReviewPly >= moves.length}
-                        onClick={() => {
-                          setAutoPlayReview(false);
-                          setViewingPly(moves.length);
-                        }}
-                        title="Ke Langkah Terakhir"
-                      >
-                        Akhir &gt;|
-                      </button>
-                    </div>
-
-                    <div className="cm-review-chips" role="list" aria-label="Daftar langkah cepat">
-                      <button
-                        type="button"
-                        className={`cm-review-chip ${activeReviewPly === 0 ? 'is-active' : ''}`}
-                        onClick={() => {
-                          setAutoPlayReview(false);
-                          setViewingPly(0);
-                        }}
-                      >
-                        Mulai
-                      </button>
-                      {moves.map(m => {
-                        const moveNo = Math.floor(((m.ply || 1) - 1) / 2) + 1;
-                        const label = m.color === 'w' ? `${moveNo}. ${m.san}` : `${moveNo}... ${m.san}`;
-                        return (
-                          <button
-                            key={m.ply}
-                            type="button"
-                            className={`cm-review-chip ${activeReviewPly === m.ply ? 'is-active' : ''}`}
-                            onClick={() => {
-                              setAutoPlayReview(false);
-                              setViewingPly(m.ply);
-                            }}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
               </div>
             )}
 
@@ -823,7 +524,6 @@ export default function ChessMasterScreen({
                     className="btn btn--primary btn--sm"
                     onClick={() => {
                       sound.playClick();
-                      setAutoPlayReview(false);
                       setShowResultModal(true);
                     }}
                   >
@@ -1132,8 +832,8 @@ export default function ChessMasterScreen({
               <button
                 type="button"
                 className="cm-gameover-close"
-                aria-label="Tutup modal dan masuk ke Review Permainan"
-                onClick={() => startGameReview(moves.length)}
+                aria-label="Tutup hasil pertandingan"
+                onClick={() => setShowResultModal(false)}
               >
                 <Icon name="close" size={18} />
               </button>
@@ -1312,6 +1012,21 @@ export default function ChessMasterScreen({
             quickChats={CHESS_QUICK_CHATS}
           />
         </Modal>
+
+        {/* Review pertandingan yang baru selesai */}
+        {reviewStartPly !== null && room.phase === 'completed' && (
+          <Suspense fallback={null}>
+            <ChessGameReview
+              key={`match-${match.id}`}
+              match={match}
+              orientation={boardOrientation}
+              initialPly={reviewStartPly}
+              subtitle={`${match.result} · ${formatResultReason(match.resultReason)}`}
+              onClose={() => setReviewStartPly(null)}
+              onDownloadPgn={() => actions.downloadPgn(match.id)}
+            />
+          </Suspense>
+        )}
 
         {/* Drawer Riwayat Langkah untuk Mobile */}
         {mobileMovesOpen && (
@@ -1959,165 +1674,18 @@ export default function ChessMasterScreen({
         </section>
       </div>
 
-      {/* Modal Review & Replay Pertandingan */}
+      {/* Review pertandingan dari riwayat */}
       {replayMatch && (
-        <div className="modal-backdrop" onClick={actions.closeReplay}>
-          <div className="modal-sheet cm-replay-modal" onClick={e => e.stopPropagation()}>
-            <div className="cm-side-card__head">
-              <div>
-                <strong>
-                  🔍 Review Permainan: {replayMatch.whitePlayer?.name} (Putih) vs {replayMatch.blackPlayer?.name} (Hitam)
-                </strong>
-                <span className="cm-side-card__sub">
-                  {replayMatch.result} · {formatResultReason(replayMatch.resultReason)} · {replayStats.totalTurns} langkah ({replayStats.totalPlies} ply)
-                </span>
-              </div>
-              <button type="button" className="btn btn--ghost btn--sm" onClick={actions.closeReplay}>
-                <Icon name="close" size={16} />
-              </button>
-            </div>
-
-            <div className="cm-replay-body">
-              <div className="cm-replay-board">
-                <ChessBoard
-                  fen={replayFen}
-                  orientation="w"
-                  interactive={false}
-                  lastMove={replayLastMove}
-                />
-
-                <div className="cm-review-commentary">
-                  <div className="cm-review-panel__title-group" style={{ marginBottom: 4 }}>
-                    <span className={`cm-review-tag cm-review-tag--${replayMoveInfo.tagType}`}>
-                      {replayMoveInfo.tag}
-                    </span>
-                  </div>
-                  <strong>{replayMoveInfo.title}</strong>
-                  <p>{replayMoveInfo.detail}</p>
-                </div>
-
-                {replayMoves.length > 0 && (
-                  <div className="cm-review-slider-row">
-                    <span>0</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={replayMoves.length}
-                      value={replayPly}
-                      onChange={e => {
-                        setAutoPlayReplay(false);
-                        setReplayPly(Number(e.target.value));
-                      }}
-                      className="cm-review-slider"
-                      aria-label="Timeline review langkah"
-                    />
-                    <span>{replayMoves.length}</span>
-                  </div>
-                )}
-
-                <div className="cm-ply-nav">
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    disabled={replayPly <= 0}
-                    onClick={() => {
-                      setAutoPlayReplay(false);
-                      setReplayPly(0);
-                    }}
-                  >
-                    |&lt; Awal
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    disabled={replayPly <= 0}
-                    onClick={() => {
-                      setAutoPlayReplay(false);
-                      setReplayPly(p => Math.max(0, p - 1));
-                    }}
-                  >
-                    &lt; Mundur
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn--sm ${autoPlayReplay ? 'btn--danger' : 'btn--primary'}`}
-                    onClick={() => {
-                      sound.playClick();
-                      if (!autoPlayReplay && replayPly >= replayMoves.length) {
-                        setReplayPly(0);
-                      }
-                      setAutoPlayReplay(v => !v);
-                    }}
-                  >
-                    {autoPlayReplay ? '⏸️ Jeda' : '▶️ Putar'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    disabled={replayPly >= replayMoves.length}
-                    onClick={() => {
-                      setAutoPlayReplay(false);
-                      setReplayPly(p => Math.min(replayMoves.length, p + 1));
-                    }}
-                  >
-                    Maju &gt;
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    disabled={replayPly >= replayMoves.length}
-                    onClick={() => {
-                      setAutoPlayReplay(false);
-                      setReplayPly(replayMoves.length);
-                    }}
-                  >
-                    Akhir &gt;|
-                  </button>
-                </div>
-              </div>
-
-              <div className="cm-replay-moves">
-                <div className="cm-moves-list">
-                  {replayPairs.map(pair => (
-                    <div key={pair.moveNumber} className="cm-move-row">
-                      <span className="cm-move-num">{pair.moveNumber}.</span>
-                      <button
-                        type="button"
-                        className={`cm-move-san ${replayPly === pair.white?.ply ? 'is-active' : ''}`}
-                        onClick={() => {
-                          setAutoPlayReplay(false);
-                          setReplayPly(pair.white?.ply || 0);
-                        }}
-                      >
-                        {pair.white?.san || ''}
-                      </button>
-                      {pair.black && (
-                        <button
-                          type="button"
-                          className={`cm-move-san ${replayPly === pair.black?.ply ? 'is-active' : ''}`}
-                          onClick={() => {
-                            setAutoPlayReplay(false);
-                            setReplayPly(pair.black?.ply || 0);
-                          }}
-                        >
-                          {pair.black.san}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="btn btn--primary btn--sm btn--block"
-                  onClick={() => actions.downloadPgn(replayMatch.id)}
-                >
-                  <Icon name="download" size={14} />
-                  <span>Download PGN</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <Suspense fallback={null}>
+          <ChessGameReview
+            key={`history-${replayMatch.id}`}
+            match={replayMatch}
+            orientation={replayMatch.myColor === 'b' ? 'b' : 'w'}
+            subtitle={`${replayMatch.result} · ${formatResultReason(replayMatch.resultReason)}`}
+            onClose={actions.closeReplay}
+            onDownloadPgn={() => actions.downloadPgn(replayMatch.id)}
+          />
+        </Suspense>
       )}
     </div>
   );

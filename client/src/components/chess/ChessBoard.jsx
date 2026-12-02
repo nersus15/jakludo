@@ -131,7 +131,8 @@ export default function ChessBoard({
   myColor = null,
   interactive = false,
   lastMove = null,
-  hintMove = null, // { from, to } dari item Hint Langkah
+  hintMove = null, // { from, to } dari item Hint Langkah / langkah terbaik di review
+  moveBadge = null, // { square, symbol, color, label } ikon klasifikasi langkah di review
   onMove
 }) {
   const [selectedSquare, setSelectedSquare] = useState(null);
@@ -401,6 +402,17 @@ export default function ChessBoard({
                   >
                     <ChessPieceSvg color={piece.color} type={piece.type} />
                   </div>
+                )}
+
+                {moveBadge?.square === sq && (
+                  <span
+                    key={`${moveBadge.square}-${moveBadge.symbol}`}
+                    className="cm-move-badge"
+                    style={{ '--badge-color': moveBadge.color }}
+                    title={moveBadge.label}
+                  >
+                    {moveBadge.symbol}
+                  </span>
                 )}
 
                 {isKingCheckmated && (

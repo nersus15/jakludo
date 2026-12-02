@@ -254,6 +254,7 @@ function PlatformLinks({ onOpenLeaderboard, isInstalled, onInstall }) {
 export default function HomeScreen({
   user,
   authToken,
+  wrSummary: wrSummaryProp,
   weeklyRewardsRevision = 0,
   checkingAuth,
   gameMode = 'hub',
@@ -277,21 +278,22 @@ export default function HomeScreen({
   onOpenMonsterQuiz,
   onInstall
 }) {
-  const [wrSummary, setWrSummary] = React.useState(null);
+  const [wrSummaryLocal, setWrSummaryLocal] = React.useState(null);
+  const wrSummary = wrSummaryProp !== undefined ? wrSummaryProp : wrSummaryLocal;
 
   React.useEffect(() => {
-    if (gameMode !== 'hub') return undefined;
+    if (wrSummaryProp !== undefined || gameMode !== 'hub') return undefined;
     let active = true;
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
     fetch('/api/weekly-rewards/status', { headers })
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
         if (!active || !data?.success) return;
-        setWrSummary(data);
+        setWrSummaryLocal(data);
       })
       .catch(() => {});
     return () => { active = false; };
-  }, [gameMode, authToken, user?.id, weeklyRewardsRevision]);
+  }, [wrSummaryProp, gameMode, authToken, user?.id, weeklyRewardsRevision]);
   const selectLudo = () => {
     if (onSelectGame) onSelectGame('ludo');
   };

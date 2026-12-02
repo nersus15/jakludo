@@ -12,6 +12,7 @@ import SocialOnboardingTour from './components/SocialOnboardingTour';
 import AvatarCropModal from './components/AvatarCropModal';
 import Modal from './components/Modal';
 import Icon from './components/Icon';
+import WeeklyRewardsPromoModal from './components/WeeklyRewardsPromoModal';
 import HomeScreen from './screens/HomeScreen';
 import LobbyScreen from './screens/LobbyScreen';
 import GameScreen from './screens/GameScreen';
@@ -82,6 +83,8 @@ export default function App() {
   const [cropRequest, setCropRequest] = useState(null);
   const [showReferralPrompt, setShowReferralPrompt] = useState(false);
   const [verifyEmailModal, setVerifyEmailModal] = useState(null);
+  const [wrSummary, setWrSummary] = useState(null);
+  const [showWeeklyPromo, setShowWeeklyPromo] = useState(false);
   const [weeklyRewardsRevision, setWeeklyRewardsRevision] = useState(0);
   const [shopFocus, setShopFocus] = useState(null);
   const [audio, setAudio] = useState(sound.getState());
@@ -342,6 +345,85 @@ export default function App() {
       }
     }
   }, [auth.currentUser, auth.checking, verifyEmailModal]);
+
+  // Ambil status kampanye Weekly Rewards untuk Hub banner & pop up promo kunjungan pertama
+  useEffect(() => {
+    let active = true;
+    const headers = auth.authToken ? { Authorization: `Bearer ${auth.authToken}` } : {};
+    fetch('/api/weekly-rewards/status', { headers })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (!active || !data?.success) return;
+        setWrSummary(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [auth.authToken, auth.currentUser?.id, weeklyRewardsRevision]);
+
+  const markWeeklyPromoSeen = useCallback(campaignId => {
+    const cid = campaignId || wrSummary?.campaign?.id;
+    if (cid) {
+      storage.set(`wr_promo_seen_${cid}`, '1');
+    }
+  }, [wrSummary?.campaign?.id]);
+
+  // Tampilkan pop up pengumuman campaign Weekly Rewards 1x saat user pertama kali membuka platform
+  useEffect(() => {
+    const cid = wrSummary?.campaign?.id;
+    if (!wrSummary?.enabled || !cid || !['active', 'upcoming'].includes(wrSummary?.eventState)) {
+      return undefined;
+    }
+    if (storage.get(`wr_promo_seen_${cid}`) === '1') {
+      return undefined;
+    }
+    const inAnyRoom =
+      game.screen === 'room' || Boolean(quiz.room) || Boolean(chess.room) || Boolean(snakes.room);
+    if (
+      inAnyRoom ||
+      modal ||
+      verifyEmailModal ||
+      showReferralPrompt ||
+      profileUserId ||
+      cropRequest ||
+      pwa.installGuide
+    ) {
+      return undefined;
+    }
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('verify_email') || params.get('room')) return undefined;
+    }
+
+    const timer = setTimeout(() => {
+      setShowWeeklyPromo(true);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [
+    wrSummary,
+    game.screen,
+    quiz.room,
+    chess.room,
+    snakes.room,
+    modal,
+    verifyEmailModal,
+    showReferralPrompt,
+    profileUserId,
+    cropRequest,
+    pwa.installGuide
+  ]);
+
+  const dismissWeeklyPromo = useCallback(() => {
+    markWeeklyPromoSeen();
+    setShowWeeklyPromo(false);
+  }, [markWeeklyPromoSeen]);
+
+  const openWeeklyRewardsFromPromo = useCallback(() => {
+    markWeeklyPromoSeen();
+    setShowWeeklyPromo(false);
+    navigateTo({ modal: 'weekly-rewards' });
+  }, [markWeeklyPromoSeen, navigateTo]);
 
   const handleCloseReferralPrompt = useCallback(() => {
     if (auth.currentUser?.id) {
@@ -738,6 +820,7 @@ export default function App() {
         <HomeScreen
           user={auth.currentUser}
           authToken={auth.authToken}
+          wrSummary={wrSummary}
           weeklyRewardsRevision={weeklyRewardsRevision}
           checkingAuth={auth.checking}
           gameMode={gameMode}
@@ -763,7 +846,11 @@ export default function App() {
           onOpenGroups={open('groups')}
           onOpenAuth={open('auth')}
           onOpenLeaderboard={open('leaderboard')}
-          onOpenWeeklyRewards={open('weekly-rewards')}
+          onOpenWeeklyRewards={() => {
+            markWeeklyPromoSeen();
+            setShowWeeklyPromo(false);
+            open('weekly-rewards')();
+          }}
           onOpenMonsterQuiz={() => {
             sound.playClick();
             navigateTo({ mode: 'quiz' });
@@ -880,6 +967,8 @@ export default function App() {
           !snakes.room &&
           (gameMode === 'hub' || gameMode === 'ludo') &&
           !modal &&
+          !showWeeklyPromo &&
+          !verifyEmailModal &&
           !profileUserId &&
           !cropRequest &&
           !pwa.installGuide
@@ -888,8 +977,35 @@ export default function App() {
         onInstall={pwa.install}
       />
       <InstallGuide platform={pwa.installGuide} onClose={pwa.closeInstallGuide} />
-      <NotificationPrompt enabled={game.screen === 'home' && !modal && !profileUserId && !cropRequest && !pwa.installGuide} />
-      <SocialOnboardingTour enabled={game.screen === 'home' && !modal && !profileUserId && !cropRequest && !pwa.installGuide} />
+      <NotificationPrompt
+        enabled={
+          game.screen === 'home' &&
+          !modal &&
+          !showWeeklyPromo &&
+          !verifyEmailModal &&
+          !profileUserId &&
+          !cropRequest &&
+          !pwa.installGuide
+        }
+      />
+      <SocialOnboardingTour
+        enabled={
+          game.screen === 'home' &&
+          !modal &&
+          !showWeeklyPromo &&
+          !verifyEmailModal &&
+          !profileUserId &&
+          !cropRequest &&
+          !pwa.installGuide
+        }
+      />
+      <WeeklyRewardsPromoModal
+        isOpen={showWeeklyPromo && !modal && !verifyEmailModal}
+        status={wrSummary}
+        user={auth.currentUser}
+        onClose={dismissWeeklyPromo}
+        onOpenWeeklyRewards={openWeeklyRewardsFromPromo}
+      />
       <AvatarCropModal
         file={cropRequest?.file || null}
         title={cropRequest?.title}

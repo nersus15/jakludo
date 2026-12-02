@@ -1127,3 +1127,425 @@
     display: none;
   }
 }
+
+/* ==========================================
+   FIRST-VISIT CAMPAIGN PROMO MODAL (POSTER)
+   ========================================== */
+
+.modal.wr-promo-dialog {
+  max-width: 580px;
+  overflow: hidden;
+  padding: 0;
+}
+
+.wr-promo-dialog .modal__body {
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.wr-promo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wr-promo__poster {
+  position: relative;
+  padding: 18px 20px 20px;
+  background-color: #2b2420;
+  background-image:
+    radial-gradient(rgba(255, 199, 44, 0.14) 1px, transparent 1px),
+    linear-gradient(155deg, #2b2420 0%, #3a2b22 65%, #462e1e 100%);
+  background-size: 14px 14px, 100% 100%;
+  color: #fffaf1;
+  border-bottom: 3px solid var(--brand);
+  display: grid;
+  gap: 14px;
+}
+
+.wr-promo__topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wr-promo__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wr-promo__stamp {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: var(--brand);
+  color: #2b2420;
+  border: 2px solid #fffaf1;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  box-shadow: 0 2px 0 #16110e;
+}
+
+.wr-promo__stamp.is-upcoming {
+  background: #ffc72c;
+}
+
+.wr-promo__period {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 250, 241, 0.12);
+  border: 1px solid rgba(255, 250, 241, 0.25);
+  color: #f7eedd;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.wr-promo__close {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 250, 241, 0.28);
+  background: rgba(255, 250, 241, 0.1);
+  color: #fffaf1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s var(--ease), transform 0.12s var(--ease);
+}
+
+.wr-promo__close:hover {
+  background: rgba(255, 250, 241, 0.2);
+}
+
+.wr-promo__close:active {
+  transform: scale(0.95);
+}
+
+.wr-promo__hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(170px, 0.85fr);
+  gap: 16px;
+  align-items: center;
+}
+
+.wr-promo__copy {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.wr-promo__edition {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #ffc72c;
+}
+
+.wr-promo__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 3.6vw, 1.7rem);
+  font-weight: 700;
+  line-height: 1.15;
+  color: #fffaf1;
+}
+
+.wr-promo__desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #e6dac6;
+}
+
+.wr-promo__live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: rgba(46, 194, 70, 0.16);
+  border: 1px solid rgba(46, 194, 70, 0.48);
+  color: #d9f9e1;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.wr-promo__live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  flex-shrink: 0;
+}
+
+/* Kolase stiker SVG tabletop (gaya kartu papan cetak) */
+.wr-promo__collage {
+  position: relative;
+  height: 148px;
+  display: grid;
+  place-items: center;
+}
+
+.wr-promo__sticker {
+  position: absolute;
+  border-radius: 14px;
+  background: #fffaf1;
+  border: 2.5px solid #16110e;
+  box-shadow: 0 4px 0 #16110e, 0 10px 18px rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+}
+
+.wr-promo__sticker img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.wr-promo__sticker--center {
+  width: 90px;
+  height: 90px;
+  padding: 12px;
+  z-index: 3;
+  background: linear-gradient(180deg, #fffaf1 0%, #ffe3cc 100%);
+  transform: rotate(-2deg);
+}
+
+.wr-promo__sticker--left {
+  width: 62px;
+  height: 62px;
+  padding: 9px;
+  left: 6px;
+  top: 14px;
+  z-index: 2;
+  transform: rotate(-11deg);
+}
+
+.wr-promo__sticker--right {
+  width: 64px;
+  height: 64px;
+  padding: 9px;
+  right: 4px;
+  bottom: 10px;
+  z-index: 2;
+  transform: rotate(10deg);
+}
+
+.wr-promo__sticker--mini {
+  width: 44px;
+  height: 44px;
+  padding: 7px;
+  right: 16px;
+  top: 8px;
+  z-index: 4;
+  background: #e3ebfd;
+  transform: rotate(14deg);
+}
+
+.wr-promo__custom-banner img {
+  width: 100%;
+  max-height: 112px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 250, 241, 0.25);
+  display: block;
+}
+
+/* Badan Modal (Permukaan Kertas Hangat PlayGo) */
+.wr-promo__body {
+  padding: 18px 20px 20px;
+  background: var(--surface);
+  display: grid;
+  gap: 14px;
+}
+
+.wr-promo__track {
+  display: grid;
+  gap: 8px;
+}
+
+.wr-promo__step {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+}
+
+.wr-promo__step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1.5px solid var(--ink-line);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.wr-promo__step-art {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  padding: 5px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.wr-promo__step-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.wr-promo__step-copy {
+  min-width: 0;
+}
+
+.wr-promo__step-copy strong {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.wr-promo__step-copy p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.wr-promo__prizes {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-soft);
+  border: 1.5px solid var(--border);
+}
+
+.wr-promo__prizes-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--brand-text);
+}
+
+.wr-promo__prize-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wr-promo__prize-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1.5px solid var(--ink-line);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.wr-promo__prize-pill img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.wr-promo__footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.wr-promo__cta {
+  min-height: 46px;
+}
+
+.wr-promo__dismiss {
+  min-height: 46px;
+  padding-inline: 18px;
+}
+
+@media (max-width: 560px) {
+  .wr-promo__poster {
+    padding: 15px 16px 18px;
+  }
+
+  .wr-promo__hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .wr-promo__collage {
+    height: 112px;
+    max-width: 240px;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  .wr-promo__sticker--center {
+    width: 78px;
+    height: 78px;
+    padding: 10px;
+  }
+
+  .wr-promo__sticker--left {
+    width: 54px;
+    height: 54px;
+    left: 16px;
+    top: 12px;
+  }
+
+  .wr-promo__sticker--right {
+    width: 54px;
+    height: 54px;
+    right: 16px;
+    bottom: 6px;
+  }
+
+  .wr-promo__sticker--mini {
+    width: 38px;
+    height: 38px;
+    right: 26px;
+    top: 4px;
+  }
+
+  .wr-promo__body {
+    padding: 15px 16px 16px;
+  }
+
+  .wr-promo__footer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

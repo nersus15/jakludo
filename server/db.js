@@ -778,6 +778,8 @@ function buildUserObject(row) {
     adminPermissions: Array.isArray(row.adminPermissions) ? row.adminPermissions : undefined,
     referralCode: row.referralCode,
     referredBy: row.referredBy,
+    emailVerified: row.emailVerified !== false,
+    emailVerifiedAt: row.emailVerifiedAt || null,
     createdAt: row.createdAt,
     inventory: getUserItems(row.id)
   };
@@ -1175,7 +1177,7 @@ async function verifyUserEmailByToken(rawToken) {
     return { error: 'Tautan verifikasi tidak valid atau sudah pernah digunakan.', code: 'INVALID_VERIFICATION_TOKEN' };
   }
   if (matchedUser.emailVerified === true) {
-    return { user: sanitizeUser(matchedUser), token: createSession(matchedUser.id), alreadyVerified: true };
+    return { user: sanitizeUser(findUserById(matchedUser.id)), token: createSession(matchedUser.id), alreadyVerified: true };
   }
   const expiresMs = matchedUser.emailVerificationExpiresAt ? Date.parse(matchedUser.emailVerificationExpiresAt) : 0;
   if (!Number.isFinite(expiresMs) || Date.now() > expiresMs) {
@@ -1207,7 +1209,7 @@ async function verifyUserEmailByToken(rawToken) {
   persistLocalFallback();
 
   return {
-    user: sanitizeUser(matchedUser),
+    user: sanitizeUser(findUserById(matchedUser.id)),
     token: createSession(matchedUser.id),
     alreadyVerified: false
   };
@@ -1218,33 +1220,34 @@ async function issueNewEmailVerificationToken(identifier, { cooldownMs = EMAIL_V
   if (!clean) {
     return { error: 'Email atau username wajib diisi.' };
   }
-  const user = clean.includes('@') ? findUserByEmail(clean) : findUserByUsername(clean);
-  if (!user) {
+  const userId = clean.includes('@') ? state.usersByEmail.get(clean) : state.usersByUsername.get(clean);
+  const row = userId ? state.usersById.get(userId) : null;
+  if (!row) {
     return { notFound: true };
   }
-  if (user.emailVerified !== false) {
+  if (row.emailVerified !== false) {
     return { alreadyVerified: true };
   }
-  if (!user.email) {
+  if (!row.email) {
     return { error: 'Akun ini belum memiliki alamat email.' };
   }
 
   const nowMs = Date.now();
-  const sentMs = user.emailVerificationSentAt ? Date.parse(user.emailVerificationSentAt) : 0;
+  const sentMs = row.emailVerificationSentAt ? Date.parse(row.emailVerificationSentAt) : 0;
   if (Number.isFinite(sentMs) && sentMs > 0 && nowMs - sentMs < cooldownMs) {
     const retryAfterSeconds = Math.max(1, Math.ceil((cooldownMs - (nowMs - sentMs)) / 1000));
     return {
       cooldown: true,
       retryAfterSeconds,
-      email: user.email,
-      maskedEmail: maskEmail(user.email)
+      email: row.email,
+      maskedEmail: maskEmail(row.email)
     };
   }
 
   const verif = createVerificationTokenRecord(nowMs);
-  user.emailVerificationTokenHash = verif.tokenHash;
-  user.emailVerificationExpiresAt = verif.expiresAt;
-  user.emailVerificationSentAt = verif.sentAt;
+  row.emailVerificationTokenHash = verif.tokenHash;
+  row.emailVerificationExpiresAt = verif.expiresAt;
+  row.emailVerificationSentAt = verif.sentAt;
 
   if (pool && !closed) {
     await execPg(
@@ -1253,15 +1256,15 @@ async function issueNewEmailVerificationToken(identifier, { cooldownMs = EMAIL_V
            email_verification_expires_at = $2,
            email_verification_sent_at = $3
        WHERE id = $4`,
-      [verif.tokenHash, verif.expiresAt, verif.sentAt, user.id]
+      [verif.tokenHash, verif.expiresAt, verif.sentAt, row.id]
     );
   }
   persistLocalFallback();
 
   return {
-    user: sanitizeUser(user),
-    email: user.email,
-    maskedEmail: maskEmail(user.email),
+    user: sanitizeUser(findUserById(row.id)),
+    email: row.email,
+    maskedEmail: maskEmail(row.email),
     verificationToken: verif.rawToken,
     verificationExpiresAt: verif.expiresAt
   };
@@ -1282,19 +1285,21 @@ async function loginOrRegisterGoogleUser({ googleId, email, name, avatar, referr
 
   // 2. Cek apakah ada akun yang terdaftar dengan email yang sama (link akun & verifikasi email via Google)
   if (email) {
-    const existingByEmail = findUserByEmail(email);
-    if (existingByEmail) {
+    const cleanEmail = String(email).trim().toLowerCase();
+    const existingId = state.usersByEmail.get(cleanEmail);
+    const row = existingId ? state.usersById.get(existingId) : null;
+    if (row) {
       let changed = false;
-      if (googleId && !existingByEmail.googleId) {
-        existingByEmail.googleId = String(googleId);
-        state.usersByGoogleId.set(String(googleId), existingByEmail.id);
+      if (googleId && !row.googleId) {
+        row.googleId = String(googleId);
+        state.usersByGoogleId.set(String(googleId), row.id);
         changed = true;
       }
-      if (existingByEmail.emailVerified === false) {
-        existingByEmail.emailVerified = true;
-        existingByEmail.emailVerifiedAt = new Date().toISOString();
-        existingByEmail.emailVerificationTokenHash = null;
-        existingByEmail.emailVerificationExpiresAt = null;
+      if (row.emailVerified === false) {
+        row.emailVerified = true;
+        row.emailVerifiedAt = new Date().toISOString();
+        row.emailVerificationTokenHash = null;
+        row.emailVerificationExpiresAt = null;
         changed = true;
       }
       if (changed) {
@@ -1307,12 +1312,12 @@ async function loginOrRegisterGoogleUser({ googleId, email, name, avatar, referr
                  email_verification_token_hash = NULL,
                  email_verification_expires_at = NULL
              WHERE id = $3`,
-            [googleId ? String(googleId) : null, existingByEmail.emailVerifiedAt || new Date().toISOString(), existingByEmail.id]
+            [googleId ? String(googleId) : null, row.emailVerifiedAt || new Date().toISOString(), row.id]
           );
         }
         persistLocalFallback();
       }
-      return { user: sanitizeUser(existingByEmail), token: createSession(existingByEmail.id) };
+      return { user: sanitizeUser(findUserById(row.id)), token: createSession(row.id) };
     }
   }
 

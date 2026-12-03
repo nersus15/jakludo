@@ -101,7 +101,7 @@ export default function EchoAdminModule({ onToast }) {
 
   const [blastForm, setBlastForm] = useState({
     campaignKey: 'echo_launch_v1',
-    customSubject: 'Baru di PlayGo! Kenalan dengan ECHO: Your Little Friend',
+    customSubject: 'Halo, ECHO: Your Little Friend sudah aktif di akun PlayGo kamu',
     customIntro: '',
     testEmail: ''
   });
@@ -551,7 +551,7 @@ export default function EchoAdminModule({ onToast }) {
                   className="adm-input"
                   value={blastForm.customSubject}
                   onChange={e => setBlastForm(f => ({ ...f, customSubject: e.target.value }))}
-                  placeholder="Baru di PlayGo! Kenalan dengan ECHO: Your Little Friend"
+                  placeholder="Halo, ECHO: Your Little Friend sudah aktif di akun PlayGo kamu"
                 />
               </label>
               <label style={{ gridColumn: '1 / -1' }}>
@@ -616,7 +616,7 @@ export default function EchoAdminModule({ onToast }) {
                 title="Preview Email Campaign ECHO"
                 srcDoc={blastPreview.preview.html}
                 sandbox=""
-                style={{ width: '100%', height: 620, border: '1px solid #e2d9c8', borderRadius: 12, background: '#FFF8EF' }}
+                style={{ width: '100%', height: 460, border: '1px solid #e2d9c8', borderRadius: 12, background: '#ffffff' }}
               />
             </div>
           )}

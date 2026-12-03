@@ -333,7 +333,7 @@ async function processJob(job) {
 
   try {
     let extraHeaders = {};
-    if (job.type === 'weekly_rewards_campaign' || job.type === 'echo_launch_campaign') {
+    if (job.type === 'weekly_rewards_campaign') {
       const unsubscribe = require('./unsubscribe');
       const unsubUrl =
         job.payload?.unsubscribeUrl ||
@@ -344,6 +344,10 @@ async function processJob(job) {
         Precedence: 'bulk',
         'List-Unsubscribe': `<mailto:no-reply@${senderDomain}?subject=unsubscribe>, <${unsubUrl}>`,
         'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+      };
+    } else if (job.type === 'echo_launch_campaign') {
+      extraHeaders = {
+        'Auto-Submitted': 'no'
       };
     }
 

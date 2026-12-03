@@ -492,157 +492,77 @@ const TEMPLATES = {
     return { subject, html, text };
   },
 
-  // Pengenalan & broadcast peluncuran game baru ECHO: Your Little Friend
+  // Pengenalan game baru ECHO: Your Little Friend (format surat personal ringan agar masuk Kotak Masuk Utama)
   echo_launch_campaign(payload = {}) {
     const greet = String(payload.recipientName || '').trim() || 'Pemain PlayGo';
     const platformUrl = publicBaseUrl(payload.platformUrl);
     const echoUrl = `${platformUrl}/?game=echo`;
-    const logoUrl = resolveLogoUrl(payload, platformUrl);
-    const unsubscribeUrl = String(payload.unsubscribeUrl || `${platformUrl}/`).trim();
     const subject =
       sanitizeSubjectPart(payload.subject, 140) ||
-      'Baru di PlayGo! Kenalan dengan ECHO: Your Little Friend';
+      'Halo, ECHO: Your Little Friend sudah aktif di akun PlayGo kamu';
     const customIntro = String(payload.introText || '').trim();
-    const preheader =
-      'Adopsi teman kecil virtualmu di ECHO: Your Little Friend, lihat ia berevolusi tiap bulan, dan main Balap Mobil 2 Pemain!';
 
-    const introParagraph = customIntro
-      ? `<p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#4a423a">${escapeHtml(customIntro)}</p>`
-      : `<p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#4a423a">
-           Kini hadir game terbaru di PlayGo: <strong>ECHO: Your Little Friend</strong>! Temui companion virtual mungilmu yang hidup dan ekspresif — bisa disuapi makan &amp; minum, diusap perutnya sampai tertawa geli, hingga tumbuh besar bulan demi bulan langsung dari browser tanpa download.
+    const introHtml = customIntro
+      ? `<p style="margin:0 0 14px">${escapeHtml(customIntro)}</p>`
+      : `<p style="margin:0 0 14px">
+           Kami baru saja mengaktifkan game terbaru di akun PlayGo kamu, namanya <strong>ECHO: Your Little Friend</strong>.
+         </p>
+         <p style="margin:0 0 14px">
+           Di sini kamu bisa mengadopsi teman kecil virtual yang hidup dan ekspresif langsung dari browser. Kamu bisa menyuapinya makan dan minum saat lapar, mengusap perutnya sampai tertawa geli, merawatnya hingga tumbuh besar berevolusi tiap bulan, sampai bermain Lompat Taman dan Balap Mobil 2 Pemain bareng teman PlayGo lain.
          </p>`;
 
     const html = `<!DOCTYPE html>
-<html lang="id" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="id">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <meta name="supported-color-schemes" content="light">
   <title>${escapeHtml(subject)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#FFF8EF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#292638;-webkit-font-smoothing:antialiased">
-  <div style="display:none;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#FFF8EF">${escapeHtml(preheader)}&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#FFF8EF;padding:28px 12px">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background-color:#ffffff;border-radius:18px;border:1.5px solid #EADFD2;overflow:hidden">
-          <!-- Masthead -->
-          <tr>
-            <td style="background-color:#292638;padding:24px 28px;border-bottom:4px solid #7C3AED">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td valign="middle" style="padding-right:16px">
-                    <a href="${escapeHtml(echoUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-block;background-color:#ffffff;padding:6px 10px;border-radius:10px">
-                      <img src="${escapeHtml(logoUrl)}" alt="PlayGo" width="108" height="72" style="display:block;width:108px;height:auto;border:0;outline:none;border-radius:6px">
-                    </a>
-                  </td>
-                  <td valign="middle" align="right">
-                    <div style="display:inline-block;padding:5px 12px;border-radius:999px;background-color:#4C1D95;border:1px solid #8B5CF6;color:#F5F3FF;font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase">Game Baru PlayGo</div>
-                    <div style="margin-top:6px;font-size:12px;color:#DDD6FE">Cozy Virtual Companion</div>
-                  </td>
-                </tr>
-              </table>
-              <h1 style="margin:20px 0 0;font-size:23px;line-height:1.3;font-weight:800;color:#FFFDF9">ECHO: Your Little Friend</h1>
-            </td>
-          </tr>
-
-          <!-- Intro -->
-          <tr>
-            <td style="padding:26px 28px 8px">
-              <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#292638">Halo <strong>${escapeHtml(greet)}</strong>,</p>
-              ${introParagraph}
-
-              <div style="font-size:12px;font-weight:800;color:#7C3AED;text-transform:uppercase;letter-spacing:0.6px;margin:0 0 10px">Keseruan Menanti Bersama Echo</div>
-
-              <!-- 4 Feature Highlights -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
-                <tr>
-                  <td valign="top" style="padding:12px 0;border-top:1px solid #EDE5D8;width:38px;font-size:13px;font-weight:800;color:#7C3AED">01 /</td>
-                  <td valign="top" style="padding:12px 0;border-top:1px solid #EDE5D8">
-                    <div style="font-size:14px;font-weight:700;color:#292638">Adopsi &amp; Rawat Teman Kecilmu</div>
-                    <div style="margin-top:2px;font-size:13.5px;line-height:1.5;color:#574d43">Suapi daging, nasi, sayur, dan air segar saat lapar atau haus, lalu usap perutnya sampai tertawa kegelian!</div>
-                  </td>
-                </tr>
-                <tr>
-                  <td valign="top" style="padding:12px 0;border-top:1px solid #EDE5D8;width:38px;font-size:13px;font-weight:800;color:#7C3AED">02 /</td>
-                  <td valign="top" style="padding:12px 0;border-top:1px solid #EDE5D8">
-                    <div style="font-size:14px;font-weight:700;color:#292638">Tumbuh &amp; Berevolusi Bulan demi Bulan</div>
-                    <div style="margin-top:2px;font-size:13.5px;line-height:1.5;color:#574d43">Saksikan tubuh Echo membesar dan mekar hingga 5 tahap evolusi lengkap dengan sayap cahaya dan mahkota bintang.</div>
-                  </td>
-                </tr>
-                <tr>
-                  <td valign="top" style="padding:12px 0;border-top:1px solid #EDE5D8;width:38px;font-size:13px;font-weight:800;color:#7C3AED">03 /</td>
-                  <td valign="top" style="padding:12px 0;border-top:1px solid #EDE5D8">
-                    <div style="font-size:14px;font-weight:700;color:#292638">Lompat Taman &amp; Balap Mobil 2 Pemain</div>
-                    <div style="margin-top:2px;font-size:13.5px;line-height:1.5;color:#574d43">Mainkan arcade Lompat Taman atau undang teman PlayGo lain ke arena Balap Mobil 2 Pemain lengkap dengan Turbo &amp; Nitro!</div>
-                  </td>
-                </tr>
-                <tr>
-                  <td valign="top" style="padding:12px 0;border-top:1px solid #EDE5D8;border-bottom:1px solid #EDE5D8;width:38px;font-size:13px;font-weight:800;color:#7C3AED">04 /</td>
-                  <td valign="top" style="padding:12px 0;border-top:1px solid #EDE5D8;border-bottom:1px solid #EDE5D8">
-                    <div style="font-size:14px;font-weight:700;color:#292638">Eksplorasi &amp; Memory Album</div>
-                    <div style="margin-top:2px;font-size:13.5px;line-height:1.5;color:#574d43">Jelajahi Whispering Forest hingga Moonlit Lake, dekorasi ruangan cozy, dan simpan Memory Album spesial.</div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- CTA -->
-          <tr>
-            <td align="center" style="padding:22px 28px 26px">
-              <table role="presentation" cellpadding="0" cellspacing="0" align="center">
-                <tr>
-                  <td align="center" style="border-radius:12px;background-color:#7C3AED">
-                    <a href="${escapeHtml(echoUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 30px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:12px">Mainkan ECHO Sekarang</a>
-                  </td>
-                </tr>
-              </table>
-              <div style="margin-top:12px;font-size:12px;color:#6e6256;line-height:1.5">
-                Langsung buka game di: <a href="${escapeHtml(echoUrl)}" target="_blank" rel="noopener noreferrer" style="color:#7C3AED;text-decoration:underline">${escapeHtml(echoUrl)}</a>
-              </div>
-            </td>
-          </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td style="padding:18px 28px 22px;background-color:#FDF6EB;border-top:1px solid #EADFD2;font-size:12px;color:#6e6256;line-height:1.6">
-              Anda menerima email ini karena alamat email ini terdaftar pada akun PlayGo. Akun, Coins, dan daftar temanmu langsung terhubung otomatis dengan ECHO.<br>
-              <span style="display:inline-block;margin-top:8px">
-                <a href="${escapeHtml(platformUrl)}" target="_blank" rel="noopener noreferrer" style="color:#292638;font-weight:600;text-decoration:none">PlayGo</a>
-                &nbsp;&bull;&nbsp;
-                <a href="${escapeHtml(unsubscribeUrl)}" target="_blank" rel="noopener noreferrer" style="color:#6e6256;text-decoration:underline">Berhenti menerima email informasi game &amp; event</a>
-              </span>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
+<body style="margin:0;padding:24px 16px;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.65;color:#1f2937">
+  <div style="max-width:560px;margin:0 auto">
+    <p style="margin:0 0 14px">Halo ${escapeHtml(greet)},</p>
+    ${introHtml}
+    <p style="margin:0 0 14px">Yang bisa langsung kamu coba hari ini di ECHO:</p>
+    <ul style="margin:0 0 16px;padding-left:20px">
+      <li style="margin-bottom:6px">Adopsi dan rawat Echo kecilmu (beri makan daging, nasi, sayur, minum air, atau usap perutnya).</li>
+      <li style="margin-bottom:6px">Ikuti pertumbuhannya bulan demi bulan hingga 5 tahap evolusi.</li>
+      <li style="margin-bottom:6px">Main mini-game Lompat Taman dan Balap Mobil 2 Pemain secara realtime dengan teman PlayGo.</li>
+      <li>Jelajahi Whispering Forest hingga Moonlit Lake sambil mengoleksi Memory Album.</li>
+    </ul>
+    <p style="margin:0 0 16px">
+      Kalau mau langsung kenalan dengan teman kecilmu, kamu bisa membukanya di sini:<br>
+      <a href="${escapeHtml(echoUrl)}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;text-decoration:underline">${escapeHtml(echoUrl)}</a>
+    </p>
+    <p style="margin:0 0 14px">
+      Kalau ada masukan atau kendala saat mencoba, cukup balas email ini ya.
+    </p>
+    <p style="margin:0;color:#4b5563">
+      Salam,<br>
+      Tim PlayGo
+    </p>
+  </div>
 </body>
 </html>`;
 
     const text = [
-      'ECHO: Your Little Friend — Game Baru di PlayGo!',
-      '',
       `Halo ${greet},`,
       '',
       customIntro ||
-        'Kini hadir game terbaru di PlayGo: ECHO: Your Little Friend! Temui companion virtual mungilmu yang bisa dirawat, berevolusi tiap bulan, diajak main Lompat Taman, hingga Balap Mobil 2 Pemain bareng teman PlayGo.',
+        'Kami baru saja mengaktifkan game terbaru di akun PlayGo kamu, namanya ECHO: Your Little Friend. Di sini kamu bisa mengadopsi teman kecil virtual langsung dari browser — menyuapinya makan dan minum, mengusap perutnya sampai tertawa geli, merawatnya berevolusi tiap bulan, hingga main Lompat Taman dan Balap Mobil 2 Pemain bareng teman PlayGo lain.',
       '',
-      'Fitur Unggulan:',
-      '1. Adopsi & Rawat Teman Kecilmu (makan, minum, usap perut kegelian)',
-      '2. Tumbuh & Berevolusi Bulan demi Bulan hingga 5 tahap',
-      '3. Mini-Game Lompat Taman & Balap Mobil 2 Pemain Multiplayer',
-      '4. Eksplorasi Whispering Forest, Dekorasi & Memory Album',
+      'Yang bisa langsung kamu coba hari ini di ECHO:',
+      '- Adopsi dan rawat Echo kecilmu (makan, minum, usap perut kegelian).',
+      '- Ikuti pertumbuhannya bulan demi bulan hingga 5 tahap evolusi.',
+      '- Main mini-game Lompat Taman dan Balap Mobil 2 Pemain realtime dengan teman PlayGo.',
+      '- Jelajahi Whispering Forest hingga Moonlit Lake sambil mengoleksi Memory Album.',
       '',
-      'Mainkan ECHO sekarang langsung di browser:',
+      'Kamu bisa langsung membukanya lewat link ini:',
       echoUrl,
       '',
-      '---',
-      'Email ini dikirim kepada pengguna terdaftar di PlayGo.',
-      `Berhenti menerima email informasi game & event: ${unsubscribeUrl}`
+      'Kalau ada masukan atau kendala saat mencoba, cukup balas email ini ya.',
+      '',
+      'Salam,',
+      'Tim PlayGo'
     ].join('\n');
 
     return { subject, html, text };

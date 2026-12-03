@@ -10,6 +10,7 @@ const chessEngine = require('../chess/engine');
 const chessStore = require('../chess/store');
 const snakesEngine = require('../snakes/engine');
 const snakesStore = require('../snakes/store');
+const echoRaceEngine = require('../echo/raceEngine');
 const adminSpectator = require('../admin/spectator');
 const { createLimiter } = require('../lib/limiter');
 const { EMOJIS, MAX_CHATS } = require('../game/config');
@@ -26,6 +27,8 @@ const chessActionLimiter = createLimiter({ windowMs: 3000, max: 12 });
 const chessPlayLimiter = createLimiter({ windowMs: 3000, max: 25 });
 const snakesActionLimiter = createLimiter({ windowMs: 3000, max: 12 });
 const snakesPlayLimiter = createLimiter({ windowMs: 3000, max: 20 });
+const echoRaceActionLimiter = createLimiter({ windowMs: 3000, max: 15 });
+const echoRaceInputLimiter = createLimiter({ windowMs: 1000, max: 60 });
 const adminWatchLimiter = createLimiter({ windowMs: 10000, max: 30 });
 const QUIZ_RATE_ERROR = { ok: false, error: 'Terlalu banyak aksi dalam waktu singkat.' };
 
@@ -70,6 +73,7 @@ function readTarget(payload) {
 }
 
 function registerSocketHandlers(io) {
+  echoRaceEngine.init(io);
   io.on('connection', socket => {
     const connectedAt = Date.now();
     const currentRoom = () => store.rooms.get(socket.data.room);
@@ -121,9 +125,39 @@ function registerSocketHandlers(io) {
       const qr = !r && socket.data.quizRoom ? quizEngine.quizRooms.get(socket.data.quizRoom) : null;
       const cr = !r && !qr && socket.data.chessRoom ? chessEngine.chessRooms.get(socket.data.chessRoom) : null;
       const sr = !r && !qr && !cr && socket.data.snakesRoom ? snakesEngine.snakesRooms.get(socket.data.snakesRoom) : null;
+      const er = !r && !qr && !cr && !sr && socket.data.echoRaceRoom ? echoRaceEngine.raceRooms.get(socket.data.echoRaceRoom) : null;
 
-      if (!r && !qr && !cr && !sr) {
+      if (!r && !qr && !cr && !sr && !er) {
         return reply({ ok: false, error: 'Room tidak tersedia atau permainan sudah dimulai.' });
+      }
+
+      if (er) {
+        if (er.phase !== 'lobby') {
+          return reply({ ok: false, error: 'Balapan Mobil Echo sudah dimulai.' });
+        }
+        if (er.players.length >= 2) {
+          return reply({ ok: false, error: 'Room Balap Mobil sudah penuh (maksimal 2 pemain).' });
+        }
+        const mePlayer = er.players.find(p => !p.isBot && (p.socketId === socket.id || p.userId === socket.data.userId));
+        const senderUserId = socket.data.userId || mePlayer?.userId;
+        if (!senderUserId) return reply({ ok: false, error: 'Silakan login terlebih dahulu.' });
+        if (!targetUserId || targetUserId === senderUserId) return reply({ ok: false, error: 'Target undangan tidak valid.' });
+        if (er.players.some(p => p.userId === targetUserId)) {
+          return reply({ ok: false, error: 'Pemain tersebut sudah berada di dalam room.' });
+        }
+        if (!social.areFriends(senderUserId, targetUserId)) {
+          return reply({ ok: false, error: 'Kamu hanya dapat mengundang pemain yang sudah menjadi teman.' });
+        }
+        if (!social.isUserOnline(targetUserId)) {
+          return reply({ ok: false, error: 'Teman sedang offline.' });
+        }
+        social.emitToUser(targetUserId, 'room:invite', {
+          code: er.code,
+          gameType: 'echo_race',
+          from: social.userSummary(senderUserId),
+          group: null
+        });
+        return reply({ ok: true });
       }
 
       if (sr) {
@@ -750,6 +784,53 @@ function registerSocketHandlers(io) {
       if (cb) cb({ ok: true, leaderboard: lb });
     });
 
+    // Mini-game Balap Mobil ECHO (Multiplayer 2 Pemain)
+    on(socket, 'echo:race:create', (payload, cb) => {
+      if (!allowQuiz(echoRaceActionLimiter, socket, cb)) return;
+      const res = echoRaceEngine.createRoom(socket, payload);
+      if (cb) cb(res);
+    });
+
+    on(socket, 'echo:race:join', (payload, cb) => {
+      if (!allowQuiz(echoRaceActionLimiter, socket, cb)) return;
+      const res = echoRaceEngine.joinRoom(socket, payload);
+      if (cb) cb(res);
+    });
+
+    on(socket, 'echo:race:quick_match', (payload, cb) => {
+      if (!allowQuiz(echoRaceActionLimiter, socket, cb)) return;
+      const res = echoRaceEngine.quickMatch(socket, payload);
+      if (cb) cb(res);
+    });
+
+    on(socket, 'echo:race:cancel_match', (_payload, cb) => {
+      const res = echoRaceEngine.cancelQuickMatch(socket);
+      if (cb) cb(res);
+    });
+
+    on(socket, 'echo:race:start', (payload, cb) => {
+      if (!allowQuiz(echoRaceActionLimiter, socket, cb)) return;
+      const res = echoRaceEngine.startRace(socket, payload);
+      if (cb) cb(res);
+    });
+
+    on(socket, 'echo:race:input', (payload, cb) => {
+      if (!echoRaceInputLimiter(socket.id)) return;
+      const res = echoRaceEngine.handleInput(socket, payload);
+      if (cb) cb(res);
+    });
+
+    on(socket, 'echo:race:rematch', (payload, cb) => {
+      if (!allowQuiz(echoRaceActionLimiter, socket, cb)) return;
+      const res = echoRaceEngine.requestRematch(socket, payload);
+      if (cb) cb(res);
+    });
+
+    on(socket, 'echo:race:leave', (payload, cb) => {
+      const res = echoRaceEngine.leaveRoom(socket, payload);
+      if (cb) cb(res);
+    });
+
     // Mode pantau live senyap khusus admin (terisolasi dari room pemain)
     on(socket, 'admin:watch:join', (payload, cb) => {
       if (!adminWatchLimiter(socket.id)) {
@@ -781,6 +862,11 @@ function registerSocketHandlers(io) {
         snakesEngine.handleDisconnect(socket);
       } catch (err) {
         console.error('[snakes disconnect]', err);
+      }
+      try {
+        echoRaceEngine.handleDisconnect(socket);
+      } catch (err) {
+        console.error('[echo race disconnect]', err);
       }
       try {
         const r = currentRoom();

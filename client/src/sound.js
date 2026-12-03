@@ -2,6 +2,7 @@
 import { createSynth, makeImpulse } from './audio/synth';
 import { ElectroBgm } from './audio/electroBgm';
 import { SnakesBgm } from './audio/snakesBgm';
+import { EchoRunnerBgm, EchoRaceBgm } from './audio/echoMiniGameBgm';
 import * as ludoSfx from './audio/ludoSfx';
 
 // localStorage bisa melempar error (mode privat, in-app browser WhatsApp/Instagram, storage diblokir).
@@ -47,11 +48,14 @@ class SoundManager {
     this.hasUnlocked = false;
     this.isInRoom = false; // BGM hanya dimainkan saat berada di dalam room/gameplay
 
-    // Musik latar dibuat prosedural lewat Web Audio (lihat audio/electroBgm.js & audio/snakesBgm.js)
+    // Musik latar dibuat prosedural lewat Web Audio (lihat audio/electroBgm.js, snakesBgm.js, echoMiniGameBgm.js)
     this.ludoMusic = new ElectroBgm();
     this.snakesMusic = new SnakesBgm();
+    this.echoRunnerMusic = new EchoRunnerBgm();
+    this.echoRaceMusic = new EchoRaceBgm();
     this.bgmTheme = 'ludo';
     this.music = this.ludoMusic;
+    this.echoMiniMusic = null;
     this.updateBgmAudioVolume();
     if (typeof window !== 'undefined') {
       this.setupAutoplayUnlock();
@@ -73,10 +77,15 @@ class SoundManager {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
         this.music.stop();
+        this.echoMiniMusic?.stop();
         if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
       } else {
         if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => {});
         this.resumeBgmIfAllowed();
+        if (this.echoMiniMusic && !this.bgmMuted && this.hasUnlocked) {
+          this.init();
+          if (this.ctx) this.echoMiniMusic.start(this.ctx);
+        }
       }
       this.notifyListeners();
     });
@@ -198,6 +207,30 @@ class SoundManager {
     const target = (this.bgmMuted || !this.bgmEnabled) ? 0 : Math.max(0, Math.min(1, this.bgmVolume));
     this.ludoMusic.setVolume(target);
     this.snakesMusic.setVolume(target);
+    const miniTarget = this.bgmMuted ? 0 : Math.max(0.18, Math.min(1, this.bgmVolume || DEFAULT_BGM_VOLUME));
+    this.echoRunnerMusic.setVolume(miniTarget);
+    this.echoRaceMusic.setVolume(miniTarget);
+  }
+
+  startEchoMiniGameBgm(mode = 'runner') {
+    this.hasUnlocked = true;
+    this.init();
+    this.music?.stop();
+    const nextMini = mode === 'race' ? this.echoRaceMusic : this.echoRunnerMusic;
+    if (this.echoMiniMusic && this.echoMiniMusic !== nextMini) {
+      this.echoMiniMusic.stop();
+    }
+    this.echoMiniMusic = nextMini;
+    const vol = this.bgmMuted ? 0 : Math.max(0.18, Math.min(1, this.bgmVolume || DEFAULT_BGM_VOLUME));
+    this.echoMiniMusic.setVolume(vol);
+    if (this.ctx && !this.bgmMuted && (typeof document === 'undefined' || document.visibilityState !== 'hidden')) {
+      this.echoMiniMusic.start(this.ctx);
+    }
+  }
+
+  stopEchoMiniGameBgm() {
+    this.echoMiniMusic?.stop();
+    this.echoMiniMusic = null;
   }
 
   setBgmVolume(val) {

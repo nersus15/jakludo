@@ -12,7 +12,7 @@ const DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, '..', 'dat
 const LOCAL_ECONOMY_FILE = path.join(DATA_DIR, 'economy-state.json');
 
 const ALLOWED_RARITIES = ['Common', 'Rare', 'Epic', 'Legendary'];
-const ALLOWED_TX_TYPES = ['TOPUP', 'CONVERSION', 'SKIN_PURCHASE', 'REFUND', 'ADMIN_ADJUSTMENT', 'WEEKLY_REWARD'];
+const ALLOWED_TX_TYPES = ['TOPUP', 'CONVERSION', 'SKIN_PURCHASE', 'REFUND', 'ADMIN_ADJUSTMENT', 'WEEKLY_REWARD', 'ECHO_PURCHASE', 'ECHO_REWARD'];
 const ALLOWED_ORDER_STATUSES = ['PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED'];
 
 const DEFAULT_SETTINGS = {
@@ -2408,6 +2408,7 @@ function purgeUserInMemory(userId) {
 async function grantDiamondReward({
   userId,
   amount,
+  txType = 'WEEKLY_REWARD',
   idempotencyKey = null,
   referenceId = null,
   description = 'Hadiah Weekly Rewards',
@@ -2418,12 +2419,14 @@ async function grantDiamondReward({
   const user = db.findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
+  const resolvedTxType = txType === 'ECHO_REWARD' ? 'ECHO_REWARD' : 'WEEKLY_REWARD';
   const qty = Math.trunc(Number(amount));
   if (!Number.isInteger(qty) || qty <= 0) {
     throw makeError(400, 'Jumlah hadiah Diamonds harus bilangan bulat positif.');
   }
 
-  const cleanKey = idempotencyKey ? `wr_d:${userId}:${String(idempotencyKey).slice(0, 100)}` : null;
+  const keyPrefix = resolvedTxType === 'ECHO_REWARD' ? 'echo_d' : 'wr_d';
+  const cleanKey = idempotencyKey ? `${keyPrefix}:${userId}:${String(idempotencyKey).slice(0, 100)}` : null;
 
   return withUserLock(userId, async () => {
     if (cleanKey && state.idempotencyIndex.has(cleanKey)) {
@@ -2442,7 +2445,7 @@ async function grantDiamondReward({
 
     const tx = buildDiamondTransaction({
       userId,
-      txType: 'WEEKLY_REWARD',
+      txType: resolvedTxType,
       amount: qty,
       previousBalance: prev,
       newBalance: next,
@@ -2473,8 +2476,8 @@ async function grantDiamondReward({
         await client.query(
           `INSERT INTO diamond_transactions
              (id, user_id, tx_type, amount, previous_balance, new_balance, reference_id, idempotency_key, description, metadata, created_at)
-           VALUES ($1, $2, 'WEEKLY_REWARD', $3, $4, $5, $6, $7, $8, $9, $10)`,
-          [tx.id, userId, tx.amount, pgPrev, pgNext, tx.referenceId, tx.idempotencyKey, tx.description, JSON.stringify(tx.metadata), now]
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [tx.id, userId, resolvedTxType, tx.amount, pgPrev, pgNext, tx.referenceId, tx.idempotencyKey, tx.description, JSON.stringify(tx.metadata), now]
         );
       });
     }
@@ -2489,6 +2492,109 @@ async function grantDiamondReward({
       idempotentReplay: false,
       transaction: tx,
       wallet: formatWalletResponse(userId)
+    };
+  });
+}
+
+async function spendDiamonds({
+  userId,
+  amount,
+  txType = 'ECHO_PURCHASE',
+  referenceId = null,
+  idempotencyKey = null,
+  description = 'Pembelian item ECHO',
+  metadata = {},
+  nowMs = Date.now()
+}) {
+  const db = getDb();
+  const user = db.findUserById(userId);
+  if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
+
+  const resolvedTxType = ALLOWED_TX_TYPES.includes(txType) ? txType : 'ECHO_PURCHASE';
+  const qty = Math.trunc(Number(amount));
+  if (!Number.isInteger(qty) || qty <= 0) {
+    throw makeError(400, 'Jumlah Diamonds yang dibelanjakan harus bilangan bulat positif.');
+  }
+
+  const cleanKey = idempotencyKey ? `echo_spend:${userId}:${String(idempotencyKey).slice(0, 100)}` : null;
+
+  return withUserLock(userId, async () => {
+    if (cleanKey && state.idempotencyIndex.has(cleanKey)) {
+      return {
+        success: true,
+        idempotentReplay: true,
+        transaction: state.idempotencyIndex.get(cleanKey),
+        wallet: formatWalletResponse(userId),
+        user: db.sanitizeUser(db.findUserById(userId))
+      };
+    }
+
+    const wallet = ensureWalletRecord(userId);
+    const prev = Number(wallet.balance || 0);
+    if (prev < qty) {
+      throw makeError(
+        400,
+        `Diamonds tidak mencukupi. Dibutuhkan ${qty} Diamonds (saldo kamu: ${prev} Diamonds).`
+      );
+    }
+
+    const next = prev - qty;
+    const now = new Date(nowMs).toISOString();
+
+    const tx = buildDiamondTransaction({
+      userId,
+      txType: resolvedTxType,
+      amount: -qty,
+      previousBalance: prev,
+      newBalance: next,
+      referenceId,
+      idempotencyKey: cleanKey,
+      description,
+      metadata,
+      createdAt: now
+    });
+
+    const pool = getPool();
+    if (pool) {
+      await db.execPgTransaction(async client => {
+        await client.query(
+          `INSERT INTO diamond_wallets (user_id, balance, total_spent) VALUES ($1, 0, 0) ON CONFLICT (user_id) DO NOTHING`,
+          [userId]
+        );
+        const wRes = await client.query(
+          'SELECT balance FROM diamond_wallets WHERE user_id = $1 FOR UPDATE',
+          [userId]
+        );
+        const pgPrev = Number(wRes.rows[0].balance || 0);
+        if (pgPrev < qty) {
+          throw makeError(400, 'Saldo Diamonds tidak mencukupi di database.');
+        }
+        const pgNext = pgPrev - qty;
+        await client.query(
+          `UPDATE diamond_wallets SET balance = $1, total_spent = total_spent + $2, updated_at = NOW() WHERE user_id = $3`,
+          [pgNext, qty, userId]
+        );
+        await client.query(
+          `INSERT INTO diamond_transactions
+             (id, user_id, tx_type, amount, previous_balance, new_balance, reference_id, idempotency_key, description, metadata, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [tx.id, userId, resolvedTxType, tx.amount, pgPrev, pgNext, tx.referenceId, tx.idempotencyKey, tx.description, JSON.stringify(tx.metadata), now]
+        );
+      });
+    }
+
+    wallet.balance = next;
+    wallet.totalSpent = Number(wallet.totalSpent || 0) + qty;
+    wallet.updatedAt = now;
+    recordTxInMemory(tx);
+    persistLocalFallback();
+
+    return {
+      success: true,
+      idempotentReplay: false,
+      transaction: tx,
+      wallet: formatWalletResponse(userId),
+      user: db.sanitizeUser(db.findUserById(userId))
     };
   });
 }
@@ -2605,6 +2711,7 @@ module.exports = {
   adminCancelOrder,
   purgeUserInMemory,
   grantDiamondReward,
+  spendDiamonds,
   grantLudoSkinEntitlement,
   listLudoSkins,
   getUserSkinInventory,

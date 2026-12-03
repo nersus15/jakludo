@@ -334,8 +334,37 @@ export function useSocial({ socket, authToken, currentUser, onUpdateUser, onCrop
     const onRoomInvite = payload => {
       if (!payload?.code) return;
       sound.playJoinNotification();
-      const gameType = payload.gameType === 'quiz' ? 'quiz' : 'ludo';
-      const gameName = gameType === 'quiz' ? 'Monster Quiz Battle' : 'JakLudo';
+      const rawType = payload.gameType;
+      const gameType =
+        rawType === 'quiz'
+          ? 'quiz'
+          : rawType === 'chess'
+          ? 'chess'
+          : rawType === 'snakes'
+          ? 'snakes'
+          : rawType === 'echo_race'
+          ? 'echo_race'
+          : 'ludo';
+      const gameName =
+        gameType === 'quiz'
+          ? 'Monster Quiz Battle'
+          : gameType === 'chess'
+          ? 'Chess Master'
+          : gameType === 'snakes'
+          ? 'Ular Tangga'
+          : gameType === 'echo_race'
+          ? 'Balap Mobil Echo'
+          : 'JakLudo';
+      const gameEmoji =
+        gameType === 'quiz'
+          ? '🐉'
+          : gameType === 'chess'
+          ? '♟️'
+          : gameType === 'snakes'
+          ? '🐍'
+          : gameType === 'echo_race'
+          ? '🏎️'
+          : '🎲';
       const invite = {
         id: Date.now() + Math.random(),
         code: payload.code,
@@ -350,7 +379,7 @@ export function useSocial({ socket, authToken, currentUser, onUpdateUser, onCrop
         setRoomInvite(prev => (prev?.id === invite.id ? null : prev));
       }, 15000);
 
-      notify(`${gameType === 'quiz' ? '🐉' : '🎲'} Undangan Bermain ${gameName}!`, {
+      notify(`${gameEmoji} Undangan Bermain ${gameName}!`, {
         body: `${payload.from?.name || 'Teman'} mengundangmu masuk ke room ${payload.code}${
           payload.group?.name ? ` (Match Grup ${payload.group.name})` : ''
         }.`,

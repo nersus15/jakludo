@@ -30,6 +30,13 @@ const SEO_CONFIGS = {
     image: '/playgo-logo.jpg',
     query: '?game=chess-master'
   },
+  echo: {
+    title: 'ECHO: Your little friend · Cozy Fantasy Virtual Companion | PlayGo',
+    description:
+      'Meet your Echo companion on PlayGo! Explore Whispering Forest and Moonlit Lake, collect Memory Moments, craft cozy decorations, and grow a lasting bond together.',
+    image: '/playgo-logo.jpg',
+    query: '?game=echo'
+  },
   snakes: {
     title: 'Snakes and Ladders Online Multiplayer (Ular Tangga 100 Tiles) · PlayGo',
     description:
@@ -77,6 +84,7 @@ export function getInitialGameModeFromUrl() {
   if (game === 'monster-quiz' || game === 'quiz') return 'quiz';
   if (game === 'chess-master' || game === 'chess') return 'chess';
   if (game === 'snakes-and-ladders' || game === 'snakes' || game === 'ular-tangga') return 'snakes';
+  if (game === 'echo' || game === 'echo-companion') return 'echo';
   return 'hub';
 }
 

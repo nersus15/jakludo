@@ -32,7 +32,17 @@ export default function Toasts({
           <div className="toast__invite-body">
             <span className="toast__icon" aria-hidden="true">
               <Icon
-                name={roomInvite.gameType === 'quiz' ? 'swords' : roomInvite.gameType === 'chess' ? 'chess' : 'dice'}
+                name={
+                  roomInvite.gameType === 'quiz'
+                    ? 'swords'
+                    : roomInvite.gameType === 'chess'
+                    ? 'chess'
+                    : roomInvite.gameType === 'snakes'
+                    ? 'snakes'
+                    : roomInvite.gameType === 'echo_race'
+                    ? 'trophy'
+                    : 'dice'
+                }
                 size={20}
               />
             </span>
@@ -43,6 +53,10 @@ export default function Toasts({
                   ? 'Monster Quiz Battle'
                   : roomInvite.gameType === 'chess'
                   ? 'Chess Master'
+                  : roomInvite.gameType === 'snakes'
+                  ? 'Ular Tangga'
+                  : roomInvite.gameType === 'echo_race'
+                  ? 'Balap Mobil Echo'
                   : 'JakLudo'}
               </strong>{' '}
               di room <span className="code-text">{roomInvite.code}</span>

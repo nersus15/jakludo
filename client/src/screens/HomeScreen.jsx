@@ -5,6 +5,7 @@ import jakludoLogo from '../assets/jakludo-logo.webp';
 import monsterQuizLogo from '../assets/monster-quiz-logo.webp';
 import chessMasterLogo from '../assets/chess-master-logo.webp';
 import snakesLaddersLogo from '../assets/snakes-ladders-logo.webp';
+import { EchoCreatureSvg } from '../echo/EchoArtwork';
 import { isAvatarUrl } from '../social/media';
 
 const COLORS = ['red', 'green', 'yellow', 'blue'];
@@ -306,6 +307,9 @@ export default function HomeScreen({
   };
   const selectSnakes = () => {
     if (onSelectGame) onSelectGame('snakes');
+  };
+  const selectEcho = () => {
+    if (onSelectGame) onSelectGame('echo');
   };
 
   // ==========================================
@@ -726,6 +730,41 @@ export default function HomeScreen({
                     Quick Match / Private Room
                   </button>
                 )}
+              </div>
+            </div>
+          </article>
+
+          {/* GAME 5: ECHO: YOUR LITTLE FRIEND */}
+          <article className="playgo-game-card card card--focus" data-tour="echo-card">
+            <div
+              className="playgo-game-card__visual playgo-game-card__visual--echo"
+              style={{ background: '#FFF8EF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <EchoCreatureSvg speciesId="lumi" mood="happy" size={148} />
+            </div>
+
+            <div className="playgo-game-card__body">
+              <div className="playgo-game-card__tags">
+                <span className="badge badge--brand">Virtual Companion</span>
+                <span className="badge">Cozy Fantasy</span>
+                <span className="badge badge--success">Game PlayGo</span>
+              </div>
+
+              <h3 className="playgo-game-card__name">ECHO: Your little friend</h3>
+              <p className="playgo-game-card__desc muted">
+                <strong>A little companion. A lifetime of memories.</strong> Temui Echo kecilmu, jelajahi Whispering Forest &amp; Moonlit Lake, rangkai dekorasi taman, dan simpan Memory Album abadi!
+              </p>
+
+              <div className="playgo-game-card__actions">
+                <button
+                  type="button"
+                  className="btn btn--primary btn--lg btn--block"
+                  data-tour="echo-play-btn"
+                  onClick={user ? selectEcho : onOpenAuth}
+                >
+                  <Icon name="heart" size={18} />
+                  <span>{user ? 'Mainkan ECHO' : 'Masuk untuk Main ECHO'}</span>
+                </button>
               </div>
             </div>
           </article>

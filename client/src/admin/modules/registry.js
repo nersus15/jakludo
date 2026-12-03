@@ -54,6 +54,15 @@ export const ADMIN_MODULES = [
     ready: true
   },
   {
+    id: 'echo',
+    path: '/admin/echo',
+    group: 'Game Management',
+    label: 'ECHO Companion',
+    subtitle: 'Kelola Spesies Echo, Lokasi Eksplorasi, Material, Toko Kosmetik, Memori & Analitik',
+    icon: 'gift',
+    ready: true
+  },
+  {
     id: 'catalog',
     path: '/admin/catalog',
     group: 'Modul Berikutnya',

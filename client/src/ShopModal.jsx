@@ -38,6 +38,10 @@ function txTypeLabel(type) {
       return { label: 'Penyesuaian Admin', tone: 'neutral' };
     case 'WEEKLY_REWARD':
       return { label: 'Weekly Rewards', tone: 'brand' };
+    case 'ECHO_PURCHASE':
+      return { label: 'Belanja ECHO', tone: 'warning' };
+    case 'ECHO_REWARD':
+      return { label: 'Hadiah ECHO', tone: 'brand' };
     default:
       return { label: type || '-', tone: 'neutral' };
   }

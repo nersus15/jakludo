@@ -8,6 +8,7 @@ import EmailReminderBanner from './components/EmailReminderBanner';
 import InstallGuide from './components/InstallGuide';
 import FloatingInstallButton from './components/FloatingInstallButton';
 import NotificationPrompt from './components/NotificationPrompt';
+import EchoCampaignTour from './components/EchoCampaignTour';
 import SocialOnboardingTour from './components/SocialOnboardingTour';
 import AvatarCropModal from './components/AvatarCropModal';
 import Modal from './components/Modal';
@@ -37,26 +38,53 @@ import { runBackHandler } from './backHandlers';
 
 // Dialog yang jarang dibuka dimuat terpisah agar bundle awal lebih kecil.
 // Diunduh di belakang layar saat browser senggang, jadi tetap langsung muncul saat dibuka.
+function lazyWithRetry(loader) {
+  return lazy(() =>
+    loader().catch(err =>
+      new Promise(resolve => setTimeout(resolve, 300))
+        .then(() => loader())
+        .catch(retryErr => {
+          const msg = String(retryErr?.message || err?.message || '');
+          const isChunkError =
+            /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError/i.test(msg);
+          if (isChunkError && typeof window !== 'undefined') {
+            try {
+              const last = Number(window.sessionStorage.getItem('playgo_chunk_reload_at') || 0);
+              if (Date.now() - last > 15000) {
+                window.sessionStorage.setItem('playgo_chunk_reload_at', String(Date.now()));
+                window.location.reload();
+                return new Promise(() => {});
+              }
+            } catch {}
+          }
+          throw retryErr;
+        })
+    )
+  );
+}
+
 const loadAuth = () => import('./AuthModal');
 const loadLeaderboard = () => import('./LeaderboardModal');
 const loadShop = () => import('./ShopModal');
 const loadFriends = () => import('./social/FriendsModal');
 const loadGroups = () => import('./screens/GroupsScreen');
 const loadWeeklyRewards = () => import('./components/WeeklyRewardsModal');
-const AuthModal = lazy(loadAuth);
-const LeaderboardModal = lazy(loadLeaderboard);
-const ShopModal = lazy(loadShop);
-const FriendsModal = lazy(loadFriends);
-const GroupsScreen = lazy(loadGroups);
-const WeeklyRewardsModal = lazy(loadWeeklyRewards);
+const AuthModal = lazyWithRetry(loadAuth);
+const LeaderboardModal = lazyWithRetry(loadLeaderboard);
+const ShopModal = lazyWithRetry(loadShop);
+const FriendsModal = lazyWithRetry(loadFriends);
+const GroupsScreen = lazyWithRetry(loadGroups);
+const WeeklyRewardsModal = lazyWithRetry(loadWeeklyRewards);
 
 // Layar game selain Ludo (beserta chess.js) juga dipisah dari bundle awal
 const loadQuiz = () => import('./screens/MonsterQuizScreen');
 const loadChess = () => import('./screens/ChessMasterScreen');
 const loadSnakes = () => import('./screens/SnakesLaddersScreen');
-const MonsterQuizScreen = lazy(loadQuiz);
-const ChessMasterScreen = lazy(loadChess);
-const SnakesLaddersScreen = lazy(loadSnakes);
+const loadEcho = () => import('./screens/EchoScreen');
+const MonsterQuizScreen = lazyWithRetry(loadQuiz);
+const ChessMasterScreen = lazyWithRetry(loadChess);
+const SnakesLaddersScreen = lazyWithRetry(loadSnakes);
+const EchoScreen = lazyWithRetry(loadEcho);
 
 const gameScreenFallback = (
   <main className="loading-screen" id="main" role="status">
@@ -66,7 +94,7 @@ const gameScreenFallback = (
 
 function preloadDialogs() {
   const run = () =>
-    [loadAuth, loadLeaderboard, loadShop, loadFriends, loadGroups, loadQuiz, loadChess, loadSnakes].forEach(load =>
+    [loadAuth, loadLeaderboard, loadShop, loadFriends, loadGroups, loadQuiz, loadChess, loadSnakes, loadEcho].forEach(load =>
       load().catch(() => {})
     );
   if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 4000 });
@@ -87,6 +115,7 @@ export default function App() {
   const [showWeeklyPromo, setShowWeeklyPromo] = useState(false);
   const [weeklyRewardsRevision, setWeeklyRewardsRevision] = useState(0);
   const [shopFocus, setShopFocus] = useState(null);
+  const [pendingEchoRaceCode, setPendingEchoRaceCode] = useState('');
   const [audio, setAudio] = useState(sound.getState());
   const [sheet, setSheet] = useState(null); // bottom sheet di layar permainan: 'chat' | 'scores'
   const [leaveRequest, setLeaveRequest] = useState(0); // Back saat bermain Ludo membuka konfirmasi keluar
@@ -586,6 +615,7 @@ export default function App() {
 
   const showBottomNav =
     !inGame &&
+    !(gameMode === 'echo' && !modal) &&
     !(gameMode === 'quiz' && quiz.room && quiz.room.phase !== 'lobby') &&
     !(gameMode === 'chess' && chess.room && chess.room.phase !== 'lobby') &&
     !(gameMode === 'snakes' && snakes.room && snakes.room.status === 'playing');
@@ -664,6 +694,9 @@ export default function App() {
           } else if (inviteGameType === 'snakes') {
             navigateTo({ mode: 'snakes' });
             snakes.actions.joinRoomByCode(targetCode);
+          } else if (inviteGameType === 'echo_race') {
+            setPendingEchoRaceCode(targetCode);
+            navigateTo({ mode: 'echo' });
           } else {
             navigateTo({ mode: 'ludo' });
             game.actions.joinRoom(targetCode);
@@ -816,6 +849,25 @@ export default function App() {
           onViewProfile={openProfile}
         />
         </Suspense>
+      ) : gameMode === 'echo' ? (
+        <Suspense fallback={gameScreenFallback}>
+          <EchoScreen
+            currentUser={auth.currentUser}
+            authToken={auth.authToken}
+            socket={game.socket}
+            friends={social.friends}
+            onInviteFriend={social.actions.inviteToRoom}
+            pendingRaceCode={pendingEchoRaceCode}
+            onClearPendingRaceCode={() => setPendingEchoRaceCode('')}
+            onUpdateUser={auth.setCurrentUser}
+            onBackToMenu={() => {
+              sound.playClick();
+              navigateTo({ mode: 'hub' });
+            }}
+            onOpenAuth={open('auth')}
+            onOpenShop={tab => openShopWithFocus({ tab })}
+          />
+        </Suspense>
       ) : (
         <HomeScreen
           user={auth.currentUser}
@@ -859,7 +911,7 @@ export default function App() {
         />
       )}
 
-      {!inGame && !isMobileFeaturePage && (
+      {!inGame && !isMobileFeaturePage && !(gameMode === 'echo' && !modal) && (
         <footer className="app-footer">
           <span>© 2026 PlayGo</span>
           <span>Platform game multiplayer realtime bareng teman</span>
@@ -987,6 +1039,24 @@ export default function App() {
           !cropRequest &&
           !pwa.installGuide
         }
+      />
+      <EchoCampaignTour
+        enabled={
+          game.screen === 'home' &&
+          gameMode === 'hub' &&
+          !modal &&
+          !showWeeklyPromo &&
+          !verifyEmailModal &&
+          !profileUserId &&
+          !cropRequest &&
+          !pwa.installGuide
+        }
+        isLoggedIn={Boolean(auth.currentUser)}
+        onTryEcho={() => {
+          sound.playClick();
+          if (auth.currentUser) navigateTo({ mode: 'echo' });
+          else navigateTo({ modal: 'auth' });
+        }}
       />
       <SocialOnboardingTour
         enabled={

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import Icon from './Icon';
 import { isNotificationPromptResolved, NOTIF_PROMPT_RESOLVED_EVENT } from '../notifications';
+import { isEchoCampaignDone, ECHO_CAMPAIGN_DONE_EVENT } from './EchoCampaignTour';
 import { sound } from '../sound';
 import { storage } from '../storage';
 
@@ -71,6 +72,7 @@ function computeCardPosition(rect) {
 export default function SocialOnboardingTour({ enabled }) {
   const [done, setDone] = useState(() => storage.get(TOUR_STORAGE_KEY) === '1');
   const [notifResolved, setNotifResolved] = useState(isNotificationPromptResolved);
+  const [echoCampaignDone, setEchoCampaignDone] = useState(isEchoCampaignDone);
   const [active, setActive] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [spotRect, setSpotRect] = useState(null);
@@ -78,19 +80,24 @@ export default function SocialOnboardingTour({ enabled }) {
   // Pantau penyelesaian pop up notifikasi (izinkan, tolak, atau tutup) agar stepper tampil setelahnya
   useEffect(() => {
     if (done) return undefined;
-    const sync = () => setNotifResolved(isNotificationPromptResolved());
+    const sync = () => {
+      setNotifResolved(isNotificationPromptResolved());
+      setEchoCampaignDone(isEchoCampaignDone());
+    };
     sync();
     window.addEventListener('focus', sync);
     window.addEventListener(NOTIF_PROMPT_RESOLVED_EVENT, sync);
+    window.addEventListener(ECHO_CAMPAIGN_DONE_EVENT, sync);
     document.addEventListener('visibilitychange', sync);
     return () => {
       window.removeEventListener('focus', sync);
       window.removeEventListener(NOTIF_PROMPT_RESOLVED_EVENT, sync);
+      window.removeEventListener(ECHO_CAMPAIGN_DONE_EVENT, sync);
       document.removeEventListener('visibilitychange', sync);
     };
   }, [done]);
 
-  const canShow = !done && enabled && notifResolved;
+  const canShow = !done && enabled && notifResolved && echoCampaignDone;
 
   useEffect(() => {
     if (!canShow) {

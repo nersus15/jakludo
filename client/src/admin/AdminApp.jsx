@@ -152,7 +152,11 @@ export default function AdminApp() {
   }
 
   const currentModMeta = ADMIN_MODULES.find(m => m.id === activeModule) || ADMIN_MODULES[0];
-  const groups = ['Operasional Inti', 'Game Management', 'Modul Berikutnya'];
+  const baseGroups = ['Operasional Inti', 'Game Management', 'Modul Berikutnya'];
+  const groups = [
+    ...baseGroups,
+    ...ADMIN_MODULES.map(m => m.group).filter(g => g && !baseGroups.includes(g))
+  ].filter((g, idx, arr) => arr.indexOf(g) === idx);
 
   return (
     <div className="adm-shell">

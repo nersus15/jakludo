@@ -50,6 +50,7 @@ export default function OverviewModule({ onNavigate, onToast }) {
   const users = data?.usersSummary || {};
   const rooms = data?.roomsSummary || {};
   const finance = data?.financeSummary || {};
+  const feedback = data?.feedbackSummary || {};
   const health = data?.serverHealth || {};
   const dailyRevenue = finance.recentDailyRevenue || [];
   const maxDaily = Math.max(1, ...dailyRevenue.map(d => Number(d.revenueIdr || 0)));
@@ -105,6 +106,24 @@ export default function OverviewModule({ onNavigate, onToast }) {
           icon="layers"
           tone={finance.pendingOrdersCount > 0 ? 'warning' : 'neutral'}
         />
+      </section>
+
+      {/* Ringkasan Rating & Ulasan Pemain */}
+      <section className="adm-card adm-banner-split" aria-label="Ringkasan Rating & Ulasan Pemain">
+        <div>
+          <h3 style={{ margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AdminIcon name="star" size={18} />
+            <span>Rating &amp; Ulasan Pemain</span>
+          </h3>
+          <p className="adm-muted" style={{ margin: 0 }}>
+            Rata-rata: <strong>{feedback.total > 0 ? `${feedback.averageRating} ★` : '—'}</strong>
+            {' · '}Total: <strong>{formatNumber(feedback.total || 0)}</strong> ulasan
+            {' · '}Belum dibaca: <strong>{formatNumber(feedback.newCount || 0)}</strong>
+          </p>
+        </div>
+        <button type="button" className="adm-btn adm-btn--primary adm-btn--sm" onClick={() => onNavigate('feedback')}>
+          Kelola Rating &amp; Ulasan →
+        </button>
       </section>
 
       {/* Grid Dua Kolom: Distribusi Room + Grafik Pendapatan 7 Hari */}

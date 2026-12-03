@@ -45,6 +45,15 @@ export const ADMIN_MODULES = [
     ready: true
   },
   {
+    id: 'feedback',
+    path: '/admin/feedback',
+    group: 'Operasional Inti',
+    label: 'Rating & Ulasan',
+    subtitle: 'Kelola rating bintang 1-5, saran & kritik pemain secara realtime, serta broadcast email ulasan',
+    icon: 'star',
+    ready: true
+  },
+  {
     id: 'weekly-rewards',
     path: '/admin/weekly-rewards',
     group: 'Game Management',
@@ -60,15 +69,6 @@ export const ADMIN_MODULES = [
     label: 'ECHO Companion',
     subtitle: 'Kelola Spesies Echo, Lokasi Eksplorasi, Material, Toko Kosmetik, Memori & Analitik',
     icon: 'gift',
-    ready: true
-  },
-  {
-    id: 'feedback',
-    path: '/admin/feedback',
-    group: 'Operations',
-    label: 'Rating & Masukan',
-    subtitle: 'Pantau rating bintang 1-5 serta saran dan kritik pemain secara realtime',
-    icon: 'star',
     ready: true
   },
   {

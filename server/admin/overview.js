@@ -6,6 +6,7 @@ const { collectAllActiveRooms, summarizeActiveRooms } = require('./rooms');
 const { buildUnifiedOrders, computeFinanceSummary } = require('./finance');
 const { computeUsersSummary } = require('./users');
 const emailQueue = require('../email/queue');
+const feedbackStore = require('../feedback/store');
 
 function registerAdminOverviewRoutes(router) {
   router.get('/admin/overview', asyncRoute(async (req, res) => {
@@ -17,12 +18,20 @@ function registerAdminOverviewRoutes(router) {
     const ordersList = buildUnifiedOrders();
     const financeSummary = computeFinanceSummary(ordersList);
     const usersSummary = computeUsersSummary();
+    const feedbackSummary = await feedbackStore.getSummary().catch(() => ({
+      total: 0,
+      averageRating: 0,
+      newCount: 0,
+      withCommentCount: 0,
+      distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+    }));
 
     res.json({
       success: true,
       usersSummary,
       roomsSummary,
       financeSummary,
+      feedbackSummary,
       emailSummary: emailQueue.getSummary(),
       recentOrders: ordersList.slice(0, 8),
       recentRooms: roomsList.slice(0, 6),

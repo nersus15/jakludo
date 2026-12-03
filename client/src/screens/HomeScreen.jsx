@@ -277,6 +277,7 @@ export default function HomeScreen({
   onOpenLeaderboard,
   onOpenWeeklyRewards,
   onOpenMonsterQuiz,
+  onOpenFeedback,
   onInstall
 }) {
   const [wrSummaryLocal, setWrSummaryLocal] = React.useState(null);
@@ -775,6 +776,27 @@ export default function HomeScreen({
 
       {/* Papan Peringkat Global PlayGo */}
       <GlobalLeaderboardSection onOpenLeaderboard={onOpenLeaderboard} />
+
+      {/* Tombol permanen Saran, Kritik & Rating Bintang */}
+      {onOpenFeedback && (
+        <section className="home__feedback" aria-label="Saran dan Kritik PlayGo">
+          <div className="home__feedback-card">
+            <div className="home__feedback-copy">
+              <h3 className="home__feedback-title">Punya Saran atau Kritik untuk PlayGo?</h3>
+              <p className="home__feedback-desc">
+                Bagikan rating bintang dan masukanmu kapan saja agar game PlayGo makin seru!
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn--secondary home__feedback-btn"
+              onClick={onOpenFeedback}
+            >
+              ⭐ Beri Rating &amp; Saran Kritik
+            </button>
+          </div>
+        </section>
+      )}
 
       <section aria-label="Akses Peringkat & PWA">
         <PlatformLinks

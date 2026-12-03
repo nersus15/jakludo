@@ -39,6 +39,7 @@ export default function EchoRunnerGame({
   soundEnabled = true,
   playCooldownSec = 0,
   onClaimScore,
+  onGameFinished,
   onClose
 }) {
   const boxRef = useRef(null);
@@ -182,6 +183,7 @@ export default function EchoRunnerGame({
         saveBestScore(nextBest);
         return nextBest;
       });
+      onGameFinished?.('echo_runner');
       if (!onClaimScore || playCooldownSec > 0) return;
 
       setClaiming(true);
@@ -194,7 +196,7 @@ export default function EchoRunnerGame({
         setClaiming(false);
       }
     },
-    [onClaimScore, playCooldownSec]
+    [onClaimScore, onGameFinished, playCooldownSec]
   );
 
   const finishRunRef = useRef(finishRun);

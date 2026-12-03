@@ -33,7 +33,8 @@ export default function EchoScreen({
   onUpdateUser,
   onBackToMenu,
   onOpenAuth,
-  onOpenShop
+  onOpenShop,
+  onGameFinished
 }) {
   const [tab, setTab] = useState('home');
   const [loading, setLoading] = useState(true);
@@ -651,6 +652,7 @@ export default function EchoScreen({
                 onGoExplore={() => setTab('explore')}
                 onClaimExploration={handleClaimExploration}
                 onClaimReward={handleClaimReward}
+                onGameFinished={onGameFinished}
                 busyAction={busyKey}
               />
             )}

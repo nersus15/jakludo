@@ -15,6 +15,7 @@ const { registerSnakesRoutes } = require('../snakes/routes');
 const { registerEconomyRoutes } = require('../economy/routes');
 const { registerWeeklyRewardsRoutes } = require('../weeklyRewards/routes');
 const { registerEchoRoutes } = require('../echo/routes');
+const { registerFeedbackRoutes } = require('../feedback/routes');
 const { registerAdminRoutes } = require('../admin/routes');
 const { recordAdminAudit } = require('../admin/middleware');
 const quizEngine = require('../quiz/engine');
@@ -964,6 +965,7 @@ function createApiRouter() {
   registerEconomyRoutes(api);
   registerWeeklyRewardsRoutes(api);
   registerEchoRoutes(api);
+  registerFeedbackRoutes(api);
   registerAdminRoutes(api);
 
   // RFC 8058 One-Click Unsubscribe untuk email informasi/event PlayGo

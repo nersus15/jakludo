@@ -63,6 +63,15 @@ export const ADMIN_MODULES = [
     ready: true
   },
   {
+    id: 'feedback',
+    path: '/admin/feedback',
+    group: 'Operations',
+    label: 'Rating & Masukan',
+    subtitle: 'Pantau rating bintang 1-5 serta saran dan kritik pemain secara realtime',
+    icon: 'star',
+    ready: true
+  },
+  {
     id: 'catalog',
     path: '/admin/catalog',
     group: 'Modul Berikutnya',

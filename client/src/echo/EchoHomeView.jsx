@@ -62,6 +62,7 @@ export default function EchoHomeView({
   onGoExplore,
   onClaimExploration,
   onClaimReward,
+  onGameFinished,
   busyAction = ''
 }) {
   const [speechBubble, setSpeechBubble] = useState(
@@ -817,6 +818,7 @@ export default function EchoHomeView({
             soundEnabled={soundEnabled}
             playCooldownSec={Number(cooldowns.play || 0)}
             onClaimScore={handleRunnerClaimScore}
+            onGameFinished={onGameFinished}
             onClose={() => setShowRunnerModal(false)}
           />
         </div>
@@ -843,6 +845,7 @@ export default function EchoHomeView({
             onClearPendingRaceCode={onClearPendingRaceCode}
             playCooldownSec={Number(cooldowns.play || 0)}
             onClaimScore={handleRunnerClaimScore}
+            onGameFinished={onGameFinished}
             onClose={() => setShowRaceModal(false)}
           />
         </div>

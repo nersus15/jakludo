@@ -345,7 +345,7 @@ async function processJob(job) {
         'List-Unsubscribe': `<mailto:no-reply@${senderDomain}?subject=unsubscribe>, <${unsubUrl}>`,
         'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
       };
-    } else if (job.type === 'echo_launch_campaign') {
+    } else if (job.type === 'echo_launch_campaign' || job.type === 'feedback_request_campaign') {
       extraHeaders = {
         'Auto-Submitted': 'no'
       };

@@ -12,6 +12,7 @@ const snakesEngine = require('../snakes/engine');
 const snakesStore = require('../snakes/store');
 const echoRaceEngine = require('../echo/raceEngine');
 const adminSpectator = require('../admin/spectator');
+const feedbackStore = require('../feedback/store');
 const { createLimiter } = require('../lib/limiter');
 const { EMOJIS, MAX_CHATS } = require('../game/config');
 
@@ -74,6 +75,7 @@ function readTarget(payload) {
 
 function registerSocketHandlers(io) {
   echoRaceEngine.init(io);
+  feedbackStore.init(io);
   io.on('connection', socket => {
     const connectedAt = Date.now();
     const currentRoom = () => store.rooms.get(socket.data.room);
@@ -842,6 +844,24 @@ function registerSocketHandlers(io) {
 
     on(socket, 'admin:watch:leave', (_payload, cb) => {
       adminSpectator.handleWatchLeave(socket, cb);
+    });
+
+    // Subscribe realtime stream Rating & Saran/Kritik khusus Admin CMS
+    on(socket, 'admin:feedback:subscribe', async (payload, cb) => {
+      const token = String(payload?.token || socket.handshake?.auth?.token || '').trim();
+      const user = token ? db.getUserByToken(token) : null;
+      if (!user || !db.isUserAdmin(user)) {
+        if (typeof cb === 'function') cb({ ok: false, error: 'Akses ditolak: khusus admin.' });
+        return;
+      }
+      socket.join(feedbackStore.ADMIN_FEEDBACK_ROOM);
+      const summary = await feedbackStore.getSummary().catch(() => null);
+      if (typeof cb === 'function') cb({ ok: true, summary });
+    });
+
+    on(socket, 'admin:feedback:unsubscribe', (_payload, cb) => {
+      socket.leave(feedbackStore.ADMIN_FEEDBACK_ROOM);
+      if (typeof cb === 'function') cb({ ok: true });
     });
 
     socket.on('disconnect', reason => {

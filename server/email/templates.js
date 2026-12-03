@@ -566,6 +566,80 @@ const TEMPLATES = {
     ].join('\n');
 
     return { subject, html, text };
+  },
+
+  // Permintaan rating, kritik & saran game PlayGo (format surat personal ringan agar masuk Kotak Masuk Utama)
+  feedback_request_campaign(payload = {}) {
+    const greet = String(payload.recipientName || '').trim() || 'Pemain PlayGo';
+    const platformUrl = publicBaseUrl(payload.platformUrl);
+    const feedbackUrl = `${platformUrl}/?feedback=1`;
+    const subject =
+      sanitizeSubjectPart(payload.subject, 140) ||
+      'Boleh minta pendapatmu sebentar soal game PlayGo?';
+    const customIntro = String(payload.introText || '').trim();
+
+    const introHtml = customIntro
+      ? `<p style="margin:0 0 14px">${escapeHtml(customIntro)}</p>`
+      : `<p style="margin:0 0 14px">
+           Terima kasih sudah mampir dan bermain di <strong>PlayGo</strong>! Kami ingin terus membuat game seperti Ludo Nusantara, Monster Quiz, Catur Nusantara, Ular Tangga, dan ECHO: Your Little Friend jadi makin seru dan nyaman dimainkan.
+         </p>
+         <p style="margin:0 0 14px">
+           Kalau kamu punya waktu sekitar 30 detik, boleh bantu beri <strong>rating bintang (1–5)</strong> serta tuliskan <strong>kritik atau saranmu</strong> untuk PlayGo?
+         </p>`;
+
+    const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:24px 16px;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.65;color:#1f2937">
+  <div style="max-width:560px;margin:0 auto">
+    <p style="margin:0 0 14px">Halo ${escapeHtml(greet)},</p>
+    ${introHtml}
+    <p style="margin:0 0 14px">Kamu bisa ceritakan apa saja ke kami, misalnya:</p>
+    <ul style="margin:0 0 16px;padding-left:20px">
+      <li style="margin-bottom:6px">Kenyamanan dan kelancaran saat bermain di HP atau desktop.</li>
+      <li style="margin-bottom:6px">Ide fitur, mode permainan, atau mini-game baru yang kamu inginkan.</li>
+      <li>Kritik maupun kendala apa pun yang sempat kamu temui di dalam game.</li>
+    </ul>
+    <p style="margin:0 0 16px">
+      Kamu bisa langsung mengisi rating &amp; masukan lewat halaman resmi PlayGo di sini:<br>
+      <a href="${escapeHtml(feedbackUrl)}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;text-decoration:underline">${escapeHtml(feedbackUrl)}</a>
+    </p>
+    <p style="margin:0 0 14px">
+      Setiap masukanmu akan langsung kami baca. Kamu juga boleh langsung membalas email ini jika lebih nyaman cerita di sini.
+    </p>
+    <p style="margin:0;color:#4b5563">
+      Salam hangat,<br>
+      Tim PlayGo
+    </p>
+  </div>
+</body>
+</html>`;
+
+    const text = [
+      `Halo ${greet},`,
+      '',
+      customIntro ||
+        'Terima kasih sudah mampir dan bermain di PlayGo! Kami ingin terus membuat Ludo Nusantara, Monster Quiz, Catur Nusantara, Ular Tangga, dan ECHO: Your Little Friend jadi makin seru. Kalau ada waktu sekitar 30 detik, boleh bantu beri rating bintang (1-5) serta tulis kritik atau saranmu?',
+      '',
+      'Kamu bisa ceritakan apa saja ke kami, misalnya:',
+      '- Kenyamanan dan kelancaran saat bermain di HP atau desktop.',
+      '- Ide fitur, mode permainan, atau mini-game baru yang kamu inginkan.',
+      '- Kritik maupun kendala apa pun yang sempat kamu temui di dalam game.',
+      '',
+      'Isi rating & masukan langsung di sini:',
+      feedbackUrl,
+      '',
+      'Setiap masukanmu akan langsung kami baca. Kamu juga boleh membalas email ini secara langsung.',
+      '',
+      'Salam hangat,',
+      'Tim PlayGo'
+    ].join('\n');
+
+    return { subject, html, text };
   }
 };
 

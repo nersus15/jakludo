@@ -20,6 +20,7 @@ const emailQueue = require('./queue');
 const emailNotifications = require('./notifications');
 const emailUnsubscribe = require('./unsubscribe');
 const wrSeeder = require('../weeklyRewards/seeder');
+const feedbackStore = require('../feedback/store');
 
 test.after(() => {
   emailQueue.resetForTests();
@@ -543,4 +544,93 @@ test('template email_verification & sendAccountVerificationEmail mengirim email 
   assert.equal(mail.headers['Auto-Submitted'], 'auto-generated');
   assert.equal(mail.headers.Precedence, undefined);
   assert.equal(mail.headers['List-Unsubscribe'], undefined);
+});
+
+test('template feedback_request_campaign dan enqueueFeedbackRequestBlast mendukung Primary Inbox, excludeSubmitted & dedupe', async () => {
+  emailQueue.resetForTests();
+  emailUnsubscribe.resetForTests();
+  feedbackStore.resetLocalCacheForTest();
+
+  const rendered = templates.renderEmail('feedback_request_campaign', {
+    recipientName: 'Siti <PlayGo>',
+    subject: 'Yuk beri rating PlayGo!',
+    introText: 'Pendapatmu bantu kami berkembang.'
+  });
+  assert.equal(rendered.subject, 'Yuk beri rating PlayGo!');
+  assert.ok(!rendered.html.includes('<PlayGo>'));
+  assert.ok(rendered.html.includes('Siti &lt;PlayGo&gt;'));
+  assert.ok(rendered.html.includes('https://playgo.devgate.my.id/?feedback=1'));
+  assert.ok(rendered.text.includes('https://playgo.devgate.my.id/?feedback=1'));
+
+  const regAlready = await db.registerUser({
+    username: 'fb_done',
+    email: 'fb_done@playgo.test',
+    password: 'Password#123',
+    name: 'Sudah Isi'
+  });
+  const uAlready = regAlready.user;
+  const regFresh = await db.registerUser({
+    username: 'fb_fresh',
+    email: 'fb_fresh@playgo.test',
+    password: 'Password#123',
+    name: 'Belum Isi'
+  });
+  const uFresh = regFresh.user;
+  await feedbackStore.createFeedback({
+    userId: uAlready.id,
+    playerName: uAlready.name,
+    playerEmail: uAlready.email,
+    isGuest: false,
+    rating: 5,
+    comment: 'Sudah pernah isi'
+  });
+
+  // 1. Dry run blast dengan excludeSubmitted
+  const dry = await emailNotifications.enqueueFeedbackRequestBlast({
+    campaignKey: 'fb_v1',
+    excludeSubmitted: true,
+    dryRun: true
+  });
+  assert.equal(dry.dryRun, true);
+  assert.ok(dry.skippedAlreadySubmitted >= 1);
+  assert.ok(dry.preview.html.includes('?feedback=1'));
+
+  // 2. Test email tidak membawa Precedence: bulk maupun List-Unsubscribe agar masuk Primary Inbox
+  const testSend = await emailNotifications.enqueueFeedbackRequestBlast({
+    campaignKey: 'fb_v1',
+    testEmail: 'qa_fb@playgo.test',
+    dryRun: false
+  });
+  assert.equal(testSend.enqueued, 1);
+
+  emailQueue.startWorker();
+  await emailQueue.waitUntilIdle(1500);
+  const qaMail = transport.memoryOutbox.find(m => m.to === 'qa_fb@playgo.test');
+  assert.ok(qaMail);
+  assert.equal(qaMail.headers['Auto-Submitted'], 'no');
+  assert.equal(qaMail.headers.Precedence, undefined);
+  assert.equal(qaMail.headers['List-Unsubscribe'], undefined);
+
+  // 3. Blast ke semua user dengan excludeSubmitted: true lalu pastikan dedupe pada pemanggilan kedua
+  const blast1 = await emailNotifications.enqueueFeedbackRequestBlast({
+    campaignKey: 'fb_v1',
+    excludeSubmitted: true,
+    dryRun: false,
+    paceMs: 0
+  });
+  assert.ok(blast1.enqueued >= 1);
+  assert.ok(blast1.skippedAlreadySubmitted >= 1);
+
+  const blast2 = await emailNotifications.enqueueFeedbackRequestBlast({
+    campaignKey: 'fb_v1',
+    excludeSubmitted: true,
+    dryRun: false,
+    paceMs: 0
+  });
+  assert.equal(blast2.enqueued, 0);
+
+  await emailQueue.waitUntilIdle(1500);
+  const sentTo = new Set(transport.memoryOutbox.map(m => m.to));
+  assert.equal(sentTo.has(uFresh.email), true);
+  assert.equal(sentTo.has(uAlready.email), false);
 });

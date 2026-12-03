@@ -8,6 +8,7 @@ const { registerAdminFinanceRoutes } = require('./finance');
 const { registerAdminEmailQueueRoutes } = require('./emailQueue');
 const { registerAdminWeeklyRewardsRoutes } = require('./weeklyRewards');
 const { registerAdminEchoRoutes } = require('./echo');
+const { registerAdminFeedbackRoutes } = require('./feedback');
 
 function registerAdminRoutes(api) {
   const router = express.Router();
@@ -19,6 +20,7 @@ function registerAdminRoutes(api) {
   registerAdminEmailQueueRoutes(router);
   registerAdminWeeklyRewardsRoutes(router);
   registerAdminEchoRoutes(router);
+  registerAdminFeedbackRoutes(router);
 
   api.use(router);
 }

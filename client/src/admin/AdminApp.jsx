@@ -11,6 +11,7 @@ import FinanceModule from './modules/FinanceModule';
 import EmailQueueModule from './modules/EmailQueueModule';
 import WeeklyRewardsModule from './modules/WeeklyRewardsModule';
 import EchoAdminModule from './modules/EchoAdminModule';
+import FeedbackModule from './modules/FeedbackModule';
 import playgoLogo from '../assets/playgo-logo-sm.webp';
 
 function getSavedTheme() {
@@ -257,6 +258,7 @@ export default function AdminApp() {
           {activeModule === 'email-queue' && <EmailQueueModule onToast={pushToast} />}
           {activeModule === 'weekly-rewards' && <WeeklyRewardsModule onToast={pushToast} />}
           {activeModule === 'echo' && <EchoAdminModule onToast={pushToast} />}
+          {activeModule === 'feedback' && <FeedbackModule onToast={pushToast} />}
         </main>
       </div>
 

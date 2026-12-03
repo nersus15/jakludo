@@ -167,12 +167,14 @@ export default function EchoCarRaceGame({
   onClearPendingRaceCode,
   playCooldownSec = 0,
   onClaimScore,
+  onGameFinished,
   onClose
 }) {
   const boxRef = useRef(null);
   const canvasRef = useRef(null);
   const rafRef = useRef(null);
   const rewardSubmittedRef = useRef(false);
+  const feedbackNotifiedRef = useRef(false);
   const dragRef = useRef({ active: false, pointerId: null });
   const lastDragEmitRef = useRef(0);
   const heldKeysRef = useRef({ left: false, right: false });
@@ -419,6 +421,18 @@ export default function EchoCarRaceGame({
     const id = setInterval(tick, 120);
     return () => clearInterval(id);
   }, [room?.phase, room?.countdownEndsAt, soundEnabled]);
+
+  // Beri tahu parent sekali saat balapan selesai (untuk modal rating/saran 1x)
+  useEffect(() => {
+    if (room?.phase === 'lobby' || room?.phase === 'countdown') {
+      feedbackNotifiedRef.current = false;
+      return;
+    }
+    if (room?.phase === 'finished' && !feedbackNotifiedRef.current) {
+      feedbackNotifiedRef.current = true;
+      onGameFinished?.('echo_car_race');
+    }
+  }, [room?.phase, onGameFinished]);
 
   // Auto-submit skor kebahagiaan ECHO saat balapan selesai
   useEffect(() => {

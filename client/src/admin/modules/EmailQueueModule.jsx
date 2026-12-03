@@ -13,7 +13,8 @@ const TYPE_LABELS = {
   friend_accepted: 'Pertemanan Diterima',
   email_verification: 'Verifikasi Akun',
   weekly_rewards_campaign: 'Email Blast Weekly Rewards',
-  echo_launch_campaign: 'Broadcast Game ECHO'
+  echo_launch_campaign: 'Broadcast Game ECHO',
+  feedback_request_campaign: 'Broadcast Rating & Masukan'
 };
 
 const STATUS_LABELS = {
@@ -359,6 +360,7 @@ export default function EmailQueueModule({ onToast }) {
               <option value="email_verification">Verifikasi Akun</option>
               <option value="weekly_rewards_campaign">Email Blast Weekly Rewards</option>
               <option value="echo_launch_campaign">Broadcast Game ECHO</option>
+              <option value="feedback_request_campaign">Broadcast Rating &amp; Masukan</option>
             </select>
 
             <div className="adm-search-box">

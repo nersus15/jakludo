@@ -25,6 +25,51 @@ const VALID_STATUSES = new Set(['new', 'read', 'resolved']);
 let ioRef = null;
 const records = new Map(); // id -> feedback object
 let localLoaded = false;
+let ensuredPoolRef = null;
+let ensureTablePromise = null;
+
+async function ensurePgTable(pool) {
+  if (!pool) return;
+  if (ensuredPoolRef === pool && ensureTablePromise) {
+    return ensureTablePromise;
+  }
+  ensuredPoolRef = pool;
+  ensureTablePromise = (async () => {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS player_feedback (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NULL,
+        player_name TEXT NOT NULL DEFAULT 'Tamu PlayGo',
+        player_email TEXT NOT NULL DEFAULT '',
+        is_guest BOOLEAN NOT NULL DEFAULT FALSE,
+        rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+        comment TEXT NOT NULL DEFAULT '',
+        game_type TEXT NOT NULL DEFAULT 'general',
+        source TEXT NOT NULL DEFAULT 'home_button',
+        status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'read', 'resolved')),
+        admin_note TEXT NOT NULL DEFAULT '',
+        created_at BIGINT NOT NULL,
+        updated_at BIGINT NOT NULL
+      )
+    `);
+    await pool.query(
+      'CREATE INDEX IF NOT EXISTS idx_player_feedback_created_at ON player_feedback (created_at DESC)'
+    );
+    await pool.query(
+      'CREATE INDEX IF NOT EXISTS idx_player_feedback_user_id ON player_feedback (user_id)'
+    );
+    await pool.query(
+      'CREATE INDEX IF NOT EXISTS idx_player_feedback_status_created ON player_feedback (status, created_at DESC)'
+    );
+  })().catch(err => {
+    if (ensuredPoolRef === pool) {
+      ensuredPoolRef = null;
+      ensureTablePromise = null;
+    }
+    throw err;
+  });
+  return ensureTablePromise;
+}
 
 function init(io) {
   ioRef = io || null;
@@ -65,6 +110,8 @@ function persistLocal() {
 function resetLocalCacheForTest() {
   records.clear();
   localLoaded = false;
+  ensuredPoolRef = null;
+  ensureTablePromise = null;
 }
 
 function sanitizeGameType(value) {
@@ -142,8 +189,10 @@ async function createFeedback(input = {}) {
     updatedAt: now
   });
 
-  if (db.getPool()) {
-    await db.execPg(
+  const pool = db.getPool();
+  if (pool) {
+    await ensurePgTable(pool);
+    await pool.query(
       `INSERT INTO player_feedback (
          id, user_id, player_name, player_email, is_guest, rating, comment,
          game_type, source, status, admin_note, created_at, updated_at
@@ -177,8 +226,10 @@ async function createFeedback(input = {}) {
 async function hasUserSubmitted(userId) {
   if (!userId) return false;
   const uid = String(userId);
-  if (db.getPool()) {
-    const res = await db.queryPg(
+  const pool = db.getPool();
+  if (pool) {
+    await ensurePgTable(pool);
+    const res = await pool.query(
       'SELECT COUNT(*)::int AS cnt FROM player_feedback WHERE user_id = $1',
       [uid]
     );
@@ -220,8 +271,10 @@ function computeSummary(items) {
 }
 
 async function getSummary() {
-  if (db.getPool()) {
-    const res = await db.queryPg(
+  const pool = db.getPool();
+  if (pool) {
+    await ensurePgTable(pool);
+    const res = await pool.query(
       `SELECT rating, status, comment FROM player_feedback`
     );
     const all = (res?.rows || []).map(row => ({
@@ -244,8 +297,10 @@ async function listFeedback({ status = '', rating = 0, gameType = '', search = '
   const safeOffset = Math.max(0, Number(offset) || 0);
 
   let allItems = [];
-  if (db.getPool()) {
-    const res = await db.queryPg(
+  const pool = db.getPool();
+  if (pool) {
+    await ensurePgTable(pool);
+    const res = await pool.query(
       `SELECT id, user_id, player_name, player_email, is_guest, rating, comment,
               game_type, source, status, admin_note, created_at, updated_at
        FROM player_feedback
@@ -283,8 +338,10 @@ async function updateFeedback(id, patch = {}) {
   if (!cleanId) return { error: 'ID feedback tidak valid.' };
 
   let existing = null;
-  if (db.getPool()) {
-    const res = await db.queryPg(
+  const pool = db.getPool();
+  if (pool) {
+    await ensurePgTable(pool);
+    const res = await pool.query(
       `SELECT id, user_id, player_name, player_email, is_guest, rating, comment,
               game_type, source, status, admin_note, created_at, updated_at
        FROM player_feedback WHERE id = $1 LIMIT 1`,
@@ -314,8 +371,8 @@ async function updateFeedback(id, patch = {}) {
     updatedAt: now
   };
 
-  if (db.getPool()) {
-    await db.execPg(
+  if (pool) {
+    await pool.query(
       `UPDATE player_feedback SET status = $2, admin_note = $3, updated_at = $4 WHERE id = $1`,
       [cleanId, updated.status, updated.adminNote, updated.updatedAt]
     );
@@ -333,8 +390,10 @@ async function deleteFeedback(id) {
   if (!cleanId) return { error: 'ID feedback tidak valid.' };
 
   let removed = null;
-  if (db.getPool()) {
-    const res = await db.queryPg(
+  const pool = db.getPool();
+  if (pool) {
+    await ensurePgTable(pool);
+    const res = await pool.query(
       `DELETE FROM player_feedback WHERE id = $1 RETURNING id`,
       [cleanId]
     );

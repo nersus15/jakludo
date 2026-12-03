@@ -257,3 +257,117 @@ test('Alur status 1x user login, akses Admin CMS 403/200, dan event realtime Soc
   assert.equal(blastTest.data.mode, 'test');
   assert.equal(blastTest.data.enqueued, 1);
 });
+
+test('PostgreSQL pool path memakai pool.query & auto-DDL player_feedback tanpa error', async () => {
+  const feedbackStore = require('./store');
+  const origGetPool = db.getPool;
+  const rows = [];
+  let ddlCount = 0;
+
+  const fakePool = {
+    async query(sql, params = []) {
+      const normalized = String(sql || '').trim().toUpperCase();
+      if (normalized.startsWith('CREATE TABLE IF NOT EXISTS PLAYER_FEEDBACK')) {
+        ddlCount += 1;
+        return { rows: [] };
+      }
+      if (normalized.startsWith('CREATE INDEX IF NOT EXISTS')) {
+        return { rows: [] };
+      }
+      if (normalized.startsWith('INSERT INTO PLAYER_FEEDBACK')) {
+        rows.push({
+          id: params[0],
+          user_id: params[1],
+          player_name: params[2],
+          player_email: params[3],
+          is_guest: params[4],
+          rating: params[5],
+          comment: params[6],
+          game_type: params[7],
+          source: params[8],
+          status: params[9],
+          admin_note: params[10],
+          created_at: params[11],
+          updated_at: params[12]
+        });
+        return { rows: [] };
+      }
+      if (normalized.startsWith('SELECT COUNT(*)::INT AS CNT FROM PLAYER_FEEDBACK')) {
+        const cnt = rows.filter(r => r.user_id === params[0]).length;
+        return { rows: [{ cnt }] };
+      }
+      if (normalized.startsWith('SELECT RATING, STATUS, COMMENT FROM PLAYER_FEEDBACK')) {
+        return { rows: rows.map(r => ({ rating: r.rating, status: r.status, comment: r.comment })) };
+      }
+      if (normalized.startsWith('DELETE FROM PLAYER_FEEDBACK')) {
+        const idx = rows.findIndex(r => r.id === params[0]);
+        if (idx < 0) return { rows: [] };
+        const [removed] = rows.splice(idx, 1);
+        return { rows: [{ id: removed.id }] };
+      }
+      if (normalized.includes('FROM PLAYER_FEEDBACK WHERE ID = $1')) {
+        const found = rows.find(r => r.id === params[0]);
+        return { rows: found ? [found] : [] };
+      }
+      if (normalized.includes('FROM PLAYER_FEEDBACK')) {
+        const sorted = [...rows].sort((a, b) => Number(b.created_at) - Number(a.created_at));
+        return { rows: sorted };
+      }
+      if (normalized.startsWith('UPDATE PLAYER_FEEDBACK')) {
+        const idx = rows.findIndex(r => r.id === params[0]);
+        if (idx >= 0) {
+          rows[idx].status = params[1];
+          rows[idx].admin_note = params[2];
+          rows[idx].updated_at = params[3];
+        }
+        return { rows: [] };
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    }
+  };
+
+  feedbackStore.resetLocalCacheForTest();
+  db.getPool = () => fakePool;
+  try {
+    const created = await feedbackStore.createFeedback({
+      userId: 'u_pg_1',
+      playerName: 'Pemain PG',
+      playerEmail: 'pg@playgo.test',
+      isGuest: false,
+      rating: 5,
+      comment: 'Mantap di production!',
+      gameType: 'echo',
+      source: 'home_button'
+    });
+    assert.ok(created.item?.id);
+    assert.equal(ddlCount, 1);
+
+    const submitted = await feedbackStore.hasUserSubmitted('u_pg_1');
+    assert.equal(submitted, true);
+
+    const summary = await feedbackStore.getSummary();
+    assert.equal(summary.total, 1);
+    assert.equal(summary.averageRating, 5);
+    assert.equal(ddlCount, 1, 'DDL CREATE TABLE harus idempoten 1x per pool');
+
+    const listed = await feedbackStore.listFeedback();
+    assert.equal(listed.items.length, 1);
+    assert.equal(listed.items[0].id, created.item.id);
+
+    const updated = await feedbackStore.updateFeedback(created.item.id, {
+      status: 'resolved',
+      adminNote: 'Sudah dicek di PG'
+    });
+    assert.equal(updated.item.status, 'resolved');
+    assert.equal(updated.item.adminNote, 'Sudah dicek di PG');
+
+    const deleted = await feedbackStore.deleteFeedback(created.item.id);
+    assert.equal(deleted.id, created.item.id);
+
+    const afterDelete = await feedbackStore.listFeedback();
+    assert.equal(afterDelete.items.length, 0);
+  } finally {
+    db.getPool = origGetPool;
+    feedbackStore.resetLocalCacheForTest();
+  }
+});

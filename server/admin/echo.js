@@ -3,6 +3,7 @@
 const express = require('express');
 const { requireAdmin, adminMutationLimiter, asyncRoute, recordAdminAudit } = require('./middleware');
 const echoStore = require('../echo/store');
+const emailNotifications = require('../email/notifications');
 
 function registerAdminEchoRoutes(router) {
   const adminRouter = express.Router();
@@ -151,6 +152,45 @@ function registerAdminEchoRoutes(router) {
       summary: `Menyimpan hadiah ECHO (${reward.rewardScope}): ${reward.title}`
     });
     res.json({ success: true, reward });
+  }));
+
+  adminRouter.post('/admin/echo/email-blast', adminMutationLimiter, asyncRoute(async (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    const {
+      dryRun = false,
+      testEmail = '',
+      campaignKey = 'echo_launch_v1',
+      customSubject = '',
+      customIntro = '',
+      paceMs
+    } = req.body || {};
+
+    const result = await emailNotifications.enqueueEchoLaunchBlast({
+      campaignKey,
+      customSubject,
+      customIntro,
+      triggeredBy: admin.username || admin.id,
+      dryRun: Boolean(dryRun),
+      testEmail,
+      paceMs
+    });
+
+    if (!result.dryRun) {
+      recordAdminAudit({
+        adminUser: admin,
+        action: result.mode === 'test' ? 'ECHO_EMAIL_TEST' : 'ECHO_EMAIL_BLAST',
+        targetType: 'echo_campaign',
+        targetId: result.campaignKey,
+        summary:
+          result.mode === 'test'
+            ? `Mengirim 1 email uji campaign ECHO (${result.campaignKey}) ke ${testEmail}`
+            : `Broadcast email pengenalan ECHO (${result.campaignKey}) ke ${result.enqueued} penerima baru`
+      });
+    }
+
+    res.json({ success: true, ...result });
   }));
 
   router.use(adminRouter);

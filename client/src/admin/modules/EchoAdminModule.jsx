@@ -6,7 +6,8 @@ const TABS = [
   { id: 'overview', label: 'Analitik & Pengaturan' },
   { id: 'species', label: 'Spesies & Lokasi' },
   { id: 'economy', label: 'Material, Resep & Toko' },
-  { id: 'memories', label: 'Memori & Hadiah' }
+  { id: 'memories', label: 'Memori & Hadiah' },
+  { id: 'broadcast', label: 'Broadcast Email' }
 ];
 
 export default function EchoAdminModule({ onToast }) {
@@ -98,6 +99,16 @@ export default function EchoAdminModule({ onToast }) {
     isActive: true
   });
 
+  const [blastForm, setBlastForm] = useState({
+    campaignKey: 'echo_launch_v1',
+    customSubject: 'Baru di PlayGo! Kenalan dengan ECHO: Your Little Friend',
+    customIntro: '',
+    testEmail: ''
+  });
+  const [blastPreview, setBlastPreview] = useState(null);
+  const [blastResult, setBlastResult] = useState(null);
+  const [blastBusy, setBlastBusy] = useState(false);
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
@@ -153,6 +164,69 @@ export default function EchoAdminModule({ onToast }) {
       onToast?.('error', err.message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleBlastDryRun = async () => {
+    setBlastBusy(true);
+    try {
+      const res = await adminApi.post('/api/admin/echo/email-blast', {
+        dryRun: true,
+        campaignKey: blastForm.campaignKey,
+        customSubject: blastForm.customSubject,
+        customIntro: blastForm.customIntro
+      });
+      setBlastPreview(res);
+      onToast?.('success', `Dry run selesai: ${res.eligibleCount || 0} penerima memenuhi syarat (${res.pendingToSend || 0} akan dikirim).`);
+    } catch (err) {
+      onToast?.('error', err.message);
+    } finally {
+      setBlastBusy(false);
+    }
+  };
+
+  const handleBlastTest = async () => {
+    const email = String(blastForm.testEmail || '').trim();
+    if (!email) {
+      onToast?.('error', 'Masukkan alamat email uji coba terlebih dahulu.');
+      return;
+    }
+    setBlastBusy(true);
+    try {
+      const res = await adminApi.post('/api/admin/echo/email-blast', {
+        dryRun: false,
+        testEmail: email,
+        campaignKey: blastForm.campaignKey,
+        customSubject: blastForm.customSubject,
+        customIntro: blastForm.customIntro
+      });
+      setBlastResult(res);
+      onToast?.('success', `Email uji coba diantrekan ke ${email}.`);
+    } catch (err) {
+      onToast?.('error', err.message);
+    } finally {
+      setBlastBusy(false);
+    }
+  };
+
+  const handleBlastAll = async () => {
+    if (!window.confirm(`Kirim email broadcast pengenalan ECHO ("${blastForm.campaignKey}") ke seluruh pengguna PlayGo yang memenuhi syarat?`)) {
+      return;
+    }
+    setBlastBusy(true);
+    try {
+      const res = await adminApi.post('/api/admin/echo/email-blast', {
+        dryRun: false,
+        campaignKey: blastForm.campaignKey,
+        customSubject: blastForm.customSubject,
+        customIntro: blastForm.customIntro
+      });
+      setBlastResult(res);
+      onToast?.('success', `Broadcast selesai diantrekan: ${res.enqueued || 0} email baru (${res.alreadyQueued || 0} sudah pernah dikirim).`);
+    } catch (err) {
+      onToast?.('error', err.message);
+    } finally {
+      setBlastBusy(false);
     }
   };
 
@@ -438,6 +512,114 @@ export default function EchoAdminModule({ onToast }) {
             </div>
             <button type="submit" className="adm-btn adm-btn--primary" disabled={busy}>Simpan Jadwal Hadiah</button>
           </form>
+        </div>
+      )}
+
+      {tab === 'broadcast' && (
+        <div className="adm-stack">
+          <div className="adm-card adm-stack">
+            <div>
+              <h3>Broadcast Email Campaign: ECHO: Your Little Friend</h3>
+              <p className="adm-muted" style={{ margin: '4px 0 0' }}>
+                Kirim email pengenalan game baru ECHO ke seluruh pemain PlayGo terdaftar (otomatis melewati akun bot, email tidak valid, opt-out, dan duplikat).
+              </p>
+            </div>
+
+            <div className="adm-form-grid">
+              <label>
+                <span>Campaign Key (untuk deduplikasi per gelombang)</span>
+                <input
+                  className="adm-input"
+                  value={blastForm.campaignKey}
+                  onChange={e => setBlastForm(f => ({ ...f, campaignKey: e.target.value }))}
+                  placeholder="echo_launch_v1"
+                />
+              </label>
+              <label>
+                <span>Email Uji Coba (opsional, untuk kirim 1 test email)</span>
+                <input
+                  type="email"
+                  className="adm-input"
+                  value={blastForm.testEmail}
+                  onChange={e => setBlastForm(f => ({ ...f, testEmail: e.target.value }))}
+                  placeholder="nama@email.com"
+                />
+              </label>
+              <label style={{ gridColumn: '1 / -1' }}>
+                <span>Subject Email</span>
+                <input
+                  className="adm-input"
+                  value={blastForm.customSubject}
+                  onChange={e => setBlastForm(f => ({ ...f, customSubject: e.target.value }))}
+                  placeholder="Baru di PlayGo! Kenalan dengan ECHO: Your Little Friend"
+                />
+              </label>
+              <label style={{ gridColumn: '1 / -1' }}>
+                <span>Paragraf Pembuka Kustom (kosongkan untuk memakai teks pengenalan bawaan)</span>
+                <textarea
+                  rows={3}
+                  className="adm-input"
+                  value={blastForm.customIntro}
+                  onChange={e => setBlastForm(f => ({ ...f, customIntro: e.target.value }))}
+                  placeholder="Contoh: Hai! Kini di PlayGo kamu sudah bisa memelihara ECHO dan balapan mobil berdua bareng teman..."
+                />
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <button type="button" className="adm-btn adm-btn--secondary" disabled={blastBusy} onClick={handleBlastDryRun}>
+                {blastBusy ? 'Memproses...' : 'Preview & Cek Penerima (Dry Run)'}
+              </button>
+              <button type="button" className="adm-btn adm-btn--secondary" disabled={blastBusy} onClick={handleBlastTest}>
+                Kirim Test Email
+              </button>
+              <button type="button" className="adm-btn adm-btn--primary" disabled={blastBusy} onClick={handleBlastAll}>
+                Broadcast ke Semua User
+              </button>
+            </div>
+          </div>
+
+          {(blastPreview || blastResult) && (
+            <div className="adm-kpi-grid">
+              <div className="adm-card">
+                <span className="adm-muted">Total Akun</span>
+                <strong style={{ fontSize: '1.3rem' }}>{(blastResult || blastPreview).totalUsers ?? 0}</strong>
+              </div>
+              <div className="adm-card">
+                <span className="adm-muted">Penerima Eligible</span>
+                <strong style={{ fontSize: '1.3rem' }}>{(blastResult || blastPreview).eligibleCount ?? 0}</strong>
+              </div>
+              <div className="adm-card">
+                <span className="adm-muted">{blastResult ? 'Berhasil Diantrekan' : 'Akan Dikirim'}</span>
+                <strong style={{ fontSize: '1.3rem' }}>
+                  {blastResult ? (blastResult.enqueued ?? 0) : (blastPreview?.pendingToSend ?? 0)}
+                </strong>
+              </div>
+              <div className="adm-card">
+                <span className="adm-muted">Sudah Pernah / Dilewati</span>
+                <strong style={{ fontSize: '1.1rem' }}>
+                  {(blastResult || blastPreview).alreadyQueued ?? 0} duplikat · {(blastResult || blastPreview).skippedOptOut ?? 0} opt-out · {(blastResult || blastPreview).skippedInvalid ?? 0} invalid
+                </strong>
+              </div>
+            </div>
+          )}
+
+          {blastPreview?.preview?.html && (
+            <div className="adm-card adm-stack">
+              <div>
+                <strong>Preview Email</strong>
+                <div className="adm-muted" style={{ marginTop: 4 }}>
+                  Subject: <strong>{blastPreview.preview.subject}</strong>
+                </div>
+              </div>
+              <iframe
+                title="Preview Email Campaign ECHO"
+                srcDoc={blastPreview.preview.html}
+                sandbox=""
+                style={{ width: '100%', height: 620, border: '1px solid #e2d9c8', borderRadius: 12, background: '#FFF8EF' }}
+              />
+            </div>
+          )}
         </div>
       )}
     </div>

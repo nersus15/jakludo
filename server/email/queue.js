@@ -333,7 +333,7 @@ async function processJob(job) {
 
   try {
     let extraHeaders = {};
-    if (job.type === 'weekly_rewards_campaign') {
+    if (job.type === 'weekly_rewards_campaign' || job.type === 'echo_launch_campaign') {
       const unsubscribe = require('./unsubscribe');
       const unsubUrl =
         job.payload?.unsubscribeUrl ||

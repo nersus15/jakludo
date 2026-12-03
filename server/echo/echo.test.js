@@ -523,3 +523,72 @@ test('ECHO Growth & Evolution: Tubuh membesar dan berevolusi bulan demi bulan hi
     err => err.status === 400
   );
 });
+
+test('ECHO Broadcast Email Campaign: Non-admin 403, Dry Run Preview, Test Email, Broadcast & Deduplikasi', async () => {
+  const player = await registerUser('echo_blast_player', false);
+  const admin = await registerUser('echo_blast_admin', true);
+
+  // Non-admin ditolak 403
+  const forbiddenRes = await apiJson('/api/admin/echo/email-blast', {
+    method: 'POST',
+    token: player.token,
+    body: { dryRun: true }
+  });
+  assert.equal(forbiddenRes.status, 403);
+
+  // Admin Dry Run mengembalikan jumlah eligible & HTML preview ECHO
+  const dryRes = await apiJson('/api/admin/echo/email-blast', {
+    method: 'POST',
+    token: admin.token,
+    body: { dryRun: true, campaignKey: 'echo_launch_qa_v1' }
+  });
+  assert.equal(dryRes.status, 200);
+  assert.equal(dryRes.data.dryRun, true);
+  assert.equal(dryRes.data.mode, 'blast');
+  assert.ok(dryRes.data.eligibleCount >= 2);
+  assert.ok(dryRes.data.preview.html.includes('ECHO: Your Little Friend'));
+  assert.ok(dryRes.data.preview.html.includes('?game=echo'));
+
+  // Test email ke 1 alamat uji
+  const testRes = await apiJson('/api/admin/echo/email-blast', {
+    method: 'POST',
+    token: admin.token,
+    body: {
+      dryRun: false,
+      testEmail: 'qa_echo_blast@playgo.test',
+      campaignKey: 'echo_launch_qa_v1',
+      paceMs: 0
+    }
+  });
+  assert.equal(testRes.status, 200);
+  assert.equal(testRes.data.mode, 'test');
+  assert.equal(testRes.data.enqueued, 1);
+
+  // Live broadcast pertama mengantrekan seluruh penerima eligible
+  const live1 = await apiJson('/api/admin/echo/email-blast', {
+    method: 'POST',
+    token: admin.token,
+    body: {
+      dryRun: false,
+      campaignKey: 'echo_launch_qa_v1',
+      paceMs: 0
+    }
+  });
+  assert.equal(live1.status, 200);
+  assert.equal(live1.data.mode, 'blast');
+  assert.ok(live1.data.enqueued >= 2);
+
+  // Live broadcast kedua dengan campaignKey sama ter-deduplikasi penuh
+  const live2 = await apiJson('/api/admin/echo/email-blast', {
+    method: 'POST',
+    token: admin.token,
+    body: {
+      dryRun: false,
+      campaignKey: 'echo_launch_qa_v1',
+      paceMs: 0
+    }
+  });
+  assert.equal(live2.status, 200);
+  assert.equal(live2.data.enqueued, 0);
+  assert.ok(live2.data.alreadyQueued >= 2);
+});

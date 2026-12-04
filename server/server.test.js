@@ -1853,7 +1853,7 @@ test('Galaxy Purple Anti-Eliminasi: menolak konfirmasi & timeout konfirmasi tida
   assert.equal(afterTimeout.players[1].skinSkills.antiElimination.charges, 2);
 });
 
-test('Anti-Eliminasi menahan Force Return dan jatuh ke Universal Shield jika skinShield ditolak', async () => {
+test('Anti-Eliminasi tidak menahan Force Return: perisai yang ditawarkan langsung Universal Shield dan skill skin tidak terpakai', async () => {
   const authA = await registerWithSkin('fr_att', null);
   const authB = await registerWithSkin('fr_def', 'emerald_green');
   const sockA = await connect();
@@ -1876,58 +1876,33 @@ test('Anti-Eliminasi menahan Force Return dan jatuh ke Universal Shield jika ski
   room.pawns[joinedA.playerId] = [5, 0, 0, 0];
   room.pawns[joinedB.playerId] = [8, 0, 0, 0];
 
-  // Serangan 1: konfirmasi skill Anti-Eliminasi Galaxy Purple
-  const promptSkinPromise = waitForRoom(
-    sockB,
-    r => r.pendingShield?.source === 'skinShield' && r.pendingShield?.event === 'forceReturn'
-  );
+  // Serangan 1: B punya Universal Shield -> yang ditawarkan perisai item, bukan skill Anti-Eliminasi
+  const promptUniversal = waitForRoom(sockB, r => Boolean(r.pendingShield));
   sockA.emit('game:use_item', { itemId: 'forceReturn', target: { playerId: joinedB.playerId, pawnIdx: 0 } });
-  await promptSkinPromise;
+  const prompted = await promptUniversal;
+  assert.equal(prompted.pendingShield.source, 'item');
+  assert.equal(prompted.pendingShield.itemId, 'universalShield');
 
-  const blockedPromise = waitForRoom(
-    sockB,
-    r => !r.pendingShield && r.lastItemEvent?.itemId === 'skinAntiElimination'
-  );
+  const afterUniversal = waitForRoom(sockB, r => !r.pendingShield && r.lastItemEvent?.itemId === 'universalShield');
   sockB.emit('game:shield_decision', { use: true });
-  const blockedState = await blockedPromise;
-  assert.equal(blockedState.pawns[joinedB.playerId][0], 8);
-  assert.equal(blockedState.players[1].skinSkills.antiElimination.charges, 0);
+  const shielded = await afterUniversal;
+  assert.equal(shielded.pawns[joinedB.playerId][0], 8);
+  assert.equal(shielded.players[1].skinSkills.antiElimination.charges, 1);
 
-  // Isi ulang skill (+1) via bidak B masuk finish, lalu uji chain ke Universal Shield saat skinShield ditolak
-  clearTimeout(room.turnTimer);
-  room.turn = 1;
-  room.dice = 1;
-  room.pawns[joinedB.playerId] = [8, 43, 0, 0];
-  const afterFinishPromise = waitForRoom(
-    sockB,
-    r => !r.animatingMove && r.pawns[joinedB.playerId][1] === 44 && r.players[1].skinSkills.antiElimination.charges === 1
-  );
-  sockB.emit('game:move', { pawn: 1 });
-  await afterFinishPromise;
-
+  // Serangan 2: perisai item habis -> bidak langsung pulang, skill Anti-Eliminasi tetap utuh
   clearTimeout(room.turnTimer);
   room.turn = 0;
   room.dice = null;
-  const promptSkin2 = waitForRoom(sockB, r => r.pendingShield?.source === 'skinShield');
+  let skinPrompted = false;
+  sockB.on('room:update', r => {
+    if (r.pendingShield?.source === 'skinShield') skinPrompted = true;
+  });
+  const sentHome = waitForRoom(sockB, r => r.pawns[joinedB.playerId][0] === 0);
   sockA.emit('game:use_item', { itemId: 'forceReturn', target: { playerId: joinedB.playerId, pawnIdx: 0 } });
-  await promptSkin2;
-
-  // Tolak skinShield -> server otomatis menawarkan Universal Shield yang juga dimiliki B
-  const promptUniversal = waitForRoom(
-    sockB,
-    r => r.pendingShield?.source === 'item' && r.pendingShield?.itemId === 'universalShield'
-  );
-  sockB.emit('game:shield_decision', { use: false });
-  await promptUniversal;
-
-  const afterUniversal = waitForRoom(
-    sockB,
-    r => !r.pendingShield && r.lastItemEvent?.itemId === 'universalShield'
-  );
-  sockB.emit('game:shield_decision', { use: true });
-  const finalState = await afterUniversal;
-  assert.equal(finalState.pawns[joinedB.playerId][0], 8);
-  assert.equal(finalState.players[1].skinSkills.antiElimination.charges, 1);
+  const homeState = await sentHome;
+  assert.equal(skinPrompted, false);
+  assert.equal(homeState.players[1].skinSkills.antiElimination.charges, 1);
+  clearTimeout(room.turnTimer);
 });
 
 test('Anti-Eliminasi bertambah saat masuk finish (maks 3), tidak menahan Black Hole, dan tidak persistent antar permainan', async () => {

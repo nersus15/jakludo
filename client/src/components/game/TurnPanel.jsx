@@ -243,7 +243,7 @@ export default function TurnPanel({ room, me = null, isTurn, canAct, currentTurn
             </span>
           </div>
           <p className="skin-shield-box__sub">
-            Tahan injakan &amp; Force Return (konfirmasi) · +1 saat bidak finish · hanya 1 laga
+            Tahan injakan lawan (konfirmasi) · +1 saat bidak finish · hanya 1 laga
           </p>
         </div>
       )}

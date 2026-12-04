@@ -695,11 +695,10 @@ function useItem(socket, room, { itemId, target }) {
 //   'pending'   -> pemilik ditanya dulu; permainan berhenti sampai resolvePendingShield()
 // `resume` menyimpan cara melanjutkan permainan setelah keputusan (disimpan sebagai data agar
 // tetap bisa dilanjutkan setelah server restart).
-function protectPawn(room, owner, event, data, resume, { skipSkinShield = false } = {}) {
-  // Skill Anti-Eliminasi per pertandingan milik Emerald Green / Galaxy Purple (stomp & Force Return, wajib konfirmasi)
+function protectPawn(room, owner, event, data, resume) {
+  // Skill skin Anti-Eliminasi hanya menahan injakan (wajib konfirmasi). Force Return ditahan item perisai, bukan skill skin.
   if (
-    !skipSkinShield &&
-    (event === 'stomp' || event === 'forceReturn') &&
+    event === 'stomp' &&
     !owner.isBot &&
     owner.connected &&
     canUseSkinAntiElimination(owner)
@@ -723,10 +722,7 @@ function protectPawn(room, owner, event, data, resume, { skipSkinShield = false 
       expiresAt: Date.now() + SHIELD_DECISION_MS,
       resume
     };
-    const threat = event === 'forceReturn'
-      ? `Force Return dari ${data.attacker?.name || 'lawan'}`
-      : `injakan dari ${data.attacker?.name || 'lawan'}`;
-    room.message = `🛡️ ${owner.name} sedang mengonfirmasi skill Anti-Eliminasi (${skinName}) untuk menahan ${threat}...`;
+    room.message = `🛡️ ${owner.name} sedang mengonfirmasi skill Anti-Eliminasi (${skinName}) untuk menahan injakan dari ${data.attacker?.name || 'lawan'}...`;
     armShieldTimer(room);
     return 'pending';
   }
@@ -857,16 +853,6 @@ function resolvePendingShield(room, use, { timedOut = false } = {}) {
     if (!isProtected) suckIntoBlackHole(room, mover, resume.move.pawnIdx, pending.trackPos);
     finishMove(room, mover, resume.move);
     return;
-  }
-
-  // resume.type === 'item': jika skinShield ditolak, cek apakah pemain punya Universal Shield sebagai cadangan
-  if (!isProtected && pending.source === 'skinShield' && owner && attacker) {
-    const fallbackOutcome = protectPawn(room, owner, pending.event, data, resume, { skipSkinShield: true });
-    if (fallbackOutcome === 'pending') return emitRoom(room);
-    if (fallbackOutcome === 'protected') {
-      emitRoom(room);
-      return triggerTurn(room);
-    }
   }
 
   // Lanjutkan serangan item aktif yang tadi ditahan

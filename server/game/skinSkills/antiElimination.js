@@ -1,4 +1,4 @@
-// Anti-Eliminasi: menahan injakan & Force Return lawan dengan konfirmasi pemilik.
+// Anti-Eliminasi: menahan injakan lawan dengan konfirmasi pemilik (tidak berlaku untuk Force Return).
 // Mulai dengan `charges` kesempatan, +1 tiap bidak masuk finish, paling banyak `max`.
 const { clampInt } = require('./params');
 
@@ -17,7 +17,7 @@ module.exports = {
   },
 
   describe({ charges, max }) {
-    return `Menahan eliminasi dari injakan & Force Return dengan konfirmasi (${charges}x awal laga, +1 tiap bidak finish, maks. ${max}).`;
+    return `Menahan bidak yang diinjak lawan dengan konfirmasi (${charges}x awal laga, +1 tiap bidak finish, maks. ${max}). Tidak menahan Force Return.`;
   },
 
   init({ charges, max }) {

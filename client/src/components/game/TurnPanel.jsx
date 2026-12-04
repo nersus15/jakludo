@@ -49,8 +49,12 @@ function hintHeadingForSkin(skin) {
 export default function TurnPanel({ room, me = null, isTurn, canAct, currentTurnPlayer, movablePawns, moveHints = null, unreadChats, actions, onOpenChat, onOpenScores }) {
   const status = turnStatus({ room, isTurn, currentTurnPlayer, movablePawns });
   const hintItems = moveHints?.active && !room.animatingMove ? (moveHints.displayList || []) : [];
-  const invisibleTone = INVISIBLE_TONE[me?.skinInvisible?.skinKey] || 'gold';
-  const shieldTone = SHIELD_TONE[me?.skinShield?.skinKey] || 'emerald';
+  const invisibleSkill = me?.skinSkills?.invisible || null;
+  const shieldSkill = me?.skinSkills?.antiElimination || null;
+  const skinKey = me?.equippedSkin?.assetKey || me?.equippedSkin?.id || '';
+  const skinName = me?.equippedSkin?.name || 'Skin';
+  const invisibleTone = INVISIBLE_TONE[skinKey] || 'gold';
+  const shieldTone = SHIELD_TONE[skinKey] || 'emerald';
   const hintHeading = hintHeadingForSkin(me?.equippedSkin);
 
   return (
@@ -105,29 +109,29 @@ export default function TurnPanel({ room, me = null, isTurn, canAct, currentTurn
         </div>
       </div>
 
-      {me?.skinInvisible?.active && (
+      {invisibleSkill && (
         <div
           className={`skin-invisible-box skin-invisible-box--${invisibleTone}`}
-          aria-label={`Skill Invisible ${me.skinInvisible.skinName}`}
+          aria-label={`Skill Invisible ${skinName}`}
         >
           <div className="skin-invisible-box__head">
-            <span className="skin-invisible-box__title">👻 Invisible · {me.skinInvisible.skinName}</span>
-            <span className="skin-invisible-box__pips" aria-label={`Sisa ${me.skinInvisible.charges} dari ${me.skinInvisible.max}`}>
-              {Array.from({ length: me.skinInvisible.max }, (_, idx) => (
+            <span className="skin-invisible-box__title">👻 Invisible · {skinName}</span>
+            <span className="skin-invisible-box__pips" aria-label={`Sisa ${invisibleSkill.charges} dari ${invisibleSkill.max}`}>
+              {Array.from({ length: invisibleSkill.max }, (_, idx) => (
                 <span
                   key={idx}
-                  className={`skin-invisible-pip ${idx < me.skinInvisible.charges ? 'is-charged' : ''}`}
+                  className={`skin-invisible-pip ${idx < invisibleSkill.charges ? 'is-charged' : ''}`}
                   aria-hidden="true"
                 />
               ))}
-              <strong className="skin-invisible-box__count">{me.skinInvisible.charges}/{me.skinInvisible.max}</strong>
+              <strong className="skin-invisible-box__count">{invisibleSkill.charges}/{invisibleSkill.max}</strong>
             </span>
           </div>
-          {me.skinInvisible.isInvisible ? (
+          {invisibleSkill.active ? (
             <p className="skin-invisible-box__active">
               👻 Bidakmu tidak terlihat musuh sampai giliranmu berikutnya (tetap tereliminasi jika kebetulan diinjak).
             </p>
-          ) : me.skinInvisible.charges > 0 ? (
+          ) : invisibleSkill.charges > 0 ? (
             <div className="skin-invisible-box__actions">
               <button
                 type="button"
@@ -135,7 +139,7 @@ export default function TurnPanel({ room, me = null, isTurn, canAct, currentTurn
                 disabled={!canAct}
                 onClick={() => actions.useSkinInvisible?.()}
               >
-                Aktifkan Invisible ({me.skinInvisible.charges}/{me.skinInvisible.max})
+                Aktifkan Invisible ({invisibleSkill.charges}/{invisibleSkill.max})
               </button>
               <span className="skin-invisible-box__sub">
                 Pakai sebelum lempar dadu · bertahan 1 putaran
@@ -143,28 +147,28 @@ export default function TurnPanel({ room, me = null, isTurn, canAct, currentTurn
             </div>
           ) : (
             <p className="skin-invisible-box__sub">
-              Kesempatan Invisible di permainan ini sudah habis (0/{me.skinInvisible.max}).
+              Kesempatan Invisible di permainan ini sudah habis (0/{invisibleSkill.max}).
             </p>
           )}
         </div>
       )}
 
-      {me?.skinShield?.active && (
+      {shieldSkill && (
         <div
           className={`skin-shield-box skin-shield-box--${shieldTone}`}
-          aria-label={`Skill Anti-Eliminasi ${me.skinShield.skinName}`}
+          aria-label={`Skill Anti-Eliminasi ${skinName}`}
         >
           <div className="skin-shield-box__head">
-            <span className="skin-shield-box__title">🛡️ Anti-Eliminasi · {me.skinShield.skinName}</span>
-            <span className="skin-shield-box__pips" aria-label={`Sisa ${me.skinShield.charges} dari ${me.skinShield.max}`}>
-              {Array.from({ length: me.skinShield.max }, (_, idx) => (
+            <span className="skin-shield-box__title">🛡️ Anti-Eliminasi · {skinName}</span>
+            <span className="skin-shield-box__pips" aria-label={`Sisa ${shieldSkill.charges} dari ${shieldSkill.max}`}>
+              {Array.from({ length: shieldSkill.max }, (_, idx) => (
                 <span
                   key={idx}
-                  className={`skin-shield-pip ${idx < me.skinShield.charges ? 'is-charged' : ''}`}
+                  className={`skin-shield-pip ${idx < shieldSkill.charges ? 'is-charged' : ''}`}
                   aria-hidden="true"
                 />
               ))}
-              <strong className="skin-shield-box__count">{me.skinShield.charges}/{me.skinShield.max}</strong>
+              <strong className="skin-shield-box__count">{shieldSkill.charges}/{shieldSkill.max}</strong>
             </span>
           </div>
           <p className="skin-shield-box__sub">

@@ -1829,7 +1829,7 @@ test('Galaxy Purple Anti-Eliminasi: menolak konfirmasi & timeout konfirmasi tida
   );
   sockB.emit('game:shield_decision', { use: false });
   const afterDecline = await afterDeclinePromise;
-  assert.equal(afterDecline.players[1].skinSkills.antiElimination.charges, 1);
+  assert.equal(afterDecline.players[1].skinSkills.antiElimination.charges, 2);
   assert.equal(afterDecline.turn, 0, 'penyerang mendapat bonus giliran karena eliminasi berhasil');
 
   // 2. Pemain tidak mengonfirmasi hingga waktu habis -> tidak otomatis terpakai, bidak tereliminasi
@@ -1850,12 +1850,12 @@ test('Galaxy Purple Anti-Eliminasi: menolak konfirmasi & timeout konfirmasi tida
   // Simulasikan timer keputusan habis untuk skinShield (defaultUse = false)
   engine.resolvePendingShield(room, false, { timedOut: true });
   const afterTimeout = await afterTimeoutPromise;
-  assert.equal(afterTimeout.players[1].skinSkills.antiElimination.charges, 1);
+  assert.equal(afterTimeout.players[1].skinSkills.antiElimination.charges, 2);
 });
 
 test('Anti-Eliminasi menahan Force Return dan jatuh ke Universal Shield jika skinShield ditolak', async () => {
   const authA = await registerWithSkin('fr_att', null);
-  const authB = await registerWithSkin('fr_def', 'galaxy_purple');
+  const authB = await registerWithSkin('fr_def', 'emerald_green');
   const sockA = await connect();
   const sockB = await connect();
 
@@ -2089,8 +2089,8 @@ test('Classic Gold Invisible: sembunyikan posisi & animasi dari musuh, cegah For
   assert.deepEqual(backToA.pawns[joinedA.playerId], [7, 0, 0, 44]);
 });
 
-test('Ruby Crystal Invisible: dibatasi tepat 2x pakai per game, validasi error, dan reset antar permainan', async () => {
-  const authA = await registerWithSkin('inv_ruby', 'ruby_crystal');
+test('Invisible dibatasi sesuai jumlah skill skin (Classic Gold 2x), validasi error, dan reset antar permainan', async () => {
+  const authA = await registerWithSkin('inv_gold', 'classic_gold');
   const authB = await registerWithSkin('inv_ocean', 'ocean_blue');
   const sockA = await connect();
   const sockB = await connect();
@@ -2240,7 +2240,7 @@ test('bidak Invisible tetap tereliminasi saat musuh menginjak petaknya dan membe
   assert.equal(afterStompA.turn, 1, 'musuh tetap mendapat bonus giliran karena berhasil mengeliminasi bidak');
 });
 
-test('Fire Phoenix & Legendary Diamond menggabungkan seluruh skill (Invisible 2x + Anti-Eliminasi 1..3 + reset)', async () => {
+test('Fire Phoenix & Legendary Diamond menggabungkan seluruh skill, Diamond lebih kuat (Invisible 3x + Anti-Eliminasi 2..4 + reset)', async () => {
   // Beri kedua akun cukup Diamonds agar bisa beli Fire Phoenix (40) & Legendary Diamond (50)
   const registerCombo = async (prefix, skinId) => {
     const uname = `${prefix}_${Date.now().toString(36).slice(-5)}_${Math.random().toString(36).slice(2, 5)}`;
@@ -2281,12 +2281,13 @@ test('Fire Phoenix & Legendary Diamond menggabungkan seluruh skill (Invisible 2x
   sockA.emit('game:start');
   const startState = await startPromise;
 
-  // Kedua skin langsung memiliki skill Invisible (2/2) DAN Anti-Eliminasi (1/3)
+  // Kedua skin langsung memiliki Hint, Invisible, dan Anti-Eliminasi; Legendary Diamond dengan jumlah lebih besar
   assert.deepEqual(startState.players[0].skinSkills.invisible, { charges: 2, max: 2, active: false });
   assert.deepEqual(startState.players[0].skinSkills.antiElimination, { charges: 1, max: 3 });
-  assert.deepEqual(startState.players[1].skinSkills.invisible, { charges: 2, max: 2, active: false });
-  assert.deepEqual(startState.players[1].skinSkills.antiElimination, { charges: 1, max: 3 });
-  assert.deepEqual(startState.players[0].skinSkills.hint, {});
+  assert.deepEqual(startState.players[1].skinSkills.invisible, { charges: 3, max: 3, active: false });
+  assert.deepEqual(startState.players[1].skinSkills.antiElimination, { charges: 2, max: 4 });
+  assert.deepEqual(startState.players[1].skinSkills.hint, { charges: 3, max: 3, active: false });
+  assert.deepEqual(startState.players[0].skinSkills.hint, { charges: 2, max: 2, active: false });
   // Payload ringkas: status skill hanya di skinSkills, daftar skill katalog tidak ikut dikirim
   assert.equal(startState.players[0].skinShield, undefined);
   assert.equal(startState.players[0].skinInvisible, undefined);
@@ -2362,8 +2363,8 @@ test('Fire Phoenix & Legendary Diamond menggabungkan seluruh skill (Invisible 2x
   const restarted = await restartPromise;
   assert.equal(restarted.players[0].skinSkills.antiElimination.charges, 1);
   assert.equal(restarted.players[0].skinSkills.invisible.charges, 2);
-  assert.equal(restarted.players[1].skinSkills.antiElimination.charges, 1);
-  assert.equal(restarted.players[1].skinSkills.invisible.charges, 2);
+  assert.equal(restarted.players[1].skinSkills.antiElimination.charges, 2);
+  assert.equal(restarted.players[1].skinSkills.invisible.charges, 3);
 });
 
 test('tersedot Black Hole memberi blackHoleGrace=3 pada diceStats di server (tetap tersembunyi dari payload klien)', async () => {
@@ -2701,5 +2702,54 @@ test('Skill skin mengikuti data katalog: skin buatan admin dengan template Class
 
   assert.deepEqual(startState.players[0].skinSkills, { invisible: { charges: 3, max: 3, active: false } });
   assert.equal(startState.players[1].skinSkills, null);
+});
+
+test('Radar Ancaman (Ocean Blue): hasil hanya untuk pemilik, jumlah pakai berkurang, dan berakhir saat giliran pindah', async () => {
+  const engine = require('./game/engine');
+  const authA = await registerWithSkin('radar_a', 'ocean_blue');
+  const authB = await registerWithSkin('radar_b', null);
+  const sockA = await connect();
+  const sockB = await connect();
+  sockA.emit('room:create', { token: authA.token });
+  const joinedA = await once(sockA, 'room:joined');
+  sockB.emit('room:join', { code: joinedA.code, token: authB.token });
+  await once(sockB, 'room:joined');
+
+  const startPromise = waitForRoom(sockA, r => r.started === true);
+  sockA.emit('game:start');
+  const startState = await startPromise;
+  assert.deepEqual(startState.players[0].skinSkills.hint, { charges: 2, max: 2, active: false });
+
+  const room = rooms.get(joinedA.code);
+  clearTimeout(room.turnTimer);
+  room.turn = 0;
+  room.dice = null;
+  room.pawns[joinedA.playerId] = [12, 0, 0, 0];
+
+  let leakedToB = false;
+  sockB.on('skin:radar', () => {
+    leakedToB = true;
+  });
+  const radarPromise = once(sockA, 'skin:radar');
+  const activePromise = waitForRoom(sockA, r => r.players[0].skinSkills?.hint?.active === true);
+  sockA.emit('game:use_skin_skill', { skill: 'hint' });
+  const [radar, activeState] = await Promise.all([radarPromise, activePromise]);
+  assert.equal(activeState.players[0].skinSkills.hint.charges, 1);
+  assert.deepEqual(radar.pawns.map(p => p.pawnIdx), [0]);
+  assert.equal(radar.moves, null, 'sebelum dadu dilempar belum ada pilihan langkah');
+
+  // Dipakai lagi di giliran yang sama -> ditolak
+  const errPromise = once(sockA, 'room:error');
+  sockA.emit('game:use_skin_skill', { skill: 'hint' });
+  assert.match(await errPromise, /sedang aktif/);
+
+  // Giliran pindah -> radar berakhir
+  clearTimeout(room.turnTimer);
+  const endedPromise = waitForRoom(sockA, r => r.turn === 1 && r.players[0].skinSkills?.hint?.active === false);
+  engine.advanceTurn(room);
+  await endedPromise;
+  clearTimeout(room.turnTimer);
+  await wait(50);
+  assert.equal(leakedToB, false, 'hasil radar tidak boleh terkirim ke lawan');
 });
 

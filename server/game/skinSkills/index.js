@@ -12,16 +12,16 @@ const SKILLS = {
   [hint.id]: hint
 };
 
-// Pemetaan skill bawaan per template visual. Dipakai untuk skin yang belum punya data `skills`
-// (penyimpanan lokal lama) dan sebagai isi awal katalog bawaan.
+// Skill bawaan per template visual, naik sesuai harga & rarity (tidak ada dua skin dengan skill identik).
+// Dipakai sebagai isi katalog bawaan dan untuk skin yang belum punya data `skills` (penyimpanan lama).
 const LEGACY_SKILLS_BY_ASSET = {
-  classic_gold: [{ id: 'invisible' }],
-  ruby_crystal: [{ id: 'invisible' }],
-  ocean_blue: [{ id: 'hint' }],
-  emerald_green: [{ id: 'antiElimination' }],
-  galaxy_purple: [{ id: 'antiElimination' }],
-  fire_phoenix: [{ id: 'hint' }, { id: 'antiElimination' }, { id: 'invisible' }],
-  legendary_diamond: [{ id: 'hint' }, { id: 'antiElimination' }, { id: 'invisible' }]
+  classic_gold: [{ id: 'invisible', charges: 2 }],
+  ruby_crystal: [{ id: 'invisible', charges: 3 }],
+  ocean_blue: [{ id: 'hint', charges: 2 }],
+  emerald_green: [{ id: 'antiElimination', charges: 1, max: 3 }],
+  galaxy_purple: [{ id: 'antiElimination', charges: 2, max: 4 }],
+  fire_phoenix: [{ id: 'hint', charges: 2 }, { id: 'antiElimination', charges: 1, max: 3 }, { id: 'invisible', charges: 2 }],
+  legendary_diamond: [{ id: 'hint', charges: 3 }, { id: 'antiElimination', charges: 2, max: 4 }, { id: 'invisible', charges: 3 }]
 };
 
 // Daftar skill dari database/admin -> [{ id, ...params }] yang valid. Skill tidak dikenal dan duplikat dibuang.
@@ -105,8 +105,9 @@ function migrateLegacyPlayerSkills(player) {
       active: Boolean(player.skinInvisibleActive)
     };
   }
-  // Hint dulu ditentukan langsung dari template visual skin
-  if (defaultSkillsForAsset(skinAssetKey(player.equippedSkin)).some(s => s.id === 'hint')) state.hint = {};
+  // Hint dulu ditentukan langsung dari template visual skin (belum punya Radar)
+  const legacyHint = defaultSkillsForAsset(skinAssetKey(player.equippedSkin)).find(s => s.id === 'hint');
+  if (legacyHint) state.hint = hint.init(legacyHint);
   player.skinSkills = Object.keys(state).length > 0 ? state : null;
   delete player.skinShieldEnabled;
   delete player.skinShieldCharges;
@@ -180,10 +181,37 @@ function expireSkinInvisible(player) {
   return true;
 }
 
+// ---------- Radar Ancaman (bagian skill Hint) ----------
+
+function canUseSkinRadar(player) {
+  const skill = player?.skinSkills?.hint;
+  return Boolean(skill && !player.isOut && !skill.active && skill.charges > 0);
+}
+
+function isSkinRadarActive(player) {
+  return Boolean(player && !player.isOut && player.skinSkills?.hint?.active);
+}
+
+function consumeSkinRadar(player) {
+  if (!canUseSkinRadar(player)) return false;
+  const skill = player.skinSkills.hint;
+  skill.charges -= 1;
+  skill.active = true;
+  return true;
+}
+
+function expireSkinRadar(player) {
+  const skill = player?.skinSkills?.hint;
+  if (!skill?.active) return false;
+  skill.active = false;
+  return true;
+}
+
 module.exports = {
   SKILLS,
   SKIN_ANTI_ELIMINATION_ID: antiElimination.eventItemId,
   SKIN_INVISIBLE_ID: invisible.eventItemId,
+  SKIN_RADAR_ID: hint.eventItemId,
   LEGACY_SKILLS_BY_ASSET,
   normalizeSkillList,
   defaultSkillsForAsset,
@@ -200,5 +228,9 @@ module.exports = {
   isPlayerInvisibleTo,
   canUseSkinInvisible,
   consumeSkinInvisible,
-  expireSkinInvisible
+  expireSkinInvisible,
+  canUseSkinRadar,
+  isSkinRadarActive,
+  consumeSkinRadar,
+  expireSkinRadar
 };

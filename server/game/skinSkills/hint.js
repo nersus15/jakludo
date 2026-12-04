@@ -1,24 +1,29 @@
-// Hint Langkah Terbaik: menyorot bidak paling menguntungkan saat giliran pemilik.
-// Perhitungannya berjalan di klien (utils/oceanBlueHints.mjs); server hanya menentukan siapa yang berhak.
+// Hint: dua bagian.
+// 1. Saran langkah (pasif, tiap giliran): peringkat bidak dihitung di klien (utils/oceanBlueHints.mjs).
+// 2. Radar Ancaman (aktif, `charges` kali per laga, berlaku 1 giliran): server menghitung peluang bidak dimakan
+//    memakai bobot dadu sebenarnya tiap lawan (game/radar.js) dan mengirimnya hanya ke pemilik.
+const { clampInt } = require('./params');
+
 module.exports = {
   id: 'hint',
+  eventItemId: 'skinRadar',
   label: 'Hint Langkah Terbaik',
   icon: '🌊',
-  defaults: {},
+  defaults: { charges: 2 },
 
-  normalize() {
-    return {};
+  normalize(params = {}) {
+    return { charges: clampInt(params.charges, 1, 5, this.defaults.charges) };
   },
 
-  describe() {
-    return 'Menyorot bidak dengan peluang posisi paling menguntungkan dan mengurutkannya (#1, #2, #3) saat giliranmu.';
+  describe({ charges }) {
+    return `Menyorot bidak paling menguntungkan (#1, #2, #3) tiap giliran, plus Radar Ancaman ${charges}x per laga: peluang tiap bidak dimakan lawan dihitung dari dadu sebenarnya, berlaku 1 giliran.`;
   },
 
-  init() {
-    return {};
+  init({ charges }) {
+    return { charges, max: charges, active: false };
   },
 
-  publicState() {
-    return {};
+  publicState(state) {
+    return { charges: state.charges, max: state.max, active: state.active };
   }
 };

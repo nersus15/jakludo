@@ -1,7 +1,8 @@
 // State room di memori: broadcast ke klien, snapshot ke SQLite, dan siklus hidup room.
 const db = require('../db');
 const inventory = require('./inventory');
-const { publicSkinSkills, isSkinInvisibleActive, isPlayerInvisibleTo, migrateLegacyPlayerSkills } = require('./skinSkills');
+const { publicSkinSkills, isSkinInvisibleActive, isPlayerInvisibleTo, migrateLegacyPlayerSkills, isSkinRadarActive } = require('./skinSkills');
+const { computeRadar } = require('./radar');
 const social = require('../social/store');
 const adminSpectator = require('../admin/spectator');
 const { getMovablePawns, getBlackHoles, sortPlayersByColorOrder } = require('./rules');
@@ -169,6 +170,12 @@ function emitRoom(room) {
         const sock = io.sockets.sockets.get(sid);
         if (sock) sock.emit('room:update', publicRoom(room, { viewerId: sid }));
       }
+    }
+  }
+  // Hasil Radar Ancaman hanya untuk pemiliknya, dihitung ulang tiap perubahan state selama radar aktif
+  if (room.started && !room.winner) {
+    for (const p of room.players) {
+      if (isSkinRadarActive(p) && !p.isBot) io.to(p.id).emit('skin:radar', computeRadar(room, p));
     }
   }
   if (adminSpectator.hasWatchers('ludo', room.code)) {

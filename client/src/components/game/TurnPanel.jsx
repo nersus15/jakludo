@@ -45,12 +45,57 @@ function hintHeadingForSkin(skin) {
   return { icon: '🌊', label: 'Hint Ocean Blue' };
 }
 
+const riskTone = risk => (risk === 0 ? 'safe' : risk < 25 ? 'low' : 'high');
+
+// Hasil Radar Ancaman: risiko tiap pilihan langkah (setelah dadu dilempar) dan bidak yang sudah di papan
+function RadarResult({ radar }) {
+  if (!radar) return <p className="skin-radar-box__sub">Memindai papan...</p>;
+  const moves = [...(radar.moves || [])].sort((a, b) => a.risk - b.risk);
+  const pawns = radar.pawns || [];
+  if (moves.length === 0 && pawns.length === 0) {
+    return <p className="skin-radar-box__sub">Belum ada bidakmu di jalur, tidak ada yang terancam.</p>;
+  }
+  return (
+    <div className="skin-radar-box__result">
+      {moves.length > 0 && (
+        <div>
+          <span className="skin-radar-box__label">Pilihan langkah (dadu {radar.dice})</span>
+          <ul className="skin-radar-list">
+            {moves.map(m => (
+              <li key={`m${m.pawnIdx}`} className={`skin-radar-row is-${riskTone(m.risk)}`}>
+                <span>Bidak {m.pawnIdx + 1} jalan</span>
+                <strong>{m.risk === 0 ? 'Aman' : `${m.risk}% dimakan`}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {pawns.length > 0 && (
+        <div>
+          <span className="skin-radar-box__label">Posisi sekarang</span>
+          <ul className="skin-radar-list">
+            {pawns.map(p => (
+              <li key={`p${p.pawnIdx}`} className={`skin-radar-row is-${riskTone(p.risk)}`}>
+                <span>Bidak {p.pawnIdx + 1}</span>
+                <strong>{p.risk === 0 ? 'Aman' : `${p.risk}% dimakan`}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Panel giliran: dadu, aksi utama, mode menonton saat OUT, reaksi, serta tombol chat & skor. Bidak dipilih langsung di papan.
-export default function TurnPanel({ room, me = null, isTurn, canAct, currentTurnPlayer, movablePawns, moveHints = null, unreadChats, actions, onOpenChat, onOpenScores }) {
+export default function TurnPanel({ room, me = null, isTurn, canAct, currentTurnPlayer, movablePawns, moveHints = null, radar = null, unreadChats, actions, onOpenChat, onOpenScores }) {
   const status = turnStatus({ room, isTurn, currentTurnPlayer, movablePawns });
   const hintItems = moveHints?.active && !room.animatingMove ? (moveHints.displayList || []) : [];
   const invisibleSkill = me?.skinSkills?.invisible || null;
   const shieldSkill = me?.skinSkills?.antiElimination || null;
+  const radarSkill = me?.skinSkills?.hint || null;
+  // Radar boleh dipakai sebelum atau sesudah melempar dadu, selama giliran sendiri
+  const canUseRadar = isTurn && !room.rolling && !room.animatingMove && !room.pendingShield;
   const skinKey = me?.equippedSkin?.assetKey || me?.equippedSkin?.id || '';
   const skinName = me?.equippedSkin?.name || 'Skin';
   const invisibleTone = INVISIBLE_TONE[skinKey] || 'gold';
@@ -149,6 +194,32 @@ export default function TurnPanel({ room, me = null, isTurn, canAct, currentTurn
             <p className="skin-invisible-box__sub">
               Kesempatan Invisible di permainan ini sudah habis (0/{invisibleSkill.max}).
             </p>
+          )}
+        </div>
+      )}
+
+      {radarSkill && (
+        <div className="skin-radar-box" aria-label={`Radar Ancaman ${skinName}`}>
+          <div className="skin-radar-box__head">
+            <span className="skin-radar-box__title">📡 Radar Ancaman · {skinName}</span>
+            <span className="skin-radar-box__pips" aria-label={`Sisa ${radarSkill.charges} dari ${radarSkill.max}`}>
+              {Array.from({ length: radarSkill.max }, (_, idx) => (
+                <span key={idx} className={`skin-radar-pip ${idx < radarSkill.charges ? 'is-charged' : ''}`} aria-hidden="true" />
+              ))}
+              <strong className="skin-radar-box__count">{radarSkill.charges}/{radarSkill.max}</strong>
+            </span>
+          </div>
+          {radarSkill.active ? (
+            <RadarResult radar={radar} />
+          ) : radarSkill.charges > 0 ? (
+            <div className="skin-radar-box__actions">
+              <button type="button" className="btn btn--primary btn--sm" disabled={!canUseRadar} onClick={() => actions.useSkinRadar?.()}>
+                Aktifkan Radar ({radarSkill.charges}/{radarSkill.max})
+              </button>
+              <span className="skin-radar-box__sub">Peluang bidakmu dimakan, dihitung dari dadu sebenarnya lawan · 1 giliran</span>
+            </div>
+          ) : (
+            <p className="skin-radar-box__sub">Kesempatan Radar di permainan ini sudah habis (0/{radarSkill.max}).</p>
           )}
         </div>
       )}

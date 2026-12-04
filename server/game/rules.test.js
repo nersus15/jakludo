@@ -498,7 +498,7 @@ test('normalizeSkillList membuang skill tidak dikenal/duplikat dan membatasi par
     normalizeSkillList([{ id: 'antiElimination', charges: 9, max: 2 }, 'invisible', { id: 'bogus' }, { id: 'invisible', charges: 4 }]),
     [{ id: 'antiElimination', charges: 2, max: 2 }, { id: 'invisible', charges: 2 }]
   );
-  assert.deepEqual(normalizeSkillList('[{"id":"hint"}]'), [{ id: 'hint' }]);
+  assert.deepEqual(normalizeSkillList('[{"id":"hint"}]'), [{ id: 'hint', charges: 2 }]);
   assert.deepEqual(normalizeSkillList('bukan json'), []);
   assert.deepEqual(normalizeSkillList(null), []);
 });
@@ -517,11 +517,51 @@ test('room tersimpan versi lama dikonversi ke skinSkills tanpa kehilangan sisa s
   assert.deepEqual(player.skinSkills, {
     antiElimination: { charges: 2, max: 3 },
     invisible: { charges: 1, max: 2, active: true },
-    hint: {}
+    hint: { charges: 2, max: 2, active: false }
   });
   assert.equal('skinShieldCharges' in player, false);
   assert.deepEqual(publicSkinSkills(player, { started: true }), player.skinSkills);
   assert.equal(publicSkinSkills(player, { started: false }), null);
   assert.equal(publicSkinSkills(player, { started: true, winner: 'a' }), null);
+});
+
+test('Radar Ancaman memakai bobot dadu sebenarnya lawan dan mengabaikan lawan yang Invisible', () => {
+  const { computeRadar } = require('./radar');
+  // Merah: bidak 2 di val 12 (track 11). Hijau (offset 10): bidak di val 1 (track 10) -> butuh angka 1 untuk makan
+  const room = makeRoom({ a: [3, 12, 0, 0], b: [1, 0, 0, 0] });
+  room.started = true;
+  room.turn = 0;
+  room.dice = 3;
+  const owner = room.players[0];
+  const green = room.players[1];
+
+  const uniform = computeRadar(room, owner);
+  const risk = uniform.pawns.find(p => p.pawnIdx === 1).risk;
+  assert.ok(risk >= 17 && risk <= 20, `risiko awal ${risk}% (sekitar 1/6 plus dorongan makan)`);
+  assert.deepEqual(uniform.moves.map(m => m.pawnIdx).sort(), [0, 1]);
+  assert.equal(uniform.dice, 3);
+
+  // Hijau belum pernah dapat angka 1 (koreksi defisit) -> peluang angka 1 naik, risiko ikut naik
+  green.diceStats = { counts: [0, 9, 0, 0, 0, 0], total: 9, captureStreak: 0, lowRollStreak: 0, stuckBaseStreak: 0, blackHoleGrace: 0 };
+  const skewed = computeRadar(room, owner).pawns.find(p => p.pawnIdx === 1).risk;
+  assert.ok(skewed > risk, `risiko dengan defisit ${skewed}% harus > ${risk}%`);
+
+  // Lawan Invisible tidak terlihat oleh pemilik radar, jadi ancamannya tidak dihitung
+  green.skinSkills = { invisible: { charges: 0, max: 2, active: true } };
+  assert.equal(computeRadar(room, owner).pawns.find(p => p.pawnIdx === 1).risk, 0);
+
+  // Sebelum dadu dilempar belum ada daftar pilihan langkah
+  green.skinSkills = null;
+  assert.equal(computeRadar({ ...room, dice: null }, owner).moves, null);
+});
+
+test('skill bawaan skin naik sesuai harga: tidak ada dua skin bawaan dengan skill identik', () => {
+  const { LEGACY_SKILLS_BY_ASSET, normalizeSkillList } = require('./skinSkills');
+  const seen = new Map();
+  for (const [skin, list] of Object.entries(LEGACY_SKILLS_BY_ASSET)) {
+    const key = JSON.stringify(normalizeSkillList(list));
+    assert.equal(seen.has(key), false, `${skin} sama dengan ${seen.get(key)}`);
+    seen.set(key, skin);
+  }
 });
 

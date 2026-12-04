@@ -8,6 +8,7 @@ const social = require('../social/store');
 const {
   SKIN_ANTI_ELIMINATION_ID,
   SKIN_INVISIBLE_ID,
+  SKIN_RADAR_ID,
   canUseSkinAntiElimination,
   isSkinInvisibleActive,
   canUseSkinInvisible,
@@ -16,7 +17,10 @@ const {
   rechargeSkinAntiElimination,
   consumeSkinAntiElimination,
   consumeSkinInvisible,
-  expireSkinInvisible
+  expireSkinInvisible,
+  canUseSkinRadar,
+  consumeSkinRadar,
+  expireSkinRadar
 } = require('./skinSkills');
 
 const skinKeyOf = skin => skin?.assetKey || skin?.id || '';
@@ -33,6 +37,7 @@ const {
   getBlackHoles,
   relocateBlackHoles,
   isPawnProtected,
+  newDiceStats,
   diceWeights,
   rollWeighted,
   isPawnIndex
@@ -43,14 +48,6 @@ const { addHistory, emitRoom, roomTimeout, clearRoomTimers } = store;
 const eventId = () => Date.now() + Math.random();
 // Sumber acak kriptografis [0, 1) untuk dadu
 const secureRandom = () => crypto.randomInt(2 ** 47) / 2 ** 47;
-const newDiceStats = () => ({
-  counts: [0, 0, 0, 0, 0, 0],
-  total: 0,
-  captureStreak: 0,
-  lowRollStreak: 0,
-  stuckBaseStreak: 0,
-  blackHoleGrace: 0
-});
 
 // ==========================================
 // MULAI & SELESAI
@@ -145,6 +142,9 @@ function advanceTurn(room) {
     if (activePlayers.length === 1) declareWinner(room, activePlayers[0]);
     return;
   }
+
+  // Radar Ancaman hanya berlaku selama giliran pemiliknya
+  expireSkinRadar(room.players[room.turn]);
 
   let next = (room.turn + 1) % room.players.length;
   for (let attempts = 0; room.players[next]?.isOut && attempts < room.players.length; attempts++) {
@@ -249,6 +249,7 @@ function executeAutoPlay(room, player) {
   if ((player.autoPlayCount || 0) >= MAX_AUTO_PLAY && (player.connected || offlineTooLong)) {
     player.isOut = true;
     expireSkinInvisible(player);
+    expireSkinRadar(player);
     player.autoPlayCount = MAX_AUTO_PLAY;
     addHistory(room, `❌ ${player.name} dinyatakan OUT (batas ${MAX_AUTO_PLAY}x auto-play tercapai tanpa respon).`);
     room.message = `❌ ${player.name} dinyatakan OUT!`;
@@ -877,7 +878,43 @@ function resolvePendingShield(room, use, { timedOut = false } = {}) {
   triggerTurn(room);
 }
 
+// Radar Ancaman (skill Hint): boleh dipakai sebelum atau sesudah melempar dadu di giliran sendiri.
+// Hasil radar dikirim ke pemilik lewat store.emitRoom selama radar aktif.
+function useSkinRadar(socket, room) {
+  if (!room || !room.started || room.winner || room.rolling || room.animatingMove || room.pendingShield) {
+    return socket.emit('room:error', 'Radar belum bisa dipakai sekarang.');
+  }
+  const player = room.players[room.turn];
+  if (!player || player.id !== socket.id || player.isOut) return socket.emit('room:error', 'Sekarang bukan giliranmu.');
+
+  const hintSkill = player.skinSkills?.hint;
+  if (!hintSkill) return socket.emit('room:error', 'Skin aktifmu tidak memiliki skill Hint.');
+  if (hintSkill.active) return socket.emit('room:error', 'Radar Ancaman sedang aktif.');
+  if (!canUseSkinRadar(player) || !consumeSkinRadar(player)) {
+    return socket.emit('room:error', `Radar Ancaman hanya bisa digunakan ${hintSkill.max} kali per permainan.`);
+  }
+
+  const skinName = skinNameOf(player.equippedSkin);
+  const { charges: remaining, max } = hintSkill;
+  addHistory(room, `📡 RADAR (${skinName})! ${player.name} memindai ancaman di papan. (Sisa skill: ${remaining}/${max})`);
+  room.message = `📡 ${player.name} mengaktifkan Radar Ancaman (${skinName}).`;
+  room.lastItemEvent = {
+    id: eventId(),
+    itemId: SKIN_RADAR_ID,
+    skinKey: skinKeyOf(player.equippedSkin),
+    icon: '📡',
+    sound: 'chime',
+    title: 'RADAR ANCAMAN AKTIF!',
+    text: `${player.name} memindai peluang bidaknya dimakan lawan (Sisa: ${remaining}/${max}).`,
+    playerId: player.id,
+    playerName: player.name,
+    fx: null
+  };
+  emitRoom(room);
+}
+
 function useSkinSkill(socket, room, { skill } = {}) {
+  if (skill === 'hint') return useSkinRadar(socket, room);
   if (skill !== 'invisible') return socket.emit('room:error', 'Skill skin tidak dikenal.');
   const player = currentActor(socket, room);
   if (!player) return;

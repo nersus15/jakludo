@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { canPawnMove, getMovablePawns, chooseBestPawn, nextFreeColor, getTrackIndex, isPawnIndex } = require('./rules');
+const { initPlayerSkinSkills, normalizeSkillList, migrateLegacyPlayerSkills, publicSkinSkills } = require('./skinSkills');
 
 function makeRoom(pawnsByPlayer, settings = { safeZones: true }) {
   const colors = ['red', 'green', 'yellow', 'blue'];
@@ -228,6 +229,7 @@ function makeHintRoom(pawnsByPlayer, { settings = { safeZones: true }, skin = { 
   room.started = true;
   room.turn = 0;
   room.players[0].equippedSkin = skin;
+  initPlayerSkinSkills(room.players[0]);
   for (const [pid, items] of Object.entries(itemsByPlayer)) {
     const p = room.players.find(pl => pl.id === pid);
     if (p) p.items = items;
@@ -235,22 +237,25 @@ function makeHintRoom(pawnsByPlayer, { settings = { safeZones: true }, skin = { 
   return room;
 }
 
-test('Ocean Blue & Combo Skins ability: aktif pada ocean_blue, fire_phoenix, dan legendary_diamond', async () => {
-  const { hasOceanBlueHintAbility, evaluateOceanBlueHints } = await import('../../client/src/utils/oceanBlueHints.mjs');
+test('Skill hint: aktif lewat skill skin dari server (ocean_blue, fire_phoenix, legendary_diamond, atau skin dengan skill hint)', async () => {
+  const { hasHintSkill, evaluateOceanBlueHints } = await import('../../client/src/utils/oceanBlueHints.mjs');
+  const withSkin = skin => {
+    const player = { equippedSkin: skin };
+    initPlayerSkinSkills(player);
+    return player;
+  };
 
-  assert.equal(hasOceanBlueHintAbility('ocean_blue'), true);
-  assert.equal(hasOceanBlueHintAbility({ id: 'ocean_blue' }), true);
-  assert.equal(hasOceanBlueHintAbility({ id: 'custom_skin', assetKey: 'ocean_blue' }), true);
-  assert.equal(hasOceanBlueHintAbility({ id: 'fire_phoenix', assetKey: 'fire_phoenix' }), true);
-  assert.equal(hasOceanBlueHintAbility({ id: 'legendary_diamond', assetKey: 'legendary_diamond' }), true);
-  assert.equal(hasOceanBlueHintAbility('fire_phoenix'), true);
-  assert.equal(hasOceanBlueHintAbility('legendary_diamond'), true);
-  assert.equal(hasOceanBlueHintAbility(null), false);
-  assert.equal(hasOceanBlueHintAbility(undefined), false);
-  assert.equal(hasOceanBlueHintAbility({ id: 'classic_gold', assetKey: 'classic_gold' }), false);
-  assert.equal(hasOceanBlueHintAbility({ id: 'ruby_crystal', assetKey: 'ruby_crystal' }), false);
-  assert.equal(hasOceanBlueHintAbility({ id: 'emerald_green', assetKey: 'emerald_green' }), false);
-  assert.equal(hasOceanBlueHintAbility({ id: 'galaxy_purple', assetKey: 'galaxy_purple' }), false);
+  for (const key of ['ocean_blue', 'fire_phoenix', 'legendary_diamond']) {
+    assert.equal(hasHintSkill(withSkin({ id: key, assetKey: key })), true, key);
+  }
+  for (const key of ['classic_gold', 'ruby_crystal', 'emerald_green', 'galaxy_purple']) {
+    assert.equal(hasHintSkill(withSkin({ id: key, assetKey: key })), false, key);
+  }
+  // Skill ditentukan data skin, bukan template visualnya
+  assert.equal(hasHintSkill(withSkin({ id: 'custom', assetKey: 'classic_gold', skills: [{ id: 'hint' }] })), true);
+  assert.equal(hasHintSkill(withSkin({ id: 'custom', assetKey: 'ocean_blue', skills: [] })), false);
+  assert.equal(hasHintSkill(null), false);
+  assert.equal(hasHintSkill({ skinSkills: null }), false);
 
   const baseRoom = makeHintRoom({ a: [2, 10, 0, 0], b: [3, 0, 0, 0] });
   baseRoom.dice = 3;
@@ -487,3 +492,36 @@ test('sortPlayersByColorOrder mengurutkan pemain mengikuti arah jarum jam red ->
     ['red', 'green', 'yellow', 'blue']
   );
 });
+
+test('normalizeSkillList membuang skill tidak dikenal/duplikat dan membatasi parameter', () => {
+  assert.deepEqual(
+    normalizeSkillList([{ id: 'antiElimination', charges: 9, max: 2 }, 'invisible', { id: 'bogus' }, { id: 'invisible', charges: 4 }]),
+    [{ id: 'antiElimination', charges: 2, max: 2 }, { id: 'invisible', charges: 2 }]
+  );
+  assert.deepEqual(normalizeSkillList('[{"id":"hint"}]'), [{ id: 'hint' }]);
+  assert.deepEqual(normalizeSkillList('bukan json'), []);
+  assert.deepEqual(normalizeSkillList(null), []);
+});
+
+test('room tersimpan versi lama dikonversi ke skinSkills tanpa kehilangan sisa skill', () => {
+  const player = {
+    id: 'a',
+    equippedSkin: { id: 'fire_phoenix', assetKey: 'fire_phoenix' },
+    skinShieldEnabled: true,
+    skinShieldCharges: 2,
+    skinInvisibleEnabled: true,
+    skinInvisibleCharges: 1,
+    skinInvisibleActive: true
+  };
+  migrateLegacyPlayerSkills(player);
+  assert.deepEqual(player.skinSkills, {
+    antiElimination: { charges: 2, max: 3 },
+    invisible: { charges: 1, max: 2, active: true },
+    hint: {}
+  });
+  assert.equal('skinShieldCharges' in player, false);
+  assert.deepEqual(publicSkinSkills(player, { started: true }), player.skinSkills);
+  assert.equal(publicSkinSkills(player, { started: false }), null);
+  assert.equal(publicSkinSkills(player, { started: true, winner: 'a' }), null);
+});
+

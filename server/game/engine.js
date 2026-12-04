@@ -6,23 +6,21 @@ const inventory = require('./inventory');
 const store = require('./store');
 const social = require('../social/store');
 const {
-  MAX_SKIN_SHIELD_CHARGES,
   SKIN_ANTI_ELIMINATION_ID,
-  MAX_SKIN_INVISIBLE_CHARGES,
   SKIN_INVISIBLE_ID,
-  resolveSkinKey,
-  skinDisplayName,
   canUseSkinAntiElimination,
-  hasInvisibleSkin,
   isSkinInvisibleActive,
   canUseSkinInvisible,
-  initPlayerSkinSkill,
-  clearPlayerSkinSkill,
+  initPlayerSkinSkills,
+  clearPlayerSkinSkills,
   rechargeSkinAntiElimination,
   consumeSkinAntiElimination,
   consumeSkinInvisible,
   expireSkinInvisible
 } = require('./skinSkills');
+
+const skinKeyOf = skin => skin?.assetKey || skin?.id || '';
+const skinNameOf = skin => skin?.name || 'Skin';
 const {
   COLORS,
   FINISH,
@@ -66,7 +64,7 @@ function resetPlayerForGame(p) {
   p.diceStats = newDiceStats();
   inventory.resetForMatch(p);
   if (p.userId) inventory.loadOwned(p, db.getUserItems(p.userId));
-  initPlayerSkinSkill(p);
+  initPlayerSkinSkills(p);
 }
 
 function startGame(r) {
@@ -122,7 +120,7 @@ function declareWinner(room, winnerPlayer, { endReason = null } = {}) {
   room.matchResult = { ranking, awards };
   room.players.forEach(p => {
     p.isLudoKing = db.checkIsLudoKing(p.userId);
-    clearPlayerSkinSkill(p);
+    clearPlayerSkinSkills(p);
   });
   store.getIo().emit('leaderboard:update', db.getLeaderboard());
   if (room.groupId) {
@@ -705,8 +703,9 @@ function protectPawn(room, owner, event, data, resume, { skipSkinShield = false 
     owner.connected &&
     canUseSkinAntiElimination(owner)
   ) {
-    const skinKey = resolveSkinKey(owner.equippedSkin);
-    const skinName = skinDisplayName(owner.equippedSkin);
+    const skinKey = skinKeyOf(owner.equippedSkin);
+    const skinName = skinNameOf(owner.equippedSkin);
+    const skill = owner.skinSkills.antiElimination;
     room.pendingShield = {
       id: eventId(),
       playerId: owner.id,
@@ -714,8 +713,8 @@ function protectPawn(room, owner, event, data, resume, { skipSkinShield = false 
       itemId: SKIN_ANTI_ELIMINATION_ID,
       skinKey,
       skinName,
-      charges: Number(owner.skinShieldCharges || 0),
-      maxCharges: MAX_SKIN_SHIELD_CHARGES,
+      charges: skill.charges,
+      maxCharges: skill.max,
       event,
       pawnIdx: data.pawnIdx,
       trackPos: data.trackPos ?? null,
@@ -761,13 +760,13 @@ function protectPawn(room, owner, event, data, resume, { skipSkinShield = false 
 
 function activateSkinAntiElimination(room, owner, event, data) {
   if (!consumeSkinAntiElimination(owner)) return false;
-  const skinKey = resolveSkinKey(owner.equippedSkin);
-  const skinName = skinDisplayName(owner.equippedSkin);
-  const remaining = Math.max(0, Number(owner.skinShieldCharges || 0));
+  const skinKey = skinKeyOf(owner.equippedSkin);
+  const skinName = skinNameOf(owner.equippedSkin);
+  const { charges: remaining, max } = owner.skinSkills.antiElimination;
   const what = event === 'forceReturn'
     ? `Force Return dari ${data.attacker?.name || 'lawan'}`
     : `injakan dari ${data.attacker?.name || 'lawan'}`;
-  addHistory(room, `🛡️ ANTI-ELIMINASI (${skinName})! Bidak ${data.pawnIdx + 1} milik ${owner.name} selamat dari ${what}. (Sisa skill: ${remaining}/${MAX_SKIN_SHIELD_CHARGES})`);
+  addHistory(room, `🛡️ ANTI-ELIMINASI (${skinName})! Bidak ${data.pawnIdx + 1} milik ${owner.name} selamat dari ${what}. (Sisa skill: ${remaining}/${max})`);
   room.message = `🛡️ ${owner.name} mengaktifkan Anti-Eliminasi (${skinName}) dan menahan ${what}!`;
   room.lastItemEvent = {
     id: eventId(),
@@ -776,7 +775,7 @@ function activateSkinAntiElimination(room, owner, event, data) {
     icon: '🛡️',
     sound: 'chime',
     title: 'ANTI-ELIMINASI AKTIF!',
-    text: `Bidak ${owner.name} selamat dari ${what} (Sisa skill: ${remaining}/${MAX_SKIN_SHIELD_CHARGES}).`,
+    text: `Bidak ${owner.name} selamat dari ${what} (Sisa skill: ${remaining}/${max}).`,
     playerId: owner.id,
     playerName: owner.name,
     fx: { color: owner.color, val: room.pawns[owner.id]?.[data.pawnIdx] ?? 0 }
@@ -883,25 +882,26 @@ function useSkinSkill(socket, room, { skill } = {}) {
   const player = currentActor(socket, room);
   if (!player) return;
 
-  if (!player.skinInvisibleEnabled || !hasInvisibleSkin(player.equippedSkin)) {
+  const invisibleSkill = player.skinSkills?.invisible;
+  if (!invisibleSkill) {
     return socket.emit('room:error', 'Skin aktifmu tidak memiliki skill Invisible.');
   }
   if (isSkinInvisibleActive(player)) {
     return socket.emit('room:error', 'Skill Invisible sedang aktif.');
   }
   if (!canUseSkinInvisible(player)) {
-    return socket.emit('room:error', 'Skill Invisible hanya bisa digunakan 2 kali per permainan.');
+    return socket.emit('room:error', `Skill Invisible hanya bisa digunakan ${invisibleSkill.max} kali per permainan.`);
   }
 
   if (!consumeSkinInvisible(player)) {
     return socket.emit('room:error', 'Skill Invisible gagal diaktifkan.');
   }
 
-  const skinKey = resolveSkinKey(player.equippedSkin);
-  const skinName = skinDisplayName(player.equippedSkin);
-  const remaining = Math.max(0, Number(player.skinInvisibleCharges || 0));
+  const skinKey = skinKeyOf(player.equippedSkin);
+  const skinName = skinNameOf(player.equippedSkin);
+  const { charges: remaining, max } = invisibleSkill;
 
-  addHistory(room, `👻 INVISIBLE (${skinName})! Bidak ${player.name} kini tidak terlihat musuh sampai giliran berikutnya. (Sisa skill: ${remaining}/${MAX_SKIN_INVISIBLE_CHARGES})`);
+  addHistory(room, `👻 INVISIBLE (${skinName})! Bidak ${player.name} kini tidak terlihat musuh sampai giliran berikutnya. (Sisa skill: ${remaining}/${max})`);
   room.message = `👻 ${player.name} mengaktifkan Invisible (${skinName})! Bidaknya tidak terlihat musuh.`;
   room.lastItemEvent = {
     id: eventId(),
@@ -910,7 +910,7 @@ function useSkinSkill(socket, room, { skill } = {}) {
     icon: '👻',
     sound: 'chime',
     title: 'INVISIBLE AKTIF!',
-    text: `Bidak ${player.name} tidak terlihat oleh musuh sampai giliran berikutnya (Sisa: ${remaining}/${MAX_SKIN_INVISIBLE_CHARGES}).`,
+    text: `Bidak ${player.name} tidak terlihat oleh musuh sampai giliran berikutnya (Sisa: ${remaining}/${max}).`,
     playerId: player.id,
     playerName: player.name,
     fx: null

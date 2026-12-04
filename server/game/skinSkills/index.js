@@ -1,0 +1,204 @@
+// Registry skill skin JakLudo. Perilaku tiap skill ada di file masing-masing; skin mana memiliki skill apa
+// (beserta parameternya) disimpan di kolom ludo_skins.skills, jadi admin bisa mengaturnya tanpa deploy.
+// Saat pertandingan mulai, skill skin disalin ke player.skinSkills (snapshot) sehingga perubahan katalog
+// tidak memengaruhi permainan yang sedang berjalan. Snapshot tidak disimpan ke akun pemain.
+const antiElimination = require('./antiElimination');
+const invisible = require('./invisible');
+const hint = require('./hint');
+
+const SKILLS = {
+  [antiElimination.id]: antiElimination,
+  [invisible.id]: invisible,
+  [hint.id]: hint
+};
+
+// Pemetaan skill bawaan per template visual. Dipakai untuk skin yang belum punya data `skills`
+// (penyimpanan lokal lama) dan sebagai isi awal katalog bawaan.
+const LEGACY_SKILLS_BY_ASSET = {
+  classic_gold: [{ id: 'invisible' }],
+  ruby_crystal: [{ id: 'invisible' }],
+  ocean_blue: [{ id: 'hint' }],
+  emerald_green: [{ id: 'antiElimination' }],
+  galaxy_purple: [{ id: 'antiElimination' }],
+  fire_phoenix: [{ id: 'hint' }, { id: 'antiElimination' }, { id: 'invisible' }],
+  legendary_diamond: [{ id: 'hint' }, { id: 'antiElimination' }, { id: 'invisible' }]
+};
+
+// Daftar skill dari database/admin -> [{ id, ...params }] yang valid. Skill tidak dikenal dan duplikat dibuang.
+function normalizeSkillList(raw) {
+  let list = raw;
+  if (typeof list === 'string') {
+    try {
+      list = JSON.parse(list);
+    } catch (_) {
+      list = [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const result = [];
+  for (const entry of list) {
+    const id = typeof entry === 'string' ? entry : entry?.id;
+    const def = SKILLS[id];
+    if (!def || seen.has(id)) continue;
+    seen.add(id);
+    result.push({ id, ...def.normalize(typeof entry === 'object' ? entry : {}) });
+  }
+  return result;
+}
+
+function defaultSkillsForAsset(assetKey) {
+  return normalizeSkillList(LEGACY_SKILLS_BY_ASSET[assetKey] || []);
+}
+
+// Label & deskripsi skill untuk toko, dibuat dari parameter sebenarnya agar teks selalu sesuai perilaku
+function describeSkills(list) {
+  return normalizeSkillList(list).map(skill => {
+    const def = SKILLS[skill.id];
+    return { id: skill.id, label: def.label, icon: def.icon, description: def.describe(skill) };
+  });
+}
+
+// Katalog skill untuk form admin
+function skillCatalog() {
+  return Object.values(SKILLS).map(def => ({
+    id: def.id,
+    label: def.label,
+    icon: def.icon,
+    defaults: { ...def.defaults }
+  }));
+}
+
+function skinAssetKey(skin) {
+  return skin?.assetKey || skin?.id || '';
+}
+
+function initPlayerSkinSkills(player) {
+  if (!player) return;
+  const skin = player.equippedSkin;
+  // Skin tanpa data `skills` berasal dari snapshot room versi lama: pakai pemetaan bawaan template visualnya
+  const list = skin && skin.skills === undefined ? defaultSkillsForAsset(skinAssetKey(skin)) : normalizeSkillList(skin?.skills);
+  if (list.length === 0) {
+    player.skinSkills = null;
+    return;
+  }
+  const state = {};
+  for (const skill of list) state[skill.id] = SKILLS[skill.id].init(skill);
+  player.skinSkills = state;
+}
+
+function clearPlayerSkinSkills(player) {
+  if (player) player.skinSkills = null;
+}
+
+// Room tersimpan dari versi lama (field skinShield* / skinInvisible* di pemain) -> snapshot skinSkills
+function migrateLegacyPlayerSkills(player) {
+  if (!player || player.skinSkills !== undefined) return;
+  const state = {};
+  if (player.skinShieldEnabled) {
+    state.antiElimination = { charges: Number(player.skinShieldCharges || 0), max: antiElimination.defaults.max };
+  }
+  if (player.skinInvisibleEnabled) {
+    state.invisible = {
+      charges: Number(player.skinInvisibleCharges || 0),
+      max: invisible.defaults.charges,
+      active: Boolean(player.skinInvisibleActive)
+    };
+  }
+  // Hint dulu ditentukan langsung dari template visual skin
+  if (defaultSkillsForAsset(skinAssetKey(player.equippedSkin)).some(s => s.id === 'hint')) state.hint = {};
+  player.skinSkills = Object.keys(state).length > 0 ? state : null;
+  delete player.skinShieldEnabled;
+  delete player.skinShieldCharges;
+  delete player.skinInvisibleEnabled;
+  delete player.skinInvisibleCharges;
+  delete player.skinInvisibleActive;
+}
+
+// Status skill yang dikirim ke klien selama pertandingan berjalan
+function publicSkinSkills(player, room) {
+  if (!player?.skinSkills || !room?.started || room?.winner) return null;
+  const result = {};
+  for (const [id, state] of Object.entries(player.skinSkills)) {
+    const def = SKILLS[id];
+    if (def) result[id] = def.publicState(state);
+  }
+  return result;
+}
+
+// ---------- Anti-Eliminasi ----------
+
+function canUseSkinAntiElimination(player) {
+  const skill = player?.skinSkills?.antiElimination;
+  return Boolean(skill && !player.isOut && skill.charges > 0);
+}
+
+function consumeSkinAntiElimination(player) {
+  if (!canUseSkinAntiElimination(player)) return false;
+  player.skinSkills.antiElimination.charges -= 1;
+  return true;
+}
+
+function rechargeSkinAntiElimination(player) {
+  const skill = player?.skinSkills?.antiElimination;
+  if (!skill || player.isOut) return { gained: false, charges: 0, max: antiElimination.defaults.max };
+  if (skill.charges >= skill.max) {
+    skill.charges = skill.max;
+    return { gained: false, charges: skill.max, max: skill.max };
+  }
+  skill.charges += 1;
+  return { gained: true, charges: skill.charges, max: skill.max };
+}
+
+// ---------- Invisible ----------
+
+function isSkinInvisibleActive(player) {
+  return Boolean(player && !player.isOut && player.skinSkills?.invisible?.active);
+}
+
+function isPlayerInvisibleTo(player, viewerId, { revealInvisible = false } = {}) {
+  return Boolean(!revealInvisible && viewerId && player && player.id !== viewerId && isSkinInvisibleActive(player));
+}
+
+function canUseSkinInvisible(player) {
+  const skill = player?.skinSkills?.invisible;
+  return Boolean(skill && !player.isOut && !skill.active && skill.charges > 0);
+}
+
+function consumeSkinInvisible(player) {
+  if (!canUseSkinInvisible(player)) return false;
+  const skill = player.skinSkills.invisible;
+  skill.charges -= 1;
+  skill.active = true;
+  return true;
+}
+
+function expireSkinInvisible(player) {
+  const skill = player?.skinSkills?.invisible;
+  if (!skill?.active) return false;
+  skill.active = false;
+  return true;
+}
+
+module.exports = {
+  SKILLS,
+  SKIN_ANTI_ELIMINATION_ID: antiElimination.eventItemId,
+  SKIN_INVISIBLE_ID: invisible.eventItemId,
+  LEGACY_SKILLS_BY_ASSET,
+  normalizeSkillList,
+  defaultSkillsForAsset,
+  describeSkills,
+  skillCatalog,
+  initPlayerSkinSkills,
+  clearPlayerSkinSkills,
+  migrateLegacyPlayerSkills,
+  publicSkinSkills,
+  canUseSkinAntiElimination,
+  consumeSkinAntiElimination,
+  rechargeSkinAntiElimination,
+  isSkinInvisibleActive,
+  isPlayerInvisibleTo,
+  canUseSkinInvisible,
+  consumeSkinInvisible,
+  expireSkinInvisible
+};

@@ -1747,13 +1747,7 @@ test('Emerald Green Anti-Eliminasi: injakan butuh konfirmasi, selamat saat dipak
   const room = rooms.get(joinedA.code);
   clearTimeout(room.turnTimer);
   const defPublic = startedState.players.find(p => p.id === joinedB.playerId);
-  assert.deepEqual(defPublic.skinShield, {
-    active: true,
-    charges: 1,
-    max: 3,
-    skinKey: 'emerald_green',
-    skinName: 'Emerald Green'
-  });
+  assert.deepEqual(defPublic.skinSkills.antiElimination, { charges: 1, max: 3 });
 
   // Red (A) di 15 maju 1 -> 16 (track 15); Green (B) di 6 (track 15)
   room.turn = 0;
@@ -1781,7 +1775,7 @@ test('Emerald Green Anti-Eliminasi: injakan butuh konfirmasi, selamat saat dipak
   // Bidak B tetap di lintasan (tidak pulang ke 0), A tetap di 16, skill berkurang jadi 0, A tidak dapat bonus makan
   assert.equal(afterConfirm.pawns[joinedB.playerId][0], 6);
   assert.equal(afterConfirm.pawns[joinedA.playerId][0], 16);
-  assert.equal(afterConfirm.players[1].skinShield.charges, 0);
+  assert.equal(afterConfirm.players[1].skinSkills.antiElimination.charges, 0);
   assert.equal(afterConfirm.turn, 1);
 
   // Injak kedua kali saat skill 0 -> langsung tereliminasi tanpa konfirmasi
@@ -1835,7 +1829,7 @@ test('Galaxy Purple Anti-Eliminasi: menolak konfirmasi & timeout konfirmasi tida
   );
   sockB.emit('game:shield_decision', { use: false });
   const afterDecline = await afterDeclinePromise;
-  assert.equal(afterDecline.players[1].skinShield.charges, 1);
+  assert.equal(afterDecline.players[1].skinSkills.antiElimination.charges, 1);
   assert.equal(afterDecline.turn, 0, 'penyerang mendapat bonus giliran karena eliminasi berhasil');
 
   // 2. Pemain tidak mengonfirmasi hingga waktu habis -> tidak otomatis terpakai, bidak tereliminasi
@@ -1856,7 +1850,7 @@ test('Galaxy Purple Anti-Eliminasi: menolak konfirmasi & timeout konfirmasi tida
   // Simulasikan timer keputusan habis untuk skinShield (defaultUse = false)
   engine.resolvePendingShield(room, false, { timedOut: true });
   const afterTimeout = await afterTimeoutPromise;
-  assert.equal(afterTimeout.players[1].skinShield.charges, 1);
+  assert.equal(afterTimeout.players[1].skinSkills.antiElimination.charges, 1);
 });
 
 test('Anti-Eliminasi menahan Force Return dan jatuh ke Universal Shield jika skinShield ditolak', async () => {
@@ -1897,7 +1891,7 @@ test('Anti-Eliminasi menahan Force Return dan jatuh ke Universal Shield jika ski
   sockB.emit('game:shield_decision', { use: true });
   const blockedState = await blockedPromise;
   assert.equal(blockedState.pawns[joinedB.playerId][0], 8);
-  assert.equal(blockedState.players[1].skinShield.charges, 0);
+  assert.equal(blockedState.players[1].skinSkills.antiElimination.charges, 0);
 
   // Isi ulang skill (+1) via bidak B masuk finish, lalu uji chain ke Universal Shield saat skinShield ditolak
   clearTimeout(room.turnTimer);
@@ -1906,7 +1900,7 @@ test('Anti-Eliminasi menahan Force Return dan jatuh ke Universal Shield jika ski
   room.pawns[joinedB.playerId] = [8, 43, 0, 0];
   const afterFinishPromise = waitForRoom(
     sockB,
-    r => !r.animatingMove && r.pawns[joinedB.playerId][1] === 44 && r.players[1].skinShield.charges === 1
+    r => !r.animatingMove && r.pawns[joinedB.playerId][1] === 44 && r.players[1].skinSkills.antiElimination.charges === 1
   );
   sockB.emit('game:move', { pawn: 1 });
   await afterFinishPromise;
@@ -1933,7 +1927,7 @@ test('Anti-Eliminasi menahan Force Return dan jatuh ke Universal Shield jika ski
   sockB.emit('game:shield_decision', { use: true });
   const finalState = await afterUniversal;
   assert.equal(finalState.pawns[joinedB.playerId][0], 8);
-  assert.equal(finalState.players[1].skinShield.charges, 1);
+  assert.equal(finalState.players[1].skinSkills.antiElimination.charges, 1);
 });
 
 test('Anti-Eliminasi bertambah saat masuk finish (maks 3), tidak menahan Black Hole, dan tidak persistent antar permainan', async () => {
@@ -1949,8 +1943,8 @@ test('Anti-Eliminasi bertambah saat masuk finish (maks 3), tidak menahan Black H
 
   sockA.emit('game:start');
   const startState = await waitForRoom(sockA, r => r.started === true);
-  assert.equal(startState.players[0].skinShield.charges, 1);
-  assert.equal(startState.players[1].skinShield, null, 'classic_gold tidak punya skill Anti-Eliminasi');
+  assert.equal(startState.players[0].skinSkills.antiElimination.charges, 1);
+  assert.equal(startState.players[1].skinSkills?.antiElimination ?? null, null, 'classic_gold tidak punya skill Anti-Eliminasi');
 
   const room = rooms.get(joinedA.code);
   clearTimeout(room.turnTimer);
@@ -1968,7 +1962,7 @@ test('Anti-Eliminasi bertambah saat masuk finish (maks 3), tidak menahan Black H
   sockA.emit('game:move', { pawn: 0 });
   const afterBH = await blackHolePromise;
   assert.equal(afterBH.pendingShield, null);
-  assert.equal(afterBH.players[0].skinShield.charges, 1);
+  assert.equal(afterBH.players[0].skinSkills.antiElimination.charges, 1);
 
   // 2. Finish bidak ke-1 (charges 1 -> 2), ke-2 (2 -> 3), ke-3 (tetap maks 3)
   for (const [pawnIdx, expectedCharges] of [[1, 2], [2, 3], [3, 3]]) {
@@ -1981,7 +1975,7 @@ test('Anti-Eliminasi bertambah saat masuk finish (maks 3), tidak menahan Black H
     );
     sockA.emit('game:move', { pawn: pawnIdx });
     const afterGoal = await goalPromise;
-    assert.equal(afterGoal.players[0].skinShield.charges, expectedCharges);
+    assert.equal(afterGoal.players[0].skinSkills.antiElimination.charges, expectedCharges);
   }
 
   // 3. Finish bidak terakhir -> permainan selesai & skill dibersihkan (non-persistent)
@@ -1992,14 +1986,14 @@ test('Anti-Eliminasi bertambah saat masuk finish (maks 3), tidak menahan Black H
   const winPromise = waitForRoom(sockA, r => r.winner === joinedA.playerId);
   sockA.emit('game:move', { pawn: 0 });
   const winState = await winPromise;
-  assert.equal(winState.players[0].skinShield, null);
-  assert.equal(room.players[0].skinShieldCharges, 0);
+  assert.equal(winState.players[0].skinSkills?.antiElimination ?? null, null);
+  assert.equal(room.players[0].skinSkills?.antiElimination?.charges ?? 0, 0);
 
   // 4. Main lagi -> skill dimulai ulang dari 1 (tidak membawa sisa 3 dari laga sebelumnya)
   const restartPromise = waitForRoom(sockA, r => r.started === true && !r.winner);
   sockA.emit('game:restart');
   const restarted = await restartPromise;
-  assert.equal(restarted.players[0].skinShield.charges, 1);
+  assert.equal(restarted.players[0].skinSkills.antiElimination.charges, 1);
 
   // 5. Jika skin dilepas sebelum permainan baru, skill tidak ada di permainan berikutnya
   const finishSecond = waitForRoom(sockA, r => r.winner === joinedA.playerId);
@@ -2020,7 +2014,7 @@ test('Anti-Eliminasi bertambah saat masuk finish (maks 3), tidak menahan Black H
   const restartNoSkin = waitForRoom(sockA, r => r.started === true && !r.winner);
   sockA.emit('game:restart');
   const afterUnequipRestart = await restartNoSkin;
-  assert.equal(afterUnequipRestart.players[0].skinShield, null);
+  assert.equal(afterUnequipRestart.players[0].skinSkills?.antiElimination ?? null, null);
 });
 
 test('Classic Gold Invisible: sembunyikan posisi & animasi dari musuh, cegah Force Return, dan berakhir dalam 1 putaran', async () => {
@@ -2038,14 +2032,7 @@ test('Classic Gold Invisible: sembunyikan posisi & animasi dari musuh, cegah For
   sockA.emit('game:start');
   const startState = await startPromise;
 
-  assert.deepEqual(startState.players[0].skinInvisible, {
-    active: true,
-    isInvisible: false,
-    charges: 2,
-    max: 2,
-    skinKey: 'classic_gold',
-    skinName: 'Classic Gold'
-  });
+  assert.deepEqual(startState.players[0].skinSkills.invisible, { charges: 2, max: 2, active: false });
 
   const room = rooms.get(joinedA.code);
   clearTimeout(room.turnTimer);
@@ -2059,12 +2046,12 @@ test('Classic Gold Invisible: sembunyikan posisi & animasi dari musuh, cegah For
   const collectB = state => unseenUpdatesB.push(state);
   sockB.on('room:update', collectB);
 
-  const actPromiseA = waitForRoom(sockA, r => r.players[0].skinInvisible?.isInvisible === true);
-  const actPromiseB = waitForRoom(sockB, r => r.players[0].skinInvisible?.isInvisible === true);
+  const actPromiseA = waitForRoom(sockA, r => r.players[0].skinSkills?.invisible?.active === true);
+  const actPromiseB = waitForRoom(sockB, r => r.players[0].skinSkills?.invisible?.active === true);
   sockA.emit('game:use_skin_skill', { skill: 'invisible' });
   const [viewA, viewB] = await Promise.all([actPromiseA, actPromiseB]);
 
-  assert.equal(viewA.players[0].skinInvisible.charges, 1);
+  assert.equal(viewA.players[0].skinSkills.invisible.charges, 1);
   assert.deepEqual(viewA.pawns[joinedA.playerId], [5, 0, 0, 44]);
   assert.deepEqual(viewB.pawns[joinedA.playerId], [null, null, null, 44]);
 
@@ -2096,7 +2083,7 @@ test('Classic Gold Invisible: sembunyikan posisi & animasi dari musuh, cegah For
   // Setelah giliran B selesai kembali ke A -> efek Invisible berakhir & posisi kembali terlihat
   clearTimeout(room.turnTimer);
   room.dice = 2;
-  const backToAPromise = waitForRoom(sockB, r => r.turn === 0 && r.players[0].skinInvisible?.isInvisible === false);
+  const backToAPromise = waitForRoom(sockB, r => r.turn === 0 && r.players[0].skinSkills?.invisible?.active === false);
   sockB.emit('game:move', { pawn: 0 });
   const backToA = await backToAPromise;
   assert.deepEqual(backToA.pawns[joinedA.playerId], [7, 0, 0, 44]);
@@ -2116,8 +2103,8 @@ test('Ruby Crystal Invisible: dibatasi tepat 2x pakai per game, validasi error, 
   const startPromise = waitForRoom(sockA, r => r.started === true);
   sockA.emit('game:start');
   const startState = await startPromise;
-  assert.equal(startState.players[0].skinInvisible.charges, 2);
-  assert.equal(startState.players[1].skinInvisible, null);
+  assert.equal(startState.players[0].skinSkills.invisible.charges, 2);
+  assert.equal(startState.players[1].skinSkills?.invisible ?? null, null);
 
   const room = rooms.get(joinedA.code);
   clearTimeout(room.turnTimer);
@@ -2132,7 +2119,7 @@ test('Ruby Crystal Invisible: dibatasi tepat 2x pakai per game, validasi error, 
   // Pemakaian ke-1
   room.turn = 0;
   room.dice = null;
-  const use1Promise = waitForRoom(sockA, r => r.players[0].skinInvisible?.charges === 1);
+  const use1Promise = waitForRoom(sockA, r => r.players[0].skinSkills?.invisible?.charges === 1);
   sockA.emit('game:use_skin_skill', { skill: 'invisible' });
   await use1Promise;
 
@@ -2152,14 +2139,14 @@ test('Ruby Crystal Invisible: dibatasi tepat 2x pakai per game, validasi error, 
 
   clearTimeout(room.turnTimer);
   room.dice = 2;
-  const backAPromise = waitForRoom(sockA, r => r.turn === 0 && r.players[0].skinInvisible?.isInvisible === false);
+  const backAPromise = waitForRoom(sockA, r => r.turn === 0 && r.players[0].skinSkills?.invisible?.active === false);
   sockB.emit('game:move', { pawn: 0 });
   await backAPromise;
 
   // Pemakaian ke-2 berhasil (sisa menjadi 0)
   clearTimeout(room.turnTimer);
   room.dice = null;
-  const use2Promise = waitForRoom(sockA, r => r.players[0].skinInvisible?.charges === 0 && r.players[0].skinInvisible?.isInvisible === true);
+  const use2Promise = waitForRoom(sockA, r => r.players[0].skinSkills?.invisible?.charges === 0 && r.players[0].skinSkills?.invisible?.active === true);
   sockA.emit('game:use_skin_skill', { skill: 'invisible' });
   await use2Promise;
 
@@ -2172,7 +2159,7 @@ test('Ruby Crystal Invisible: dibatasi tepat 2x pakai per game, validasi error, 
 
   clearTimeout(room.turnTimer);
   room.dice = 2;
-  const backA2Promise = waitForRoom(sockA, r => r.turn === 0 && r.players[0].skinInvisible?.isInvisible === false);
+  const backA2Promise = waitForRoom(sockA, r => r.turn === 0 && r.players[0].skinSkills?.invisible?.active === false);
   sockB.emit('game:move', { pawn: 0 });
   await backA2Promise;
 
@@ -2189,14 +2176,14 @@ test('Ruby Crystal Invisible: dibatasi tepat 2x pakai per game, validasi error, 
   const winPromise = waitForRoom(sockA, r => r.winner === joinedA.playerId);
   sockA.emit('game:move', { pawn: 0 });
   const winState = await winPromise;
-  assert.equal(winState.players[0].skinInvisible, null);
-  assert.equal(room.players[0].skinInvisibleCharges, 0);
+  assert.equal(winState.players[0].skinSkills?.invisible ?? null, null);
+  assert.equal(room.players[0].skinSkills?.invisible?.charges ?? 0, 0);
 
   const restartPromise = waitForRoom(sockA, r => r.started === true && !r.winner);
   sockA.emit('game:restart');
   const restarted = await restartPromise;
-  assert.equal(restarted.players[0].skinInvisible.charges, 2);
-  assert.equal(restarted.players[0].skinInvisible.isInvisible, false);
+  assert.equal(restarted.players[0].skinSkills.invisible.charges, 2);
+  assert.equal(restarted.players[0].skinSkills.invisible.active, false);
 });
 
 test('bidak Invisible tetap tereliminasi saat musuh menginjak petaknya dan memberi bonus giliran', async () => {
@@ -2222,7 +2209,7 @@ test('bidak Invisible tetap tereliminasi saat musuh menginjak petaknya dan membe
   room.pawns[joinedA.playerId] = [16, 0, 0, 0];
   room.pawns[joinedB.playerId] = [5, 0, 0, 0];
 
-  const invPromise = waitForRoom(sockB, r => r.players[0].skinInvisible?.isInvisible === true);
+  const invPromise = waitForRoom(sockB, r => r.players[0].skinSkills?.invisible?.active === true);
   sockA.emit('game:use_skin_skill', { skill: 'invisible' });
   const viewB = await invPromise;
   assert.deepEqual(viewB.pawns[joinedA.playerId], [null, null, null, null]);
@@ -2235,7 +2222,7 @@ test('bidak Invisible tetap tereliminasi saat musuh menginjak petaknya dan membe
   sockA.emit('game:move', { pawn: 1 });
   await toB;
 
-  assert.equal(room.players[0].skinInvisibleActive, true);
+  assert.equal(room.players[0].skinSkills.invisible.active, true);
 
   // B kebetulan menginjak track 15 di mana bidak 0 milik A yang Invisible berada -> tetap tereliminasi
   clearTimeout(room.turnTimer);
@@ -2295,36 +2282,16 @@ test('Fire Phoenix & Legendary Diamond menggabungkan seluruh skill (Invisible 2x
   const startState = await startPromise;
 
   // Kedua skin langsung memiliki skill Invisible (2/2) DAN Anti-Eliminasi (1/3)
-  assert.deepEqual(startState.players[0].skinInvisible, {
-    active: true,
-    isInvisible: false,
-    charges: 2,
-    max: 2,
-    skinKey: 'fire_phoenix',
-    skinName: 'Fire Phoenix'
-  });
-  assert.deepEqual(startState.players[0].skinShield, {
-    active: true,
-    charges: 1,
-    max: 3,
-    skinKey: 'fire_phoenix',
-    skinName: 'Fire Phoenix'
-  });
-  assert.deepEqual(startState.players[1].skinInvisible, {
-    active: true,
-    isInvisible: false,
-    charges: 2,
-    max: 2,
-    skinKey: 'legendary_diamond',
-    skinName: 'Legendary Diamond'
-  });
-  assert.deepEqual(startState.players[1].skinShield, {
-    active: true,
-    charges: 1,
-    max: 3,
-    skinKey: 'legendary_diamond',
-    skinName: 'Legendary Diamond'
-  });
+  assert.deepEqual(startState.players[0].skinSkills.invisible, { charges: 2, max: 2, active: false });
+  assert.deepEqual(startState.players[0].skinSkills.antiElimination, { charges: 1, max: 3 });
+  assert.deepEqual(startState.players[1].skinSkills.invisible, { charges: 2, max: 2, active: false });
+  assert.deepEqual(startState.players[1].skinSkills.antiElimination, { charges: 1, max: 3 });
+  assert.deepEqual(startState.players[0].skinSkills.hint, {});
+  // Payload ringkas: status skill hanya di skinSkills, daftar skill katalog tidak ikut dikirim
+  assert.equal(startState.players[0].skinShield, undefined);
+  assert.equal(startState.players[0].skinInvisible, undefined);
+  assert.equal(startState.players[0].equippedSkin.skills, undefined);
+  assert.equal(startState.players[0].equippedSkin.name, 'Fire Phoenix');
 
   const room = rooms.get(joinedA.code);
   clearTimeout(room.turnTimer);
@@ -2336,7 +2303,7 @@ test('Fire Phoenix & Legendary Diamond menggabungkan seluruh skill (Invisible 2x
   room.pawns[joinedA.playerId] = [16, 2, 0, 0]; // 16 = track 15
   room.pawns[joinedB.playerId] = [5, 0, 0, 0];  // 5 + 1 = 6 = track 15
 
-  const invPromise = waitForRoom(sockB, r => r.players[0].skinInvisible?.isInvisible === true);
+  const invPromise = waitForRoom(sockB, r => r.players[0].skinSkills?.invisible?.active === true);
   sockA.emit('game:use_skin_skill', { skill: 'invisible' });
   const hiddenView = await invPromise;
   assert.deepEqual(hiddenView.pawns[joinedA.playerId], [null, null, null, null]);
@@ -2363,7 +2330,7 @@ test('Fire Phoenix & Legendary Diamond menggabungkan seluruh skill (Invisible 2x
   sockA.emit('game:shield_decision', { use: true });
   const survived = await afterConfirm;
   assert.equal(survived.pawns[joinedA.playerId][0], 16);
-  assert.equal(survived.players[0].skinShield.charges, 0);
+  assert.equal(survived.players[0].skinSkills.antiElimination.charges, 0);
 
   // Bidak A masuk finish -> Anti-Eliminasi bertambah lagi (+1)
   clearTimeout(room.turnTimer);
@@ -2372,7 +2339,7 @@ test('Fire Phoenix & Legendary Diamond menggabungkan seluruh skill (Invisible 2x
   room.pawns[joinedA.playerId] = [16, 43, 0, 0];
   const rechargePromise = waitForRoom(
     sockA,
-    r => !r.animatingMove && r.pawns[joinedA.playerId][1] === 44 && r.players[0].skinShield?.charges === 1
+    r => !r.animatingMove && r.pawns[joinedA.playerId][1] === 44 && r.players[0].skinSkills?.antiElimination?.charges === 1
   );
   sockA.emit('game:move', { pawn: 1 });
   await rechargePromise;
@@ -2385,18 +2352,18 @@ test('Fire Phoenix & Legendary Diamond menggabungkan seluruh skill (Invisible 2x
   const winPromise = waitForRoom(sockB, r => r.winner === joinedB.playerId);
   sockB.emit('game:move', { pawn: 0 });
   const winState = await winPromise;
-  assert.equal(winState.players[0].skinShield, null);
-  assert.equal(winState.players[0].skinInvisible, null);
-  assert.equal(winState.players[1].skinShield, null);
-  assert.equal(winState.players[1].skinInvisible, null);
+  assert.equal(winState.players[0].skinSkills?.antiElimination ?? null, null);
+  assert.equal(winState.players[0].skinSkills?.invisible ?? null, null);
+  assert.equal(winState.players[1].skinSkills?.antiElimination ?? null, null);
+  assert.equal(winState.players[1].skinSkills?.invisible ?? null, null);
 
   const restartPromise = waitForRoom(sockA, r => r.started === true && !r.winner);
   sockA.emit('game:restart');
   const restarted = await restartPromise;
-  assert.equal(restarted.players[0].skinShield.charges, 1);
-  assert.equal(restarted.players[0].skinInvisible.charges, 2);
-  assert.equal(restarted.players[1].skinShield.charges, 1);
-  assert.equal(restarted.players[1].skinInvisible.charges, 2);
+  assert.equal(restarted.players[0].skinSkills.antiElimination.charges, 1);
+  assert.equal(restarted.players[0].skinSkills.invisible.charges, 2);
+  assert.equal(restarted.players[1].skinSkills.antiElimination.charges, 1);
+  assert.equal(restarted.players[1].skinSkills.invisible.charges, 2);
 });
 
 test('tersedot Black Hole memberi blackHoleGrace=3 pada diceStats di server (tetap tersembunyi dari payload klien)', async () => {
@@ -2702,3 +2669,37 @@ test('Verifikasi Email Akun Manual: wajib verifikasi sebelum login/bermain, cool
     else process.env.EMAIL_DRIVER = prevEmailDriver;
   }
 });
+
+test('Skill skin mengikuti data katalog: skin buatan admin dengan template Classic Gold bisa diberi Invisible 3x tanpa Anti-Eliminasi', async () => {
+  const economy = require('./economy/store');
+  const skinId = `custom_inv_${Date.now().toString(36)}`;
+  await economy.upsertLudoSkin({
+    id: skinId,
+    name: 'Custom Invisible',
+    priceDiamonds: 20,
+    rarity: 'Rare',
+    assetKey: 'classic_gold',
+    skills: [{ id: 'invisible', charges: 3 }, { id: 'tidakAda' }]
+  });
+  const catalogSkin = economy.listLudoSkins({ includeInactive: true }).find(s => s.id === skinId);
+  assert.deepEqual(catalogSkin.skills, [{ id: 'invisible', charges: 3 }]);
+  assert.match(catalogSkin.skillDetails[0].description, /maks\. 3x/);
+
+  const authA = await registerWithSkin('cust_a', skinId);
+  const authB = await registerWithSkin('cust_b', null);
+  const sockA = await connect();
+  const sockB = await connect();
+  sockA.emit('room:create', { token: authA.token });
+  const joinedA = await once(sockA, 'room:joined');
+  sockB.emit('room:join', { code: joinedA.code, token: authB.token });
+  await once(sockB, 'room:joined');
+
+  const startPromise = waitForRoom(sockA, r => r.started === true);
+  sockA.emit('game:start');
+  const startState = await startPromise;
+  clearTimeout(rooms.get(joinedA.code).turnTimer);
+
+  assert.deepEqual(startState.players[0].skinSkills, { invisible: { charges: 3, max: 3, active: false } });
+  assert.equal(startState.players[1].skinSkills, null);
+});
+

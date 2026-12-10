@@ -440,22 +440,23 @@ test('11, 12, 13. Katalog skin dinamis, kompensasi duplikat, redistribusi probab
   // Uji Trial Skin sementara (7 hari) + kadaluarsa + non-downgrade skin permanen
   const trialTarget = economyStore.listLudoSkins().find(s => s.id === 'ocean_blue');
   assert.ok(trialTarget);
+  const trialStart = Date.now();
   const trialRes = await economyStore.grantLudoSkinEntitlement({
     userId: player.id,
     skinId: 'ocean_blue',
     permanent: false,
     durationDays: 7,
-    nowMs: t0
+    nowMs: trialStart
   });
   assert.equal(trialRes.granted, true);
   assert.ok(trialRes.expiresAt);
-  assert.ok(economyStore.getOwnedSkinIdsSync(player.id, t0).includes('ocean_blue'));
+  assert.ok(economyStore.getOwnedSkinIdsSync(player.id, trialStart).includes('ocean_blue'));
 
   await economyStore.equipLudoSkin({ userId: player.id, skinId: 'ocean_blue' });
-  assert.equal(economyStore.getEquippedSkinSync(player.id, t0)?.id, 'ocean_blue');
+  assert.equal(economyStore.getEquippedSkinSync(player.id, trialStart)?.id, 'ocean_blue');
 
   // 8 hari kemudian -> skin trial kadaluarsa otomatis!
-  const afterExpiry = t0 + 8 * 86400000;
+  const afterExpiry = trialStart + 8 * 86400000;
   assert.equal(economyStore.getOwnedSkinIdsSync(player.id, afterExpiry).includes('ocean_blue'), false);
   assert.equal(economyStore.getEquippedSkinSync(player.id, afterExpiry), null);
 

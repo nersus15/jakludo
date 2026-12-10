@@ -821,7 +821,11 @@ test('Admin stealth live room spectator memantau 4 game realtime tanpa diketahui
     assert.equal(snakesPlayerEvents.length, 0);
 
     const snakesRollWatch = onceEvent(adminSock, 'admin:watch:state');
-    const rollAck = await emitAck(ss1, 'snakes:roll', { token: p1.token, roomCode: snakesCode });
+    const hostHasTurn = snakesStart.room.currentTurnUserId === p1.user.id;
+    const rollAck = await emitAck(hostHasTurn ? ss1 : ss2, 'snakes:roll', {
+      token: hostHasTurn ? p1.token : p2.token,
+      roomCode: snakesCode
+    });
     assert.equal(rollAck.ok, true);
     const snakesStateUpdate = await snakesRollWatch;
     assert.ok(snakesStateUpdate.state.turnNumber >= 1);

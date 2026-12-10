@@ -16,7 +16,7 @@ const echoSocket = require('../echo/socket');
 const adminSocket = require('../admin/socket');
 const socialSocket = require('../social/socket');
 const roomInviteSocket = require('./roomInvite');
-const leaderboardSocket = require('./leaderboard');
+const leaderboardSocket = require('../modules/leaderboard');
 
 // Info room Ludo untuk log koneksi. Core tidak boleh mengimpor game, jadi info ini diberikan lewat argumen.
 function ludoRoomOf(socket) {
@@ -41,7 +41,7 @@ function registerSocketHandlers(io) {
     ludo.registerSocket(io, socket);
     socialSocket.register(io, socket);
     roomInviteSocket.register(io, socket);
-    leaderboardSocket.register(io, socket);
+    leaderboardSocket.registerSocket(io, socket);
     quizSocket.register(io, socket);
     chessSocket.register(io, socket);
     snakesSocket.register(io, socket);

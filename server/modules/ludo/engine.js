@@ -1,7 +1,7 @@
 // Alur permainan: giliran, dadu, langkah bidak, pemakaian item, dan keputusan perisai.
 const crypto = require('crypto');
 const db = require('../../db');
-const items = require('../../items');
+const items = require('../shop');
 const inventory = require('./inventory');
 const store = require('./store');
 const social = require('../../social/store');
@@ -552,7 +552,7 @@ function resolveGoal(room, player, pawnIdx) {
 // ITEM
 // ==========================================
 
-// Helper engine yang boleh dipakai definisi item (lihat server/items/index.js)
+// Helper engine yang boleh dipakai definisi item (lihat server/modules/shop/items/index.js)
 function gameApi(room, player, item) {
   return {
     addHistory: text => addHistory(room, text),

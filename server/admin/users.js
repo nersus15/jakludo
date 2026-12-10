@@ -1,7 +1,7 @@
 'use strict';
 
 const db = require('../db');
-const items = require('../items');
+const items = require('../modules/shop');
 const ludo = require('../modules/ludo');
 const quizEngine = require('../quiz/engine');
 const economy = require('../economy/store');

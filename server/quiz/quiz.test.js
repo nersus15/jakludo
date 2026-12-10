@@ -581,7 +581,7 @@ test('Menang karena lawan keluar (forfeit) di 1 vs 1 tidak memberi poin', async 
 });
 
 test('Aturan poin bersama: minimal 2 pemain asli dan bukan forfeit', () => {
-  const { canAwardPoints } = require('../lib/rewards');
+  const { canAwardPoints } = require('../modules/rewards');
   const human = id => ({ userId: id });
   const bot = id => ({ userId: `bot_${id}`, isBot: true });
   assert.equal(canAwardPoints([human('a'), bot('x')]), false, 'hanya melawan bot');

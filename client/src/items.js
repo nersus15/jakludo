@@ -30,7 +30,7 @@ function mergeWithBuiltins(serverItems) {
   return list;
 }
 
-// Katalog item toko diambil dari server (registry di server/items), jadi item baru
+// Katalog item toko diambil dari server (registry di server/modules/shop/items), jadi item baru
 // otomatis tampil di toko, inventaris, dan tombol pemakaian tanpa mengubah kode klien.
 let cache = null;
 let pending = null;

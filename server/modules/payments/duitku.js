@@ -5,7 +5,7 @@
 // - Check Transaction   : POST /webapi/api/merchant/transactionStatus
 // - Callback Validation : md5(merchantCode + amount + merchantOrderId + apiKey)
 const crypto = require('crypto');
-const { reloadDotEnvIfChanged } = require('../core/config/env');
+const { reloadDotEnvIfChanged } = require('../../core/config/env');
 
 // 6 Paket Top Up Coins Reguler
 const DIAMOND_PACKAGES = {

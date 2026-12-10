@@ -14,7 +14,7 @@ const {
   migrateLegacyJsonToPostgres,
   readSqliteDatabase
 } = require('./migrate');
-const { canAwardPoints } = require('./lib/rewards');
+const { canAwardPoints } = require('./modules/rewards');
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -2277,7 +2277,7 @@ function ensureGlobalLeaderboardRow(client, user) {
 function recordMatchResult({ winnerPlayerId, players, ranking, endReason = null, allowBotMatch = false, now = Date.now() }) {
   const awards = {};
   // Aturan bersama semua game: minimal 2 pemain asli (kecuali match matchmaking JakLudo),
-  // dan tidak berlaku jika pertandingan berakhir karena forfeit instan (lihat server/lib/rewards.js).
+  // dan tidak berlaku jika pertandingan berakhir karena forfeit instan (lihat server/modules/rewards/index.js).
   if (!canAwardPoints(players, { endReason, allowBotMatch })) return awards;
   const humans = players.filter(p => !p.isBot);
   const today = todayWib(now);

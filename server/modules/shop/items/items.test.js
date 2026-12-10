@@ -10,15 +10,15 @@ process.env.JAKLUDO_DATA_DIR = dataDir;
 process.env.NODE_ENV = 'test';
 
 const { io: ioClient } = require('socket.io-client');
-const { server, rooms, shutdown } = require('../index');
-const db = require('../db');
+const { server, rooms, shutdown } = require('../../../index');
+const db = require('../../../db');
 const items = require('./index');
 
 let url;
 const clients = [];
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const once = (c, event) => new Promise(resolve => c.once(event, resolve));
-const engine = require('../modules/ludo/engine');
+const engine = require('../../ludo/engine');
 
 test.before(async () => {
   await new Promise(resolve => server.listen(0, resolve));
@@ -110,7 +110,7 @@ test('menginjak lawan dan memasukkan 3 bidak tidak lagi memberi Force Return gra
     room.turn = 0;
     room.dice = 3;
     clearTimeout(room.turnTimer);
-    require('../modules/ludo/engine').handleMove(room, pa.id, 0);
+    require('../../ludo/engine').handleMove(room, pa.id, 0);
     await wait(3 * 220 + 500);
     assert.equal(room.pawns[pb.id][0], 0);
   }
@@ -158,7 +158,7 @@ test('Force Return butuh minimal 1 bidak sendiri di luar markas', async () => {
   pa.items.forceReturn = { owned: 0, earned: 1, state: {} };
   room.pawns[pb.id] = [12, 0, 0, 0];
   room.pawns[pa.id] = [0, 0, 0, 44]; // bidak yang sudah finish tidak dihitung
-  assert.match(require('../modules/ludo/store').publicRoom(room).players[0].items.forceReturn.blocked, /keluarkan dulu/);
+  assert.match(require('../../ludo/store').publicRoom(room).players[0].items.forceReturn.blocked, /keluarkan dulu/);
   let err = once(host, 'room:error');
   host.emit('game:use_item', { itemId: 'forceReturn', target: { playerId: pb.id, pawnIdx: 0 } });
   assert.match(await err, /keluarkan dulu minimal 1 bidakmu/);
@@ -166,7 +166,7 @@ test('Force Return butuh minimal 1 bidak sendiri di luar markas', async () => {
   assert.equal(pa.items.forceReturn.earned, 1, 'stok tidak berkurang');
 
   room.pawns[pa.id] = [3, 0, 0, 44];
-  assert.equal(require('../modules/ludo/store').publicRoom(room).players[0].items.forceReturn.blocked, null);
+  assert.equal(require('../../ludo/store').publicRoom(room).players[0].items.forceReturn.blocked, null);
   host.emit('game:use_item', { itemId: 'forceReturn', target: { playerId: pb.id, pawnIdx: 0 } });
   await wait(80);
   assert.equal(room.pawns[pb.id][0], 0, 'setelah ada bidak di luar markas, Force Return bisa dipakai');
@@ -189,7 +189,7 @@ test('Blackhole Shield otomatis mencegah bidak tersedot dan mengurangi stok', as
   // Merah val 2 + dadu 3 -> val 5 -> track 4 (Black Hole)
   room.pawns[pa.id] = [2, 0, 0, 0];
   room.dice = 3;
-  require('../modules/ludo/engine').handleMove(room, pa.id, 0);
+  require('../../ludo/engine').handleMove(room, pa.id, 0);
   await wait(3 * 220 + 500);
   assert.equal(room.pawns[pa.id][0], 5, 'bidak tidak tersedot');
   assert.equal(pa.items.blackholeShield.owned, 0);
@@ -311,7 +311,7 @@ test('Black Hole: pemilik Universal Shield ditanya; menolak berarti bidak tersed
   await wait(3 * 220 + 500);
   assert.equal(room.pendingShield?.event, 'blackHole');
   assert.equal(room.pawns[pa.id][0], 5, 'menunggu keputusan, bidak belum tersedot');
-  assert.deepEqual(require('../modules/ludo/store').publicRoom(room).movable, [], 'tidak ada langkah selama menunggu');
+  assert.deepEqual(require('../../ludo/store').publicRoom(room).movable, [], 'tidak ada langkah selama menunggu');
 
   host.emit('game:shield_decision', { use: false });
   await wait(80);

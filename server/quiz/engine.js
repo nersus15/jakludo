@@ -1,7 +1,7 @@
 // Authoritative Multiplayer Engine untuk Monster Quiz Battle.
 // Mengelola siklus hidup room, matchmaking, pemilihan monster, timer sinkron server (15 detik),
 // evaluasi jawaban dan serangan (-10 HP), pencegahan event ganda, serta grace period disconnect 30 detik.
-const { canAwardPoints } = require('../lib/rewards');
+const { canAwardPoints } = require('../modules/rewards');
 const crypto = require('crypto');
 const db = require('../db');
 const quizStore = require('./store');
@@ -12,7 +12,7 @@ const events = require('../core/events');
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 3;
-// Hadiah hanya untuk pemenang; syarat lengkapnya di server/lib/rewards.js (ada lawan asli, bukan forfeit)
+// Hadiah hanya untuk pemenang; syarat lengkapnya di server/modules/rewards/index.js (ada lawan asli, bukan forfeit)
 const WIN_REWARD_POINTS = 10;
 const DEFAULT_SLOT_MONSTERS = ['emberon', 'aquaris', 'terragon'];
 

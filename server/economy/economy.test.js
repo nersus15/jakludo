@@ -14,8 +14,8 @@ process.env.NODE_ENV = 'test';
 const { io: ioClient } = require('socket.io-client');
 const { server, rooms, shutdown } = require('../index');
 const db = require('../db');
-const doku = require('../lib/doku');
-const duitku = require('../lib/duitku');
+const doku = require('../modules/payments/doku');
+const duitku = require('../modules/payments/duitku');
 
 let url;
 const clients = [];

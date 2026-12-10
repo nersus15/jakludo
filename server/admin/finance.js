@@ -2,7 +2,7 @@
 
 const db = require('../db');
 const economy = require('../economy/store');
-const paymentGateway = require('../lib/paymentGateway');
+const paymentGateway = require('../modules/payments');
 const { requireAdmin, adminMutationLimiter, asyncRoute, recordAdminAudit, csvEscape } = require('./middleware');
 
 const COIN_STATUS_MAP = {

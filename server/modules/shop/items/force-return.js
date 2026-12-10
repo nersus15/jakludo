@@ -1,7 +1,7 @@
 // Force Return: pulangkan 1 bidak lawan di lintasan langsung ke markas.
 // Hanya bisa didapat dengan membeli di toko. Lawan yang punya perisai untuk event 'forceReturn'
 // (mis. Universal Shield) boleh memilih menahannya.
-const ludo = require('../modules/ludo');
+const ludo = require('../../ludo');
 
 module.exports = {
   id: 'forceReturn',

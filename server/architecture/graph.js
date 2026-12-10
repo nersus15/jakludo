@@ -9,8 +9,8 @@ const path = require('path');
 // Runtime data dan SQL bukan kode JS; hanya diabaikan pada level root server.
 const ROOT_IGNORED_DIRS = new Set(['node_modules', 'data', 'migrations']);
 
-// Modul bersama (core/ dan lib/) tidak wajib punya satu pintu masuk.
-const SHARED_MODULES = new Set(['core', 'lib', 'kernel', 'modules/kernel']);
+// Modul bersama (core/) tidak wajib punya satu pintu masuk.
+const SHARED_MODULES = new Set(['core', 'kernel', 'modules/kernel']);
 
 const OPS_MODULES = new Set(['admin', 'ops', 'modules/ops', 'modules/admin']);
 const PLATFORM_MODULES = new Set(['http', 'realtime', 'index', 'platform', 'modules/platform']);

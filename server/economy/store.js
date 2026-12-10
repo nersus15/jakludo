@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const paymentGateway = require('../lib/paymentGateway');
+const paymentGateway = require('../modules/payments');
 const ludo = require('../modules/ludo');
 
 const DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, '..', 'data');

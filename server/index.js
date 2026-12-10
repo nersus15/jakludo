@@ -1,9 +1,9 @@
 // Entry point server PlayGo: bootstrap yang menyusun core (Express, Socket.IO, SEO, env) dan state permainan (JakLudo & Monster Quiz).
 //   server/core/              infrastruktur bersama: http/app.js, http/seo.js, realtime/io.js, config/env.js, events.js, lib/
-//   server/http/routes.js     REST API
+//   server/http/routes.js     REST API (penyusun; route tiap modul didaftarkan modulnya sendiri)
 //   server/realtime/socket.js event Socket.IO
 //   server/modules/ludo/      JakLudo: state room, engine permainan, aturan, inventaris item (lewat index.js)
-//   server/items/             definisi item toko (tambah item baru di sini)
+//   server/modules/shop/items/ definisi item toko (tambah item baru di sini)
 //   server/db.js              database PostgreSQL (cadangan file lokal untuk dev/test)
 const http = require('http');
 const path = require('path');

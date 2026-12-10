@@ -3,7 +3,7 @@
 //   earned : item yang didapat selama pertandingan (hilang saat pertandingan baru dimulai)
 //   state  : data bebas milik item (disimpan per pertandingan)
 const db = require('../../db');
-const items = require('../../items');
+const items = require('../shop');
 
 function slot(player, itemId) {
   if (!player.items) player.items = {};

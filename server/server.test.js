@@ -175,7 +175,7 @@ test('logout menghapus sesi dan login dibatasi', async () => {
   await fetch(`${url}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${u.token}` } });
   assert.equal((await me()).status, 401);
 
-  // Batas login 20 percobaan per 10 menit (server/http/routes.js), percobaan ke-21 ditolak
+  // Batas login 20 percobaan per 10 menit (server/modules/auth/routes.js), percobaan ke-21 ditolak
   let last;
   for (let i = 0; i < 21; i++) {
     last = await fetch(`${url}/api/auth/login`, {
@@ -929,7 +929,7 @@ test('topup diamonds multi-gateway (switch DOKU <-> Duitku di .env, webhook veri
     assert.equal(sultanBody.success, true);
     assert.equal(sultanBody.gateway, 'doku');
 
-    const dokuLib = require('./lib/doku');
+    const dokuLib = require('./modules/payments/doku');
     const jokulPayloadObj = {
       order: { invoice_number: sultanBody.orderId, amount: 200000 },
       transaction: { status: 'SUCCESS', original_request_id: 'REQ-DOKU-SULTAN' },

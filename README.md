@@ -205,15 +205,14 @@ server/
     events.js         bus event di dalam proses
     config/chat.js    batas chat dan daftar reaksi emoji (dipakai lintas game)
     lib/              storage S3, media, limiter, recaptcha, csv
-  lib/                integrasi pembayaran, Google auth, dan aturan reward (dipindah ke modul sendiri nanti)
   db.js               PostgreSQL (pg.Pool) + write-through state: user, sesi, leaderboard, stok item, room
   migrate.js          migrasi skema SQL berversi & migrasi data dari SQLite (jakludo.db) ke PostgreSQL
   migrations/         file skema SQL berurutan (001_initial_schema.sql, dst.)
   backup.js           backup database tanpa menghentikan server (npm run backup)
-  http/routes.js      REST API: auth, leaderboard, room aktif, toko
+  http/routes.js      penyusun REST API: tiap modul mendaftarkan route-nya lewat index.js
+  http/activeRooms.js route /rooms/active (platform, karena membaca beberapa game)
   realtime/socket.js  penyusun Socket.IO: memanggil register() tiap domain, log koneksi, dan disconnect
   realtime/roomInvite.js  event room:invite (lintas game), ditaruh di platform
-  realtime/leaderboard.js event leaderboard:get, sampai modul leaderboard ada
   modules/
     ludo/
       index.js        API publik JakLudo; satu-satunya pintu untuk kode di luar modules/ludo/
@@ -224,21 +223,26 @@ server/
       lobby.js        buat room, join/reconnect, bot, pemain keluar/terputus
       engine.js       giliran, dadu, langkah bidak, pemakaian item, keputusan perisai
       inventory.js    stok item per pemain (milik akun vs gratis dari pertandingan)
-  items/
-    index.js          registry & kontrak item
-    *.js              satu file per item toko
+    auth/             login, daftar, verifikasi email, Google, dan sesi (index.js + routes.js)
+    users/            profil, referral, avatar, dan pemeriksaan pemain/admin (requireUser)
+    leaderboard/      leaderboard global dan grup, event leaderboard:get
+    shop/             katalog dan stok item, toko, koreksi stok admin
+      items/          registry item (index.js) dan satu file per item toko
+    payments/         gateway DOKU, Duitku, Midtrans, dan route top-up Coins
+    rewards/          aturan hadiah Coins (index.js)
+  email/routes.js     route berhenti berlangganan email
 ```
 
 Server mengirim daftar bidak yang boleh jalan (`room.movable`) dan katalog item (`/api/shop/items`) ke klien, jadi aturan dan item hanya didefinisikan di satu tempat.
 
 ### Menambah item toko baru
 
-1. Buat file baru di `server/items/`, misalnya `double-dice.js`, yang meng-export definisi item: data toko (`id`, `name`, `icon`, `price`, `description`), `kind` (`active` / `passive` / `reactive`), lalu:
+1. Buat file baru di `server/modules/shop/items/`, misalnya `double-dice.js`, yang meng-export definisi item: data toko (`id`, `name`, `icon`, `price`, `description`), `kind` (`active` / `passive` / `reactive`), lalu:
    - `use(ctx)` untuk item aktif (dipakai lewat tombol, sebelum melempar dadu), opsional `target: 'opponentPawn'`, `canUse(ctx)`, dan `attack: 'forceReturn'` jika serangannya boleh ditahan perisai lawan;
    - `hooks` untuk item pasif yang bereaksi otomatis pada event permainan (`capture`, `blackHole`);
    - `protects` + `protect(ctx)` untuk item reaktif: saat event di `protects` (`forceReturn`, `blackHole`) mengenai bidak pemiliknya, pemain mendapat popup untuk memakai item atau tidak (bot dan pemain terputus otomatis memakai, waktu habis juga berarti dipakai).
-   Kontrak lengkap dan helper yang tersedia di `ctx` ada di komentar `server/items/index.js`.
-2. Daftarkan di array `ITEMS` pada `server/items/index.js`.
+   Kontrak lengkap dan helper yang tersedia di `ctx` ada di komentar `server/modules/shop/items/index.js`.
+2. Daftarkan di array `ITEMS` pada `server/modules/shop/items/index.js`.
 
 Toko, inventaris, tombol pemakaian, dan stok di database ikut menyesuaikan tanpa mengubah file lain. Kalau item butuh event permainan baru, tambahkan satu pemanggilan `runItemHooks(room, player, '<event>', data)` di `server/modules/ludo/engine.js`.
 

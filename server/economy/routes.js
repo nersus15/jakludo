@@ -2,7 +2,7 @@
 const express = require('express');
 const db = require('../db');
 const economy = require('./store');
-const paymentGateway = require('../lib/paymentGateway');
+const paymentGateway = require('../modules/payments');
 const { createLimiter } = require('../core/lib/limiter');
 
 function bearerToken(req) {

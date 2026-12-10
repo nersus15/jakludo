@@ -1,75 +1,68 @@
 // API publik modul Ludo: satu-satunya pintu bagi kode di luar server/modules/ludo/.
 //
-// Setiap berkas internal dimuat saat fungsi dipanggil, bukan saat index ini dimuat. Ludo berada dalam
-// siklus impor dengan economy/store.js, items/force-return.js, dan social/store.js. Kalau berkas internal
-// dimuat di top-level, pemanggil bisa menerima API yang belum lengkap tanpa error. Pemanggil di dalam
-// siklus juga sebaiknya memakai `ludo.nama(...)` saat dipanggil, jangan di-destructure di top-level.
+// Pemanggil memanggil `ludo.nama(...)` setiap kali dibutuhkan (jangan menyimpan referensi fungsinya).
+// Wrapper di bawah meneruskan panggilan ke objek modul asal saat dipanggil, jadi wrapper di tes kontrak
+// yang dipasang pada objek modul asal tetap berlaku.
 'use strict';
 
-const internal = {
-  store: () => require('./store'),
-  engine: () => require('./engine'),
-  lobby: () => require('./lobby'),
-  inventory: () => require('./inventory'),
-  organicBots: () => require('./organicBots'),
-  skinSkills: () => require('./skinSkills'),
-  socket: () => require('./socket')
-};
-
-// Setiap fungsi meneruskan panggilan ke berkas asalnya dengan nama yang sama
-const fromStore = name => (...args) => internal.store()[name](...args);
-const fromEngine = name => (...args) => internal.engine()[name](...args);
-const fromLobby = name => (...args) => internal.lobby()[name](...args);
-const fromInventory = name => (...args) => internal.inventory()[name](...args);
-const fromOrganicBots = name => (...args) => internal.organicBots()[name](...args);
-const fromSkinSkills = name => (...args) => internal.skinSkills()[name](...args);
+const store = require('./store');
+const engine = require('./engine');
+const lobby = require('./lobby');
+const inventory = require('./inventory');
+const organicBots = require('./organicBots');
+const skinSkills = require('./skinSkills');
+const socket = require('./socket');
+const skins = require('./skins');
 
 module.exports = {
   // Map room Ludo. Dipakai engine game lain hanya untuk cek kode room bentrok (lihat catatan
   // rencana modular monolith, B2). Pemanggil tidak boleh menulisnya langsung.
   get rooms() {
-    return internal.store().rooms;
+    return store.rooms;
   },
 
+  // Modul skin Ludo: katalog, kepemilikan, pasang, dan rute toko/admin skin
+  skins,
+
   // Siklus server (dipanggil dari server/index.js)
-  init: fromStore('init'),
-  restoreRooms: fromStore('restoreRooms'),
-  flushRooms: fromStore('flushRooms'),
-  stopAllTimers: fromStore('stopAllTimers'),
-  getIo: fromStore('getIo'),
+  init: (...args) => store.init(...args),
+  restoreRooms: (...args) => store.restoreRooms(...args),
+  flushRooms: (...args) => store.flushRooms(...args),
+  stopAllTimers: (...args) => store.stopAllTimers(...args),
+  getIo: (...args) => store.getIo(...args),
 
   // Penyiaran dan data room yang dipakai pemanggil produksi
-  publicRoom: fromStore('publicRoom'),
-  emitRoom: fromStore('emitRoom'),
+  publicRoom: (...args) => store.publicRoom(...args),
+  emitRoom: (...args) => store.emitRoom(...args),
 
-  // Dipanggil ekonomi saat skin/status pertandingan berubah
-  syncPlayerSkin: fromStore('syncPlayerSkin'),
-  isUserInActiveMatch: fromStore('isUserInActiveMatch'),
+  // Dipanggil modul skin saat skin/status pertandingan berubah
+  syncPlayerSkin: (...args) => store.syncPlayerSkin(...args),
+  isUserInActiveMatch: (...args) => store.isUserInActiveMatch(...args),
 
   // Aksi dan baca untuk admin
-  listRooms: fromStore('listRooms'),
-  adminCloseRoom: fromStore('adminCloseRoom'),
-  buildAdminSnapshot: fromStore('buildAdminSnapshot'),
-  syncOwnedItems: fromStore('syncOwnedItems'),
-  syncPlayerName: fromStore('syncPlayerName'),
+  listRooms: (...args) => store.listRooms(...args),
+  adminCloseRoom: (...args) => store.adminCloseRoom(...args),
+  buildAdminSnapshot: (...args) => store.buildAdminSnapshot(...args),
+  syncOwnedItems: (...args) => store.syncOwnedItems(...args),
+  syncPlayerName: (...args) => store.syncPlayerName(...args),
 
   // Dipakai di luar modul: pemutusan koneksi (realtime/socket.js) dan pemulihan room saat start
-  handleDeparture: fromLobby('handleDeparture'),
-  triggerTurn: fromEngine('triggerTurn'),
+  handleDeparture: (...args) => lobby.handleDeparture(...args),
+  triggerTurn: (...args) => engine.triggerTurn(...args),
 
-  // Event socket Ludo (room:* dan game:*) dipasang realtime/socket.js lewat sini (dimuat saat dipakai)
-  registerSocket: (io, socket) => internal.socket().register(io, socket),
+  // Event socket Ludo (room:* dan game:*) dipasang realtime/socket.js lewat sini
+  registerSocket: (io, socketInstance) => socket.register(io, socketInstance),
 
   // Stok item pemain (dipakai saat memuat profil dan setelah hadiah)
-  loadOwned: fromInventory('loadOwned'),
+  loadOwned: (...args) => inventory.loadOwned(...args),
 
-  // Skin Ludo: katalog skill dan status skill yang dipakai ekonomi dan item
-  normalizeSkillList: fromSkinSkills('normalizeSkillList'),
-  defaultSkillsForAsset: fromSkinSkills('defaultSkillsForAsset'),
-  describeSkills: fromSkinSkills('describeSkills'),
-  skillCatalog: fromSkinSkills('skillCatalog'),
-  isSkinInvisibleActive: fromSkinSkills('isSkinInvisibleActive'),
+  // Skin Ludo: katalog skill dan status skill yang dipakai skin dan item
+  normalizeSkillList: (...args) => skinSkills.normalizeSkillList(...args),
+  defaultSkillsForAsset: (...args) => skinSkills.defaultSkillsForAsset(...args),
+  describeSkills: (...args) => skinSkills.describeSkills(...args),
+  skillCatalog: (...args) => skinSkills.skillCatalog(...args),
+  isSkinInvisibleActive: (...args) => skinSkills.isSkinInvisibleActive(...args),
 
   // Avatar bot organik (dipakai rute profil)
-  renderOrganicAvatarSvg: fromOrganicBots('renderOrganicAvatarSvg')
+  renderOrganicAvatarSvg: (...args) => organicBots.renderOrganicAvatarSvg(...args)
 };

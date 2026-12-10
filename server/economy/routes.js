@@ -1,9 +1,9 @@
-// REST API Dual Currency (Coins + Diamonds), Konversi, Multi-Gateway Top-Up (DOKU/Duitku), Ludo Skin Shop & Admin Economy.
+// REST API Dual Currency (Coins + Diamonds), Konversi, Multi-Gateway Top-Up (DOKU/Duitku), & Admin Economy.
+// Rute skin Ludo didaftarkan modul skin (lihat parameter ludoSkinRoutes).
 const express = require('express');
 const usersApi = () => require('../modules/users');
 const authApi = () => require('../modules/auth');
 const economy = require('./store');
-const paymentGateway = require('../modules/payments');
 const { createLimiter } = require('../core/lib/limiter');
 
 function bearerToken(req) {
@@ -77,8 +77,13 @@ const asyncRoute = fn => async (req, res) => {
   }
 };
 
-function registerEconomyRoutes(api) {
+// Dependensi dari composition root: gateway pembayaran dan rute skin Ludo (modules/ludo/skins/routes.js).
+function registerEconomyRoutes(api, { paymentGateway, ludoSkinRoutes } = {}) {
+  if (!paymentGateway || !ludoSkinRoutes) {
+    throw new Error('registerEconomyRoutes: paymentGateway dan ludoSkinRoutes wajib dikirim');
+  }
   const router = express.Router();
+  const shared = { requireUser, resolveUser, mutationLimiter, asyncRoute };
   router.use(express.urlencoded({ extended: true, limit: '20kb' }));
 
   // ==========================================
@@ -226,57 +231,8 @@ function registerEconomyRoutes(api) {
     res.json(result);
   }));
 
-  // ==========================================
-  // JAKLUDO SKIN SHOP & PLAYER INVENTORY
-  // ==========================================
-
-  router.get('/economy/skins', asyncRoute(async (req, res) => {
-    const user = resolveUser(req);
-    const skins = economy.listLudoSkins({
-      userId: user?.id || null,
-      includeInactive: false
-    });
-    res.json({
-      success: true,
-      skins,
-      equippedSkinId: user ? economy.getUserSkinInventory(user.id).equippedSkinId : null,
-      skinEquipLocked: user ? economy.isUserInActiveLudoMatch(user.id) : false,
-      wallet: user ? economy.formatWalletResponse(user.id) : null
-    });
-  }));
-
-  router.get('/economy/skins/inventory', asyncRoute(async (req, res) => {
-    const user = requireUser(req, res);
-    if (!user) return;
-    res.json({
-      success: true,
-      ...economy.getUserSkinInventory(user.id),
-      wallet: economy.formatWalletResponse(user.id)
-    });
-  }));
-
-  router.post('/economy/skins/purchase', mutationLimiter, asyncRoute(async (req, res) => {
-    const user = requireUser(req, res);
-    if (!user) return;
-    const { skinId, idempotencyKey } = req.body || {};
-    const result = await economy.purchaseLudoSkin({
-      userId: user.id,
-      skinId: String(skinId || '').trim(),
-      idempotencyKey
-    });
-    res.json(result);
-  }));
-
-  router.post('/economy/skins/equip', mutationLimiter, asyncRoute(async (req, res) => {
-    const user = requireUser(req, res);
-    if (!user) return;
-    const { skinId } = req.body || {};
-    const result = await economy.equipLudoSkin({
-      userId: user.id,
-      skinId: skinId === undefined ? null : skinId
-    });
-    res.json(result);
-  }));
+  // Rute skin Ludo pembeli (toko, inventaris, beli, pasang) dipasang di posisi ini, seperti sebelumnya
+  ludoSkinRoutes.registerLudoSkinUserRoutes(router, shared);
 
   // ==========================================
   // ADMIN ECONOMY DASHBOARD ENDPOINTS
@@ -320,22 +276,8 @@ function registerEconomyRoutes(api) {
     res.json({ success: true, package: pkg });
   }));
 
-  router.post('/admin/economy/skins', asyncRoute(async (req, res) => {
-    const admin = requireAdmin(req, res);
-    if (!admin) return;
-    const skin = await economy.upsertLudoSkin(req.body || {});
-    res.json({ success: true, skin });
-  }));
-
-  router.put('/admin/economy/skins/:id', asyncRoute(async (req, res) => {
-    const admin = requireAdmin(req, res);
-    if (!admin) return;
-    const skin = await economy.upsertLudoSkin({
-      ...(req.body || {}),
-      id: req.params.id
-    });
-    res.json({ success: true, skin });
-  }));
+  // Rute admin skin Ludo dipasang di posisi ini, di antara paket dan penyesuaian wallet
+  ludoSkinRoutes.registerLudoSkinAdminRoutes(router, { requireAdmin, asyncRoute });
 
   router.post('/admin/economy/wallets/adjust', asyncRoute(async (req, res) => {
     const admin = requireAdmin(req, res);

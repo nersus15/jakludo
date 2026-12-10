@@ -36,14 +36,13 @@ const LOCAL_WR_FILE = path.join(DATA_DIR, 'weekly-rewards-state.json');
 const coreDb = require('../core/db');
 const leaderboard = require('../modules/leaderboard');
 const shop = require('../modules/shop');
+const economyStore = require('../economy/store');
+const ludo = require('../modules/ludo');
+const quizEngine = require('../quiz/engine');
 
 const usersApi = () => require('../modules/users');
 function getPool() {
   return typeof coreDb.getPool === 'function' ? coreDb.getPool() : null;
-}
-
-function getEconomyStore() {
-  return require('../economy/store');
 }
 
 function cloneJson(value) {
@@ -1407,7 +1406,6 @@ async function grantResolvedReward({
   nowMs = Date.now(),
   extraMetadata = {}
 }) {
-  const economyStore = getEconomyStore();
   const claimId = 'wcl_' + crypto.randomUUID();
   const nowIso = new Date(nowMs).toISOString();
 
@@ -1428,7 +1426,7 @@ async function grantResolvedReward({
       const permanent = grantedType === 'ludo_skin';
       const durationDays = Math.max(1, Math.trunc(Number(reward.trialDays || 7)));
 
-      const skinResult = await economyStore.grantLudoSkinEntitlement({
+      const skinResult = await ludo.skins.grantLudoSkinEntitlement({
         userId: user.id,
         skinId: chosenSkin.id,
         permanent,
@@ -1481,8 +1479,6 @@ async function grantResolvedReward({
     const nextQty = Number(curItems[grantedReference] || 0) + grantedQuantity;
     await shop.setUserItemQuantities(user.id, { [grantedReference]: nextQty });
     try {
-      const ludo = require('../modules/ludo');
-      const quizEngine = require('../quiz/engine');
       const owned = shop.getUserItems(user.id);
       for (const r of ludo.rooms.values()) {
         const playerInRoom = r.players.find(p => p.userId === user.id);
@@ -2094,7 +2090,7 @@ function getAnalytics({ campaignId = '', from = '', to = '', nowMs = Date.now() 
     if (pr.streakCompleted) sevenDayStreakCompletions++;
   }
 
-  const economySettings = getEconomyStore().getEconomySettings();
+  const economySettings = economyStore.getEconomySettings();
   const coinsPerDiamond = Number(economySettings.coinsPerDiamond || 100);
   const totalEstimatedValueInCoins = totalCoinsDistributed + totalDiamondsDistributed * coinsPerDiamond;
   const totalParticipants = participantIds.size;

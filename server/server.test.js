@@ -2657,8 +2657,9 @@ test('Verifikasi Email Akun Manual: wajib verifikasi sebelum login/bermain, cool
 
 test('Skill skin mengikuti data katalog: skin buatan admin dengan template Classic Gold bisa diberi Invisible 3x tanpa Anti-Eliminasi', async () => {
   const economy = require('./economy/store');
+  const ludoSkins = require('./modules/ludo/skins');
   const skinId = `custom_inv_${Date.now().toString(36)}`;
-  await economy.upsertLudoSkin({
+  await ludoSkins.upsertLudoSkin({
     id: skinId,
     name: 'Custom Invisible',
     priceDiamonds: 20,
@@ -2666,7 +2667,7 @@ test('Skill skin mengikuti data katalog: skin buatan admin dengan template Class
     assetKey: 'classic_gold',
     skills: [{ id: 'invisible', charges: 3 }, { id: 'tidakAda' }]
   });
-  const catalogSkin = economy.listLudoSkins({ includeInactive: true }).find(s => s.id === skinId);
+  const catalogSkin = ludoSkins.listLudoSkins({ includeInactive: true }).find(s => s.id === skinId);
   assert.deepEqual(catalogSkin.skills, [{ id: 'invisible', charges: 3 }]);
   assert.match(catalogSkin.skillDetails[0].description, /maks\. 3x/);
 

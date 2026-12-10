@@ -10,10 +10,8 @@ const {
 
 const payments = require('../modules/payments');
 const shop = require('../modules/shop');
-
-function getEconomyStore() {
-  return require('../economy/store');
-}
+const economyStore = require('../economy/store');
+const ludo = require('../modules/ludo');
 
 function toBps(probability) {
   const num = Number(probability);
@@ -263,8 +261,7 @@ function selectWeightedEntry(normalizedPool, rngIntFn = null) {
  * Resolusi skin dari katalog ludo_skins langsung di server (tidak pernah hardcode ID skin).
  */
 function resolveSkinTargetForReward(reward, { userId = null, nowMs = Date.now(), excludeSkinIds = null } = {}) {
-  const economyStore = getEconomyStore();
-  const catalogSkins = economyStore.listLudoSkins({ userId: null, includeInactive: false, nowMs });
+  const catalogSkins = ludo.skins.listLudoSkins({ userId: null, includeInactive: false, nowMs });
   const mode = String(reward.skinSelectionMode || 'individual');
 
   let matchingSkins = catalogSkins;
@@ -298,7 +295,7 @@ function resolveSkinTargetForReward(reward, { userId = null, nowMs = Date.now(),
   const alreadyOwned = [];
 
   for (const skin of matchingSkins) {
-    const ownedRecord = economyStore.getUserSkinRecordSync(userId, skin.id, nowMs);
+    const ownedRecord = ludo.skins.getUserSkinRecordSync(userId, skin.id, nowMs);
     if (isPermanent) {
       // Skin permanen sudah dimiliki -> duplicate; jika hanya trial atau belum punya -> eligible upgrade/grant
       if (ownedRecord && !ownedRecord.expiresAt) {
@@ -308,7 +305,7 @@ function resolveSkinTargetForReward(reward, { userId = null, nowMs = Date.now(),
       }
     } else {
       // Skin temporary -> jika punya aktif (trial maupun permanen) -> duplicate
-      if (ownedRecord && economyStore.isOwnedSkinActive(ownedRecord, nowMs)) {
+      if (ownedRecord && ludo.skins.isOwnedSkinActive(ownedRecord, nowMs)) {
         alreadyOwned.push(skin);
       } else {
         unownedEligible.push(skin);
@@ -353,7 +350,6 @@ function resolveCategoryEnabled(rewardType, globalSettings = {}) {
  * Mengambil snapshot ekonomi live dari database & toko yang ada saat ini.
  */
 async function getLiveEconomyReference() {
-  const economyStore = getEconomyStore();
 
   const coinPackages = await payments.queryDiamondPackages();
   const activeCoinPackages = (coinPackages || [])
@@ -365,7 +361,7 @@ async function getLiveEconomyReference() {
 
   const diamondPackages = economyStore.listDiamondPackages({ includeInactive: false });
   const economySettings = economyStore.getEconomySettings();
-  const ludoSkins = economyStore.listLudoSkins({ includeInactive: false });
+  const ludoSkins = ludo.skins.listLudoSkins({ includeInactive: false });
   const shopItems = await shop.queryShopItems();
 
   return {

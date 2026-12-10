@@ -17,6 +17,7 @@ const usersApi = () => require('../modules/users');
 const authApi = () => require('../modules/auth');
 const leaderboardApi = () => require('../modules/leaderboard');
 const economyStore = require('../economy/store');
+const ludoSkins = require('../modules/ludo/skins');
 const adminMiddleware = require('../admin/middleware');
 const quizEngine = require('../quiz/engine');
 const chessEngine = require('../chess/engine');
@@ -351,13 +352,13 @@ test('11, 12, 13. Katalog skin dinamis, kompensasi duplikat, redistribusi probab
   const { user: player } = await createTestUser('skin_player');
 
   // Pastikan katalog skin dibaca live dari ludo_skins (mis. classic_gold & ruby_crystal adalah Common)
-  const commonSkins = economyStore.listLudoSkins().filter(s => s.rarity === 'Common');
+  const commonSkins = ludoSkins.listLudoSkins().filter(s => s.rarity === 'Common');
   assert.ok(commonSkins.length >= 2);
 
   // Berikan semua skin Common ke player secara permanen agar menguji kompensasi duplikat!
   const t0 = Date.parse('2026-12-01T12:00:00+07:00');
   for (const sk of commonSkins) {
-    await economyStore.grantLudoSkinEntitlement({
+    await ludoSkins.grantLudoSkinEntitlement({
       userId: player.id,
       skinId: sk.id,
       permanent: true,
@@ -442,10 +443,10 @@ test('11, 12, 13. Katalog skin dinamis, kompensasi duplikat, redistribusi probab
   assert.equal(redistributedPool[0].effectiveProbability, 100);
 
   // Uji Trial Skin sementara (7 hari) + kadaluarsa + non-downgrade skin permanen
-  const trialTarget = economyStore.listLudoSkins().find(s => s.id === 'ocean_blue');
+  const trialTarget = ludoSkins.listLudoSkins().find(s => s.id === 'ocean_blue');
   assert.ok(trialTarget);
   const trialStart = Date.now();
-  const trialRes = await economyStore.grantLudoSkinEntitlement({
+  const trialRes = await ludoSkins.grantLudoSkinEntitlement({
     userId: player.id,
     skinId: 'ocean_blue',
     permanent: false,
@@ -454,18 +455,18 @@ test('11, 12, 13. Katalog skin dinamis, kompensasi duplikat, redistribusi probab
   });
   assert.equal(trialRes.granted, true);
   assert.ok(trialRes.expiresAt);
-  assert.ok(economyStore.getOwnedSkinIdsSync(player.id, trialStart).includes('ocean_blue'));
+  assert.ok(ludoSkins.getOwnedSkinIdsSync(player.id, trialStart).includes('ocean_blue'));
 
-  await economyStore.equipLudoSkin({ userId: player.id, skinId: 'ocean_blue' });
-  assert.equal(economyStore.getEquippedSkinSync(player.id, trialStart)?.id, 'ocean_blue');
+  await ludoSkins.equipLudoSkin({ userId: player.id, skinId: 'ocean_blue' });
+  assert.equal(ludoSkins.getEquippedSkinSync(player.id, trialStart)?.id, 'ocean_blue');
 
   // 8 hari kemudian -> skin trial kadaluarsa otomatis!
   const afterExpiry = trialStart + 8 * 86400000;
-  assert.equal(economyStore.getOwnedSkinIdsSync(player.id, afterExpiry).includes('ocean_blue'), false);
-  assert.equal(economyStore.getEquippedSkinSync(player.id, afterExpiry), null);
+  assert.equal(ludoSkins.getOwnedSkinIdsSync(player.id, afterExpiry).includes('ocean_blue'), false);
+  assert.equal(ludoSkins.getEquippedSkinSync(player.id, afterExpiry), null);
 
   // Skin permanen yang sudah dimiliki sebelumnya tetap ada
-  assert.ok(economyStore.getOwnedSkinIdsSync(player.id, afterExpiry).includes('classic_gold'));
+  assert.ok(ludoSkins.getOwnedSkinIdsSync(player.id, afterExpiry).includes('classic_gold'));
 });
 
 test('15 & 16. Proteksi race condition (concurrent spin & box open) dan pencegahan klaim ganda lintas kampanye', async () => {

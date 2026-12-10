@@ -3,7 +3,7 @@
 // tabel users dan referrals. Pembacaan tetap sinkron (getUserByToken dan findUserById dipanggil tanpa await).
 //
 // Data dari modul lain (inventaris, pembayaran, sesi, dan dompet) disuntik sekali lewat bindDeps oleh
-// bootstrap/state.js, sehingga modul ini tidak mengimpor shop, payments, auth, atau economy.
+// bootstrap/state.js, sehingga modul ini tidak mengimpor shop, payments, auth, economy, atau ludo.
 'use strict';
 
 const crypto = require('crypto');
@@ -451,20 +451,10 @@ function sanitizeUser(u) {
   let diamonds = 0;
   let equippedLudoSkin = null;
   let ownedLudoSkins = [];
-  try {
-    const economyStore = deps().wallet.load();
-    if (typeof economyStore.getDiamondBalanceSync === 'function') {
-      diamonds = economyStore.getDiamondBalanceSync(u.id);
-    }
-    if (typeof economyStore.getEquippedSkinSync === 'function') {
-      equippedLudoSkin = economyStore.getEquippedSkinSync(u.id);
-    }
-    if (typeof economyStore.getOwnedSkinIdsSync === 'function') {
-      ownedLudoSkins = economyStore.getOwnedSkinIdsSync(u.id);
-    }
-  } catch {
-    // Abaikan jika modul economy belum dimuat
-  }
+  // Saldo dari ekonomi, skin dari modul skin Ludo (keduanya disuntik bootstrap; users tidak mengimpornya)
+  diamonds = deps().wallet.getDiamondBalanceSync(u.id);
+  equippedLudoSkin = deps().skins.getEquippedSkinSync(u.id);
+  ownedLudoSkins = deps().skins.getOwnedSkinIdsSync(u.id);
   const role = resolveUserRole(u.role, u.username);
   const myRefs = state.referralsByReferrer.get(u.id) || [];
   const referralCount = myRefs.length;

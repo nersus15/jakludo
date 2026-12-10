@@ -34,15 +34,12 @@ const DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, '..', 'dat
 const LOCAL_ECHO_FILE = path.join(DATA_DIR, 'echo-state.json');
 
 const coreDb = require('../core/db');
+const eco = require('../economy/store');
 const leaderboard = require('../modules/leaderboard');
 
 const usersApi = () => require('../modules/users');
 function getPool() {
   return typeof coreDb.getPool === 'function' ? coreDb.getPool() : null;
-}
-
-function getEconomyStore() {
-  return require('../economy/store');
 }
 
 function cloneJson(value) {
@@ -650,7 +647,6 @@ function assertEchoEnabled() {
 }
 
 function getWalletSummary(userId) {
-  const eco = getEconomyStore();
   const user = usersApi().findUserById(userId);
   return {
     coins: leaderboard.getUserPoints(userId),
@@ -2404,7 +2400,6 @@ function getShop(userId) {
 
 async function purchaseShopItem({ userId, shopItemId, idempotencyKey = null, nowMs = Date.now() }) {
   assertEchoEnabled();
-  const eco = getEconomyStore();
 
   return withUserLock(userId, async () => {
     const { comp } = getPrimaryCompanionOrThrow(userId);
@@ -2544,7 +2539,6 @@ function getRewards(userId, nowMs = Date.now()) {
 
 async function claimReward({ userId, rewardId, idempotencyKey = null, nowMs = Date.now() }) {
   assertEchoEnabled();
-  const eco = getEconomyStore();
 
   return withUserLock(userId, async () => {
     getPrimaryCompanionOrThrow(userId);

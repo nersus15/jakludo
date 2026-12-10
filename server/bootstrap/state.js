@@ -24,6 +24,7 @@ const leaderboard = require('../modules/leaderboard');
 const shop = require('../modules/shop');
 const payments = require('../modules/payments');
 const ludo = require('../modules/ludo');
+const economy = require('../economy/store');
 
 const { DATA_DIR, DB_FILE, LOCAL_STATE_FILE } = core;
 
@@ -41,7 +42,7 @@ core.registerStateSlice(payments.stateSlice);
 
 // ==========================================
 // SUNTIKAN DEPENDENSI (sekali, saat penyusunan)
-// Modul users, leaderboard, shop, dan payments tidak saling mengimpor. Sesi dan dompet disuntik juga.
+// Modul users, leaderboard, shop, dan payments tidak saling mengimpor. Sesi, dompet, dan skin disuntik juga.
 // ==========================================
 
 leaderboard.bindUsers({
@@ -52,6 +53,8 @@ leaderboard.bindUsers({
 });
 shop.bindUsers({ findUserById: users.findUserById, sanitizeUser: users.sanitizeUser });
 payments.bindUsers({ findUserById: users.findUserById, sanitizeUser: users.sanitizeUser });
+// Ekonomi tidak mengimpor modul payments: gateway disuntikkan di sini
+economy.bindPaymentGateway(payments);
 users.bindDeps({
   inventory: {
     getUserItems: shop.getUserItems,
@@ -65,8 +68,12 @@ users.bindDeps({
     countUserSessions: auth.countUserSessions,
     forgetUserSessions: auth.forgetUserSessions
   },
-  // Dompet dan skin dimuat saat dipakai, karena economy memuat banyak modul lain
-  wallet: { load: () => require('../economy/store') },
+  // Saldo dari ekonomi dan skin dari modul skin Ludo
+  wallet: { getDiamondBalanceSync: economy.getDiamondBalanceSync },
+  skins: {
+    getEquippedSkinSync: ludo.skins.getEquippedSkinSync,
+    getOwnedSkinIdsSync: ludo.skins.getOwnedSkinIdsSync
+  },
   // Profil yang berubah memberi tahu pemain di room Ludo; avatar SVG organik dari modul ludo
   ludo: {
     renameInRooms(userId, name) {

@@ -1,13 +1,11 @@
 // Store Ekonomi Dual Currency (Coins + Diamonds), Konversi, Top-Up DOKU & Duitku,
-// Ludo Skin Shop & Dashboard Admin PlayGo.
-// Semua mutasi saldo & kepemilikan skin berjalan aman dengan per-user / per-order lock
+// dan Dashboard Admin Ekonomi PlayGo. Skin Ludo ada di modules/ludo/skins dan ikut disimpan lewat slice.
+// Semua mutasi saldo berjalan aman dengan per-user / per-order lock
 // dan transaksi PostgreSQL (plus fallback lokal untuk pengujian tanpa PG).
 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const paymentGateway = require('../modules/payments');
-const ludo = require('../modules/ludo');
 
 const DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, '..', 'data');
 const LOCAL_ECONOMY_FILE = path.join(DATA_DIR, 'economy-state.json');
@@ -68,107 +66,6 @@ const DEFAULT_TOPUP_PACKAGES = [
   }
 ];
 
-const DEFAULT_LUDO_SKINS = [
-  {
-    id: 'classic_gold',
-    name: 'Classic Gold',
-    description: 'Bidak emas klasik berlapis kilau mewah untuk gaya juara sejati.',
-    priceDiamonds: 10,
-    rarity: 'Common',
-    assetKey: 'classic_gold',
-    skills: ludo.defaultSkillsForAsset('classic_gold'),
-    previewUrl: '',
-    imageUrl: '',
-    accentColor: '#f59e0b',
-    isActive: true,
-    sortOrder: 1
-  },
-  {
-    id: 'ruby_crystal',
-    name: 'Ruby Crystal',
-    description: 'Kristal delima merah menyala dengan potongan faset permata elegan.',
-    priceDiamonds: 15,
-    rarity: 'Common',
-    assetKey: 'ruby_crystal',
-    skills: ludo.defaultSkillsForAsset('ruby_crystal'),
-    previewUrl: '',
-    imageUrl: '',
-    accentColor: '#ef4444',
-    isActive: true,
-    sortOrder: 2
-  },
-  {
-    id: 'ocean_blue',
-    name: 'Ocean Blue',
-    description: 'Bidak biru samudra dengan inti mutiara laut yang tenang dan berkelas.',
-    priceDiamonds: 20,
-    rarity: 'Rare',
-    assetKey: 'ocean_blue',
-    skills: ludo.defaultSkillsForAsset('ocean_blue'),
-    previewUrl: '',
-    imageUrl: '',
-    accentColor: '#0ea5e9',
-    isActive: true,
-    sortOrder: 3
-  },
-  {
-    id: 'emerald_green',
-    name: 'Emerald Green',
-    description: 'Zamrud hijau berkilau dengan aura hutan mistis yang tajam di papan.',
-    priceDiamonds: 25,
-    rarity: 'Rare',
-    assetKey: 'emerald_green',
-    skills: ludo.defaultSkillsForAsset('emerald_green'),
-    previewUrl: '',
-    imageUrl: '',
-    accentColor: '#10b981',
-    isActive: true,
-    sortOrder: 4
-  },
-  {
-    id: 'galaxy_purple',
-    name: 'Galaxy Purple',
-    description: 'Bidak nebula ungu kosmik bertabur bintang untuk penakluk arena.',
-    priceDiamonds: 30,
-    rarity: 'Epic',
-    assetKey: 'galaxy_purple',
-    skills: ludo.defaultSkillsForAsset('galaxy_purple'),
-    previewUrl: '',
-    imageUrl: '',
-    accentColor: '#8b5cf6',
-    isActive: true,
-    sortOrder: 5
-  },
-  {
-    id: 'fire_phoenix',
-    name: 'Fire Phoenix',
-    description: 'Sayap api phoenix membara yang memancarkan semangat pantang menyerah.',
-    priceDiamonds: 40,
-    rarity: 'Epic',
-    assetKey: 'fire_phoenix',
-    skills: ludo.defaultSkillsForAsset('fire_phoenix'),
-    previewUrl: '',
-    imageUrl: '',
-    accentColor: '#f97316',
-    isActive: true,
-    sortOrder: 6
-  },
-  {
-    id: 'legendary_diamond',
-    name: 'Legendary Diamond',
-    description: 'Bidak berlian legendaris berlapis mahkota kristal tertinggi di PlayGo.',
-    priceDiamonds: 50,
-    rarity: 'Legendary',
-    assetKey: 'legendary_diamond',
-    skills: ludo.defaultSkillsForAsset('legendary_diamond'),
-    previewUrl: '',
-    imageUrl: '',
-    accentColor: '#38bdf8',
-    isActive: true,
-    sortOrder: 7
-  }
-];
-
 const state = {
   settings: { ...DEFAULT_SETTINGS },
   wallets: new Map(),             // userId -> wallet object
@@ -177,11 +74,54 @@ const state = {
   coinConversions: [],            // immutable conversion records
   packages: new Map(),            // id -> package object
   paymentOrders: new Map(),       // id -> payment order object
-  callbackLogs: [],               // audit callback logs
-  skins: new Map(),               // id -> ludo skin object
-  ownedSkins: new Map(),          // userId -> Map<skinId, { skinId, purchaseTxId, pricePaidDiamonds, purchasedAt }>
-  equippedSkins: new Map()        // userId -> skinId | null
+  callbackLogs: []                // audit callback logs
 };
+
+// Gateway pembayaran dipasang dari composition root (bootstrap/state.js), jadi economy tidak mengimpor modules/payments.
+let paymentGateway = null;
+function bindPaymentGateway(gateway) {
+  paymentGateway = gateway;
+}
+function requireGateway() {
+  if (!paymentGateway) {
+    throw new Error('Gateway pembayaran belum dipasang. Panggil economy.bindPaymentGateway saat bootstrap.');
+  }
+  return paymentGateway;
+}
+
+// Slice: potongan state modul lain (mis. skin Ludo) yang ikut disimpan di economy-state.json dan PostgreSQL.
+// Bentuk slice: seed(), reset(), load(dump), dump(), purgeUser(userId), hydrate(pool).
+const slices = [];
+let localBootstrapped = false;
+let loadedLocalDump = null;
+let walletExtension = () => ({});
+let overviewExtension = () => ({ summary: {}, top: {} });
+
+function registerEconomySlice(slice) {
+  slices.push(slice);
+  if (!localBootstrapped) return;
+  slice.seed();
+  if (loadedLocalDump) {
+    try {
+      slice.load(loadedLocalDump);
+    } catch (err) {
+      console.warn('[ECONOMY BOOTSTRAP]', err.message);
+    }
+  }
+}
+
+function dumpSlices() {
+  return Object.assign({}, ...slices.map(slice => slice.dump()));
+}
+
+// Tambahan field di respons wallet dan panel admin (dipasang oleh modul pemilik datanya).
+function setWalletExtension(fn) {
+  walletExtension = fn;
+}
+
+function setOverviewExtension(fn) {
+  overviewExtension = fn;
+}
 
 const userLocks = new Map();
 const orderLocks = new Map();
@@ -235,21 +175,12 @@ function persistLocalFallback() {
       packages: Array.from(state.packages.values()),
       paymentOrders: Array.from(state.paymentOrders.values()),
       callbackLogs: state.callbackLogs,
-      skins: Array.from(state.skins.values()),
-      ownedSkins: Object.fromEntries(
-        Array.from(state.ownedSkins.entries()).map(([uid, m]) => [uid, Array.from(m.values())])
-      ),
-      equippedSkins: Object.fromEntries(state.equippedSkins.entries())
+      ...dumpSlices()
     };
     fs.writeFileSync(LOCAL_ECONOMY_FILE, JSON.stringify(dump));
   } catch (err) {
     console.warn('[ECONOMY LOCAL PERSIST]', err.message);
   }
-}
-
-// Data skill skin dari penyimpanan. Belum ada (JSON lokal lama / kolom belum dimigrasi) -> pemetaan bawaan template.
-function skinSkillsFromStorage(raw, assetKey) {
-  return raw === undefined || raw === null ? ludo.defaultSkillsForAsset(assetKey) : ludo.normalizeSkillList(raw);
 }
 
 function seedDefaults() {
@@ -258,11 +189,7 @@ function seedDefaults() {
       state.packages.set(pkg.id, { ...pkg, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
     }
   }
-  for (const skin of DEFAULT_LUDO_SKINS) {
-    if (!state.skins.has(skin.id)) {
-      state.skins.set(skin.id, { ...skin, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
-    }
-  }
+  for (const slice of slices) slice.seed();
 }
 
 function bootstrapLocalState() {
@@ -275,9 +202,6 @@ function bootstrapLocalState() {
       }
       if (Array.isArray(dump.packages) && dump.packages.length > 0) {
         for (const p of dump.packages) state.packages.set(p.id, p);
-      }
-      if (Array.isArray(dump.skins) && dump.skins.length > 0) {
-        for (const s of dump.skins) state.skins.set(s.id, { ...s, skills: skinSkillsFromStorage(s.skills, s.assetKey || s.id) });
       }
       for (const w of dump.wallets || []) state.wallets.set(w.userId, w);
       for (const tx of dump.diamondTransactions || []) {
@@ -292,23 +216,7 @@ function bootstrapLocalState() {
       }
       for (const o of dump.paymentOrders || []) state.paymentOrders.set(o.id, o);
       for (const log of dump.callbackLogs || []) state.callbackLogs.push(Object.freeze({ ...log }));
-      for (const [uid, list] of Object.entries(dump.ownedSkins || {})) {
-        const m = new Map();
-        for (const row of list || []) {
-          m.set(row.skinId, {
-            skinId: row.skinId,
-            purchaseTxId: row.purchaseTxId || null,
-            pricePaidDiamonds: Number(row.pricePaidDiamonds || 0),
-            purchasedAt: row.purchasedAt || new Date().toISOString(),
-            expiresAt: row.expiresAt || null,
-            grantSource: row.grantSource || 'purchase'
-          });
-        }
-        state.ownedSkins.set(uid, m);
-      }
-      for (const [uid, sid] of Object.entries(dump.equippedSkins || {})) {
-        state.equippedSkins.set(uid, sid || null);
-      }
+      loadedLocalDump = dump;
     } catch (err) {
       console.warn('[ECONOMY BOOTSTRAP]', err.message);
     }
@@ -316,6 +224,7 @@ function bootstrapLocalState() {
 }
 
 bootstrapLocalState();
+localBootstrapped = true;
 
 async function hydrateFromPostgres() {
   const pool = getPool();
@@ -359,28 +268,7 @@ async function hydrateFromPostgres() {
       }
     }
 
-    const skinRes = await pool.query('SELECT * FROM ludo_skins ORDER BY sort_order ASC, price_diamonds ASC');
-    if (skinRes.rows && skinRes.rows.length > 0) {
-      state.skins.clear();
-      for (const r of skinRes.rows) {
-        state.skins.set(r.id, {
-          id: r.id,
-          name: r.name,
-          description: r.description || '',
-          priceDiamonds: Number(r.price_diamonds),
-          rarity: r.rarity,
-          assetKey: r.asset_key || r.id,
-          skills: skinSkillsFromStorage(r.skills, r.asset_key || r.id),
-          previewUrl: r.preview_url || '',
-          imageUrl: r.image_url || '',
-          accentColor: r.accent_color || '#fbbf24',
-          isActive: Boolean(r.is_active),
-          sortOrder: Number(r.sort_order || 0),
-          createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
-          updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : new Date().toISOString()
-        });
-      }
-    }
+    for (const slice of slices) await slice.hydrate(pool);
 
     const walletRes = await pool.query('SELECT * FROM diamond_wallets');
     state.wallets.clear();
@@ -495,25 +383,6 @@ async function hydrateFromPostgres() {
       createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString()
     }));
 
-    const ownedRes = await pool.query('SELECT * FROM user_ludo_skins');
-    state.ownedSkins.clear();
-    for (const r of ownedRes.rows || []) {
-      if (!state.ownedSkins.has(r.user_id)) state.ownedSkins.set(r.user_id, new Map());
-      state.ownedSkins.get(r.user_id).set(r.skin_id, {
-        skinId: r.skin_id,
-        purchaseTxId: r.purchase_tx_id || null,
-        pricePaidDiamonds: Number(r.price_paid_diamonds || 0),
-        purchasedAt: r.purchased_at ? new Date(r.purchased_at).toISOString() : new Date().toISOString(),
-        expiresAt: r.expires_at ? new Date(r.expires_at).toISOString() : null,
-        grantSource: r.grant_source || 'purchase'
-      });
-    }
-
-    const eqRes = await pool.query('SELECT * FROM user_ludo_equipped_skins');
-    state.equippedSkins.clear();
-    for (const r of eqRes.rows || []) {
-      state.equippedSkins.set(r.user_id, r.skin_id || null);
-    }
   } catch (err) {
     console.warn('[ECONOMY PG HYDRATE]', err.message);
   }
@@ -529,9 +398,7 @@ function resetForTests() {
   state.packages.clear();
   state.paymentOrders.clear();
   state.callbackLogs = [];
-  state.skins.clear();
-  state.ownedSkins.clear();
-  state.equippedSkins.clear();
+  for (const slice of slices) slice.reset();
   seedDefaults();
 }
 
@@ -561,55 +428,6 @@ function getDiamondBalanceSync(userId) {
   return w ? Number(w.balance || 0) : 0;
 }
 
-function isOwnedSkinActive(record, nowMs = Date.now()) {
-  if (!record) return false;
-  if (!record.expiresAt) return true;
-  const expMs = Date.parse(record.expiresAt);
-  return Number.isFinite(expMs) && expMs > nowMs;
-}
-
-function getUserSkinRecordSync(userId, skinId, nowMs = Date.now()) {
-  if (!userId || !skinId) return null;
-  const owned = state.ownedSkins.get(userId);
-  if (!owned) return null;
-  const rec = owned.get(skinId);
-  if (!isOwnedSkinActive(rec, nowMs)) return null;
-  return rec;
-}
-
-function getOwnedSkinIdsSync(userId, nowMs = Date.now()) {
-  if (!userId) return [];
-  const owned = state.ownedSkins.get(userId);
-  if (!owned) return [];
-  const ids = [];
-  for (const [skinId, rec] of owned.entries()) {
-    if (isOwnedSkinActive(rec, nowMs)) ids.push(skinId);
-  }
-  return ids;
-}
-
-function getEquippedSkinSync(userId, nowMs = Date.now()) {
-  if (!userId) return null;
-  const skinId = state.equippedSkins.get(userId) || null;
-  if (!skinId) return null;
-  const owned = state.ownedSkins.get(userId);
-  if (!owned || !isOwnedSkinActive(owned.get(skinId), nowMs)) return null;
-  const skin = state.skins.get(skinId);
-  if (!skin) return null;
-  return {
-    id: skin.id,
-    name: skin.name,
-    rarity: skin.rarity,
-    assetKey: skin.assetKey,
-    accentColor: skin.accentColor,
-    skills: skin.skills || []
-  };
-}
-
-function getValidatedEquippedSkin(userId) {
-  return getEquippedSkinSync(userId);
-}
-
 function getEconomySettings() {
   return { ...state.settings };
 }
@@ -627,8 +445,7 @@ function formatWalletResponse(userId) {
     totalSpent: Number(wallet.totalSpent || 0),
     totalRefunded: Number(wallet.totalRefunded || 0),
     totalAdminAdjusted: Number(wallet.totalAdminAdjusted || 0),
-    equippedLudoSkin: getEquippedSkinSync(userId),
-    ownedSkinCount: getOwnedSkinIdsSync(userId).length,
+    ...walletExtension(userId),
     settings: getEconomySettings()
   };
 }
@@ -1085,13 +902,13 @@ async function createDiamondTopupOrder({ userId, packageId, paymentMethod = '', 
     const orderId = `PGD_${Date.now()}_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     const totalDiamonds = Number(pkg.diamonds) + Number(pkg.bonusDiamonds || 0);
     const amountIdr = Number(pkg.priceIdr);
-    const activeGateway = paymentGateway.getActiveGatewayName();
+    const activeGateway = requireGateway().getActiveGatewayName();
     const defaultMethod = activeGateway === 'midtrans' ? 'snap' : 'SP';
     const resolvedMethod = String(paymentMethod || defaultMethod).trim().toUpperCase().slice(0, 24) || defaultMethod.toUpperCase();
     const now = new Date().toISOString();
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-    const invoice = await paymentGateway.createInvoice({
+    const invoice = await requireGateway().createInvoice({
       gateway: activeGateway,
       orderId,
       pkg: {
@@ -1204,7 +1021,7 @@ async function createDiamondTopupOrder({ userId, packageId, paymentMethod = '', 
 
 function recordCallbackLog({
   orderId = null,
-  gateway = paymentGateway.getActiveGatewayName(),
+  gateway = requireGateway().getActiveGatewayName(),
   merchantCode = null,
   amountRaw = null,
   resultCode = null,
@@ -1397,12 +1214,12 @@ async function markOrderNonPaidStatus(order, nextStatus, reason = '') {
 }
 
 async function handleDuitkuDiamondCallback(payload, headers = {}) {
-  const preNorm = paymentGateway.normalizeCallback(payload, headers);
+  const preNorm = requireGateway().normalizeCallback(payload, headers);
   const existingOrder = preNorm.merchantOrderId
     ? state.paymentOrders.get(String(preNorm.merchantOrderId))
     : null;
-  const gateway = existingOrder?.gateway || preNorm.gateway || paymentGateway.getActiveGatewayName();
-  const norm = paymentGateway.normalizeCallback(payload, headers, existingOrder?.gateway || gateway);
+  const gateway = existingOrder?.gateway || preNorm.gateway || requireGateway().getActiveGatewayName();
+  const norm = requireGateway().normalizeCallback(payload, headers, existingOrder?.gateway || gateway);
 
   const {
     merchantCode,
@@ -1414,7 +1231,7 @@ async function handleDuitkuDiamondCallback(payload, headers = {}) {
     signature
   } = norm;
 
-  const sigValid = paymentGateway.verifyCallback(payload, headers, existingOrder?.gateway || gateway);
+  const sigValid = requireGateway().verifyCallback(payload, headers, existingOrder?.gateway || gateway);
   if (!sigValid) {
     recordCallbackLog({
       orderId: merchantOrderId,
@@ -1639,8 +1456,8 @@ async function getAndVerifyOrderStatus({ orderId, requesterUser }) {
     }
 
     if (order.status === 'PENDING') {
-      const orderGw = order.gateway || paymentGateway.getActiveGatewayName();
-      const gatewayRes = await paymentGateway.checkStatus(order.id, orderGw);
+      const orderGw = order.gateway || requireGateway().getActiveGatewayName();
+      const gatewayRes = await requireGateway().checkStatus(order.id, orderGw);
       if (gatewayRes && gatewayRes.statusCode) {
         const gwAmount =
           gatewayRes.amount !== undefined && gatewayRes.amount !== null && String(gatewayRes.amount).trim() !== ''
@@ -1683,280 +1500,6 @@ async function cancelPendingOrder({ orderId, userId }) {
       await markOrderNonPaidStatus(order, 'CANCELLED', 'Dibatalkan oleh pengguna.');
     }
     return { success: true, order };
-  });
-}
-
-// ==========================================
-// LUDO SKIN SHOP & EQUIP SYSTEM
-// ==========================================
-
-function listLudoSkins({ userId = null, includeInactive = false, nowMs = Date.now() } = {}) {
-  const ownedMap = userId ? state.ownedSkins.get(userId) : null;
-  const rawEquippedId = userId ? state.equippedSkins.get(userId) || null : null;
-  const equippedActive = rawEquippedId && ownedMap ? isOwnedSkinActive(ownedMap.get(rawEquippedId), nowMs) : false;
-  const equippedId = equippedActive ? rawEquippedId : null;
-
-  return Array.from(state.skins.values())
-    .filter(s => includeInactive || s.isActive)
-    .sort((a, b) => Number(a.sortOrder) - Number(b.sortOrder) || Number(a.priceDiamonds) - Number(b.priceDiamonds))
-    .map(s => {
-      const rawInfo = ownedMap ? ownedMap.get(s.id) : null;
-      const ownedInfo = isOwnedSkinActive(rawInfo, nowMs) ? rawInfo : null;
-      return {
-        ...s,
-        skillDetails: ludo.describeSkills(s.skills),
-        owned: Boolean(ownedInfo),
-        equipped: Boolean(ownedInfo && equippedId === s.id),
-        purchasedAt: ownedInfo ? ownedInfo.purchasedAt : null,
-        expiresAt: ownedInfo ? ownedInfo.expiresAt || null : null,
-        isTemporary: Boolean(ownedInfo && ownedInfo.expiresAt),
-        grantSource: ownedInfo ? ownedInfo.grantSource || 'purchase' : null
-      };
-    });
-}
-
-function getUserSkinInventory(userId, nowMs = Date.now()) {
-  const ownedMap = state.ownedSkins.get(userId) || new Map();
-  const rawEquippedId = state.equippedSkins.get(userId) || null;
-  const equippedId = rawEquippedId && isOwnedSkinActive(ownedMap.get(rawEquippedId), nowMs) ? rawEquippedId : null;
-  const items = [];
-  for (const [skinId, info] of ownedMap.entries()) {
-    if (!isOwnedSkinActive(info, nowMs)) continue;
-    const skin = state.skins.get(skinId);
-    if (!skin) continue;
-    items.push({
-      ...skin,
-      owned: true,
-      equipped: equippedId === skinId,
-      purchasedAt: info.purchasedAt,
-      pricePaidDiamonds: info.pricePaidDiamonds,
-      expiresAt: info.expiresAt || null,
-      isTemporary: Boolean(info.expiresAt),
-      grantSource: info.grantSource || 'purchase'
-    });
-  }
-  items.sort((a, b) => Number(a.sortOrder) - Number(b.sortOrder));
-  return {
-    equippedSkinId: equippedId,
-    equippedSkin: getEquippedSkinSync(userId, nowMs),
-    skins: items
-  };
-}
-
-function syncEquippedSkinToActiveRooms(userId) {
-  try {
-    if (typeof ludo.syncPlayerSkin === 'function') {
-      ludo.syncPlayerSkin(userId, getEquippedSkinSync(userId));
-    }
-  } catch {
-    // Abaikan jika game store belum di-init pada unit test tertentu
-  }
-}
-
-function isUserInActiveLudoMatch(userId) {
-  try {
-    return typeof ludo.isUserInActiveMatch === 'function' && ludo.isUserInActiveMatch(userId);
-  } catch {
-    return false;
-  }
-}
-
-async function purchaseLudoSkin({ userId, skinId, idempotencyKey = null }) {
-  const user = usersApi().findUserById(userId);
-  if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
-
-  const skin = state.skins.get(skinId);
-  if (!skin || !skin.isActive) {
-    throw makeError(404, 'Skin Ludo tidak ditemukan atau sedang tidak dijual.');
-  }
-
-  const cleanKey = idempotencyKey ? `skin:${userId}:${skinId}:${String(idempotencyKey).slice(0, 80)}` : null;
-
-  return withUserLock(userId, async () => {
-    if (cleanKey && state.idempotencyIndex.has(cleanKey)) {
-      return {
-        success: true,
-        idempotentReplay: true,
-        skin,
-        transaction: state.idempotencyIndex.get(cleanKey),
-        wallet: formatWalletResponse(userId),
-        inventory: getUserSkinInventory(userId),
-        user: usersApi().sanitizeUser(usersApi().findUserById(userId))
-      };
-    }
-
-    if (!state.ownedSkins.has(userId)) state.ownedSkins.set(userId, new Map());
-    const ownedMap = state.ownedSkins.get(userId);
-    const existingOwned = ownedMap.get(skinId);
-    if (existingOwned && !existingOwned.expiresAt) {
-      throw makeError(409, `Kamu sudah memiliki skin ${skin.name}.`);
-    }
-
-    const wallet = ensureWalletRecord(userId);
-    const price = Number(skin.priceDiamonds);
-    const prevDiamonds = Number(wallet.balance || 0);
-    if (prevDiamonds < price) {
-      throw makeError(
-        400,
-        `Diamonds tidak mencukupi. Dibutuhkan ${price} Diamonds untuk membeli ${skin.name} (saldo kamu: ${prevDiamonds} Diamonds).`
-      );
-    }
-
-    const nextDiamonds = prevDiamonds - price;
-    const now = new Date().toISOString();
-
-    const tx = buildDiamondTransaction({
-      userId,
-      txType: 'SKIN_PURCHASE',
-      amount: -price,
-      previousBalance: prevDiamonds,
-      newBalance: nextDiamonds,
-      referenceId: skin.id,
-      idempotencyKey: cleanKey,
-      description: `Membeli Skin Bidak Ludo: ${skin.name} (${skin.rarity})`,
-      metadata: {
-        skinId: skin.id,
-        skinName: skin.name,
-        rarity: skin.rarity,
-        priceDiamonds: price
-      },
-      createdAt: now
-    });
-
-    const pool = getPool();
-    if (pool) {
-      await coreDb.execPgTransaction(async client => {
-        const ownCheck = await client.query(
-          'SELECT expires_at FROM user_ludo_skins WHERE user_id = $1 AND skin_id = $2',
-          [userId, skinId]
-        );
-        if (ownCheck.rows && ownCheck.rows.length > 0 && !ownCheck.rows[0].expires_at) {
-          throw makeError(409, `Kamu sudah memiliki skin ${skin.name}.`);
-        }
-
-        await client.query(
-          `INSERT INTO diamond_wallets (user_id, balance, total_spent)
-           VALUES ($1, 0, 0) ON CONFLICT (user_id) DO NOTHING`,
-          [userId]
-        );
-        const wRes = await client.query(
-          'SELECT balance FROM diamond_wallets WHERE user_id = $1 FOR UPDATE',
-          [userId]
-        );
-        const pgPrev = Number(wRes.rows[0].balance || 0);
-        if (pgPrev < price) {
-          throw makeError(400, 'Saldo Diamonds tidak mencukupi di database.');
-        }
-        const pgNext = pgPrev - price;
-        await client.query(
-          `UPDATE diamond_wallets
-           SET balance = $1, total_spent = total_spent + $2, updated_at = NOW()
-           WHERE user_id = $3`,
-          [pgNext, price, userId]
-        );
-        await client.query(
-          `INSERT INTO user_ludo_skins (user_id, skin_id, purchase_tx_id, price_paid_diamonds, purchased_at, expires_at, grant_source)
-           VALUES ($1, $2, $3, $4, $5, NULL, 'purchase')
-           ON CONFLICT (user_id, skin_id) DO UPDATE SET
-             purchase_tx_id = EXCLUDED.purchase_tx_id,
-             price_paid_diamonds = EXCLUDED.price_paid_diamonds,
-             purchased_at = EXCLUDED.purchased_at,
-             expires_at = NULL,
-             grant_source = 'purchase'`,
-          [userId, skin.id, tx.id, price, now]
-        );
-        await client.query(
-          `INSERT INTO diamond_transactions
-             (id, user_id, tx_type, amount, previous_balance, new_balance, reference_id, idempotency_key, description, metadata, created_at)
-           VALUES ($1, $2, 'SKIN_PURCHASE', $3, $4, $5, $6, $7, $8, $9, $10)`,
-          [
-            tx.id,
-            userId,
-            tx.amount,
-            pgPrev,
-            pgNext,
-            tx.referenceId,
-            tx.idempotencyKey,
-            tx.description,
-            JSON.stringify(tx.metadata),
-            now
-          ]
-        );
-      });
-    }
-
-    wallet.balance = nextDiamonds;
-    wallet.totalSpent = Number(wallet.totalSpent || 0) + price;
-    wallet.updatedAt = now;
-    ownedMap.set(skin.id, {
-      skinId: skin.id,
-      purchaseTxId: tx.id,
-      pricePaidDiamonds: price,
-      purchasedAt: now,
-      expiresAt: null,
-      grantSource: 'purchase'
-    });
-    recordTxInMemory(tx);
-    persistLocalFallback();
-
-    return {
-      success: true,
-      idempotentReplay: false,
-      skin: { ...skin, owned: true, equipped: state.equippedSkins.get(userId) === skin.id },
-      transaction: tx,
-      wallet: formatWalletResponse(userId),
-      inventory: getUserSkinInventory(userId),
-      user: usersApi().sanitizeUser(usersApi().findUserById(userId))
-    };
-  });
-}
-
-async function equipLudoSkin({ userId, skinId = null }) {
-  const user = usersApi().findUserById(userId);
-  if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
-
-  const targetId = !skinId || skinId === 'default' || skinId === 'none' ? null : String(skinId);
-
-  return withUserLock(userId, async () => {
-    if (isUserInActiveLudoMatch(userId)) {
-      throw makeError(
-        409,
-        'Skin bidak tidak dapat diganti saat pertandingan JakLudo sedang berlangsung. Selesaikan permainan terlebih dahulu.'
-      );
-    }
-    if (targetId !== null) {
-      const owned = state.ownedSkins.get(userId);
-      const rec = owned ? owned.get(targetId) : null;
-      if (!isOwnedSkinActive(rec)) {
-        throw makeError(403, 'Kamu belum memiliki skin ini atau masa trial-nya telah berakhir.');
-      }
-      if (!state.skins.has(targetId)) {
-        throw makeError(404, 'Data skin tidak ditemukan.');
-      }
-    }
-
-    const pool = getPool();
-    const now = new Date().toISOString();
-    if (pool) {
-      await pool.query(
-        `INSERT INTO user_ludo_equipped_skins (user_id, skin_id, updated_at)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (user_id) DO UPDATE SET skin_id = EXCLUDED.skin_id, updated_at = EXCLUDED.updated_at`,
-        [userId, targetId, now]
-      );
-    }
-
-    state.equippedSkins.set(userId, targetId);
-    persistLocalFallback();
-    syncEquippedSkinToActiveRooms(userId);
-
-    return {
-      success: true,
-      equippedSkinId: targetId,
-      equippedSkin: getEquippedSkinSync(userId),
-      inventory: getUserSkinInventory(userId),
-      user: usersApi().sanitizeUser(usersApi().findUserById(userId))
-    };
   });
 }
 
@@ -2074,94 +1617,6 @@ async function upsertDiamondPackage(input) {
   return { ...record, totalDiamonds: record.diamonds + record.bonusDiamonds };
 }
 
-async function upsertLudoSkin(input) {
-  const rawId = String(input.id || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, '_');
-  const id = rawId || `skin_${crypto.randomBytes(4).toString('hex')}`;
-  const existing = state.skins.get(id);
-
-  const name = String(input.name ?? existing?.name ?? '').trim().slice(0, 60);
-  const description = String(input.description ?? existing?.description ?? '').trim().slice(0, 280);
-  const priceDiamonds = Number(input.priceDiamonds ?? existing?.priceDiamonds);
-  const rarity = String(input.rarity ?? existing?.rarity ?? 'Common').trim();
-  const assetKey = String(input.assetKey ?? existing?.assetKey ?? id).trim().slice(0, 60) || id;
-  const skills = ludo.normalizeSkillList(input.skills ?? existing?.skills ?? ludo.defaultSkillsForAsset(assetKey));
-  const previewUrl = String(input.previewUrl ?? existing?.previewUrl ?? '').trim().slice(0, 300);
-  const imageUrl = String(input.imageUrl ?? existing?.imageUrl ?? '').trim().slice(0, 300);
-  const accentColor = String(input.accentColor ?? existing?.accentColor ?? '#fbbf24').trim().slice(0, 24);
-  const sortOrder = Number(input.sortOrder ?? existing?.sortOrder ?? 10);
-  const isActive = input.isActive === undefined ? (existing ? existing.isActive : true) : Boolean(input.isActive);
-
-  if (!name) throw makeError(400, 'Nama skin wajib diisi.');
-  if (!Number.isInteger(priceDiamonds) || priceDiamonds < 10 || priceDiamonds > 50) {
-    throw makeError(400, 'Harga skin harus antara 10 hingga 50 Diamonds.');
-  }
-  if (!ALLOWED_RARITIES.includes(rarity)) {
-    throw makeError(400, `Rarity harus salah satu dari: ${ALLOWED_RARITIES.join(', ')}`);
-  }
-
-  const now = new Date().toISOString();
-  const record = {
-    id,
-    name,
-    description,
-    priceDiamonds,
-    rarity,
-    assetKey,
-    skills,
-    previewUrl,
-    imageUrl,
-    accentColor,
-    isActive,
-    sortOrder: Number.isFinite(sortOrder) ? Math.trunc(sortOrder) : 10,
-    createdAt: existing?.createdAt || now,
-    updatedAt: now
-  };
-
-  const pool = getPool();
-  if (pool) {
-    await pool.query(
-      `INSERT INTO ludo_skins (id, name, description, price_diamonds, rarity, asset_key, preview_url, image_url, accent_color, is_active, sort_order, created_at, updated_at, skills)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)
-       ON CONFLICT (id) DO UPDATE SET
-         name = EXCLUDED.name,
-         description = EXCLUDED.description,
-         price_diamonds = EXCLUDED.price_diamonds,
-         rarity = EXCLUDED.rarity,
-         asset_key = EXCLUDED.asset_key,
-         preview_url = EXCLUDED.preview_url,
-         image_url = EXCLUDED.image_url,
-         accent_color = EXCLUDED.accent_color,
-         is_active = EXCLUDED.is_active,
-         sort_order = EXCLUDED.sort_order,
-         updated_at = EXCLUDED.updated_at,
-         skills = EXCLUDED.skills`,
-      [
-        record.id,
-        record.name,
-        record.description,
-        record.priceDiamonds,
-        record.rarity,
-        record.assetKey,
-        record.previewUrl,
-        record.imageUrl,
-        record.accentColor,
-        record.isActive,
-        record.sortOrder,
-        record.createdAt,
-        record.updatedAt,
-        JSON.stringify(record.skills)
-      ]
-    );
-  }
-
-  state.skins.set(id, record);
-  persistLocalFallback();
-  return record;
-}
-
 async function adminAdjustDiamonds({ targetUserId, amount, reason, txType = 'ADMIN_ADJUSTMENT', adminUser }) {
   const targetUser = usersApi().findUserById(targetUserId) || usersApi().findUserByUsername(targetUserId);
   if (!targetUser) throw makeError(404, 'Pemain tujuan tidak ditemukan.');
@@ -2267,6 +1722,7 @@ function getAdminOverview({ limit = 50, txType = '' } = {}) {
     0
   );
   const totalSkinsSold = state.diamondTransactions.filter(tx => tx.txType === 'SKIN_PURCHASE').length;
+  const ext = overviewExtension();
 
   const transactions = state.diamondTransactions
     .filter(tx => !txType || tx.txType === txType)
@@ -2303,11 +1759,10 @@ function getAdminOverview({ limit = 50, txType = '' } = {}) {
       totalConversions: state.coinConversions.length,
       totalSkinsSold,
       activePackagesCount: Array.from(state.packages.values()).filter(p => p.isActive).length,
-      activeSkinsCount: Array.from(state.skins.values()).filter(s => s.isActive).length
+      ...ext.summary
     },
     packages: listDiamondPackages({ includeInactive: true }),
-    skins: Array.from(state.skins.values()).sort((a, b) => Number(a.sortOrder) - Number(b.sortOrder)),
-    skinSkillCatalog: ludo.skillCatalog(),
+    ...ext.top,
     wallets,
     paymentOrders: orders.slice(0, safeLimit).map(o => {
       const u = usersApi().findUserById(o.userId);
@@ -2392,8 +1847,7 @@ async function adminCancelOrder({ orderId, reason, adminUser }) {
 function purgeUserInMemory(userId) {
   if (!userId) return;
   state.wallets.delete(userId);
-  state.ownedSkins.delete(userId);
-  state.equippedSkins.delete(userId);
+  for (const slice of slices) slice.purgeUser(userId);
   for (const [oid, ord] of state.paymentOrders.entries()) {
     if (ord.userId === userId) state.paymentOrders.delete(oid);
   }
@@ -2498,6 +1952,82 @@ async function grantDiamondReward({
   });
 }
 
+function findTransactionByIdempotencyKey(key) {
+  return state.idempotencyIndex.get(key) || null;
+}
+
+// Potong Diamonds dalam satu transaksi PostgreSQL bersama tulisan tambahan pemanggil (mis. kepemilikan skin).
+// Pemanggil wajib memegang lock user dan sudah memeriksa saldo di memori.
+// precheck(client) jalan paling awal, inTransaction(client, tx) jalan sebelum ledger ditulis,
+// afterCommit(tx) mengubah memori setelah transaksi berhasil.
+async function spendDiamondsInTransaction({
+  userId,
+  amount,
+  txType,
+  referenceId = null,
+  idempotencyKey = null,
+  description = '',
+  metadata = {},
+  createdAt = new Date().toISOString(),
+  precheck = null,
+  inTransaction = null,
+  afterCommit = null
+}) {
+  const qty = Math.trunc(Number(amount));
+  const wallet = ensureWalletRecord(userId);
+  const prev = Number(wallet.balance || 0);
+  const next = prev - qty;
+
+  const tx = buildDiamondTransaction({
+    userId,
+    txType,
+    amount: -qty,
+    previousBalance: prev,
+    newBalance: next,
+    referenceId,
+    idempotencyKey,
+    description,
+    metadata,
+    createdAt
+  });
+
+  const pool = getPool();
+  if (pool) {
+    await coreDb.execPgTransaction(async client => {
+      if (precheck) await precheck(client);
+      await client.query(
+        `INSERT INTO diamond_wallets (user_id, balance, total_spent) VALUES ($1, 0, 0) ON CONFLICT (user_id) DO NOTHING`,
+        [userId]
+      );
+      const wRes = await client.query('SELECT balance FROM diamond_wallets WHERE user_id = $1 FOR UPDATE', [userId]);
+      const pgPrev = Number(wRes.rows[0].balance || 0);
+      if (pgPrev < qty) {
+        throw makeError(400, 'Saldo Diamonds tidak mencukupi di database.');
+      }
+      const pgNext = pgPrev - qty;
+      await client.query(
+        `UPDATE diamond_wallets SET balance = $1, total_spent = total_spent + $2, updated_at = NOW() WHERE user_id = $3`,
+        [pgNext, qty, userId]
+      );
+      if (inTransaction) await inTransaction(client, tx);
+      await client.query(
+        `INSERT INTO diamond_transactions
+           (id, user_id, tx_type, amount, previous_balance, new_balance, reference_id, idempotency_key, description, metadata, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [tx.id, userId, tx.txType, tx.amount, pgPrev, pgNext, tx.referenceId, tx.idempotencyKey, tx.description, JSON.stringify(tx.metadata), createdAt]
+      );
+    });
+  }
+
+  wallet.balance = next;
+  wallet.totalSpent = Number(wallet.totalSpent || 0) + qty;
+  wallet.updatedAt = createdAt;
+  recordTxInMemory(tx);
+  if (afterCommit) afterCommit(tx);
+  persistLocalFallback();
+  return tx;
+}
+
 async function spendDiamonds({
   userId,
   amount,
@@ -2539,56 +2069,17 @@ async function spendDiamonds({
       );
     }
 
-    const next = prev - qty;
     const now = new Date(nowMs).toISOString();
-
-    const tx = buildDiamondTransaction({
+    const tx = await spendDiamondsInTransaction({
       userId,
+      amount: qty,
       txType: resolvedTxType,
-      amount: -qty,
-      previousBalance: prev,
-      newBalance: next,
       referenceId,
       idempotencyKey: cleanKey,
       description,
       metadata,
       createdAt: now
     });
-
-    const pool = getPool();
-    if (pool) {
-      await coreDb.execPgTransaction(async client => {
-        await client.query(
-          `INSERT INTO diamond_wallets (user_id, balance, total_spent) VALUES ($1, 0, 0) ON CONFLICT (user_id) DO NOTHING`,
-          [userId]
-        );
-        const wRes = await client.query(
-          'SELECT balance FROM diamond_wallets WHERE user_id = $1 FOR UPDATE',
-          [userId]
-        );
-        const pgPrev = Number(wRes.rows[0].balance || 0);
-        if (pgPrev < qty) {
-          throw makeError(400, 'Saldo Diamonds tidak mencukupi di database.');
-        }
-        const pgNext = pgPrev - qty;
-        await client.query(
-          `UPDATE diamond_wallets SET balance = $1, total_spent = total_spent + $2, updated_at = NOW() WHERE user_id = $3`,
-          [pgNext, qty, userId]
-        );
-        await client.query(
-          `INSERT INTO diamond_transactions
-             (id, user_id, tx_type, amount, previous_balance, new_balance, reference_id, idempotency_key, description, metadata, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-          [tx.id, userId, resolvedTxType, tx.amount, pgPrev, pgNext, tx.referenceId, tx.idempotencyKey, tx.description, JSON.stringify(tx.metadata), now]
-        );
-      });
-    }
-
-    wallet.balance = next;
-    wallet.totalSpent = Number(wallet.totalSpent || 0) + qty;
-    wallet.updatedAt = now;
-    recordTxInMemory(tx);
-    persistLocalFallback();
 
     return {
       success: true,
@@ -2600,97 +2091,19 @@ async function spendDiamonds({
   });
 }
 
-async function grantLudoSkinEntitlement({
-  userId,
-  skinId,
-  permanent = true,
-  durationDays = 7,
-  source = 'weekly_reward',
-  referenceId = null,
-  nowMs = Date.now()
-}) {
-  const user = usersApi().findUserById(userId);
-  if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
-
-  const skin = state.skins.get(skinId);
-  if (!skin) throw makeError(404, 'Skin JakLudo tidak ditemukan.');
-
-  return withUserLock(userId, async () => {
-    if (!state.ownedSkins.has(userId)) state.ownedSkins.set(userId, new Map());
-    const ownedMap = state.ownedSkins.get(userId);
-    const existing = ownedMap.get(skinId);
-
-    // Jangan pernah menimpa kepemilikan permanen
-    if (existing && !existing.expiresAt) {
-      return {
-        granted: false,
-        alreadyOwned: true,
-        alreadyPermanent: true,
-        skin,
-        expiresAt: null
-      };
-    }
-
-    // Untuk trial sementara, jika masih aktif (trial atau permanen) dianggap sudah dimiliki
-    if (!permanent && existing && isOwnedSkinActive(existing, nowMs)) {
-      return {
-        granted: false,
-        alreadyOwned: true,
-        alreadyPermanent: false,
-        skin,
-        expiresAt: existing.expiresAt || null
-      };
-    }
-
-    const nowIso = new Date(nowMs).toISOString();
-    const days = Math.max(1, Math.min(365, Math.trunc(Number(durationDays) || 7)));
-    const expiresAt = permanent ? null : new Date(nowMs + days * 86400000).toISOString();
-    const grantSource = String(source || 'weekly_reward').slice(0, 64);
-
-    const pool = getPool();
-    if (pool) {
-      await pool.query(
-        `INSERT INTO user_ludo_skins (user_id, skin_id, purchase_tx_id, price_paid_diamonds, purchased_at, expires_at, grant_source)
-         VALUES ($1, $2, $3, 0, $4, $5, $6)
-         ON CONFLICT (user_id, skin_id) DO UPDATE SET
-           purchase_tx_id = CASE WHEN user_ludo_skins.expires_at IS NULL THEN user_ludo_skins.purchase_tx_id ELSE EXCLUDED.purchase_tx_id END,
-           purchased_at = CASE WHEN user_ludo_skins.expires_at IS NULL THEN user_ludo_skins.purchased_at ELSE EXCLUDED.purchased_at END,
-           expires_at = CASE WHEN user_ludo_skins.expires_at IS NULL THEN NULL ELSE EXCLUDED.expires_at END,
-           grant_source = CASE WHEN user_ludo_skins.expires_at IS NULL THEN user_ludo_skins.grant_source ELSE EXCLUDED.grant_source END`,
-        [userId, skin.id, referenceId, nowIso, expiresAt, grantSource]
-      );
-    }
-
-    ownedMap.set(skin.id, {
-      skinId: skin.id,
-      purchaseTxId: referenceId,
-      pricePaidDiamonds: 0,
-      purchasedAt: nowIso,
-      expiresAt,
-      grantSource
-    });
-    persistLocalFallback();
-
-    return {
-      granted: true,
-      alreadyOwned: false,
-      alreadyPermanent: false,
-      permanent: Boolean(permanent),
-      expiresAt,
-      skin
-    };
-  });
-}
-
 module.exports = {
+  bindPaymentGateway,
+  registerEconomySlice,
+  setWalletExtension,
+  setOverviewExtension,
+  withUserLock,
+  ensureWalletRecord,
+  persistLocalFallback,
+  findTransactionByIdempotencyKey,
+  spendDiamondsInTransaction,
   hydrateFromPostgres,
   resetForTests,
-  isOwnedSkinActive,
-  getUserSkinRecordSync,
   getDiamondBalanceSync,
-  getOwnedSkinIdsSync,
-  getEquippedSkinSync,
-  getValidatedEquippedSkin,
   getEconomySettings,
   formatWalletResponse,
   listUserTransactions,
@@ -2712,15 +2125,8 @@ module.exports = {
   purgeUserInMemory,
   grantDiamondReward,
   spendDiamonds,
-  grantLudoSkinEntitlement,
-  listLudoSkins,
-  getUserSkinInventory,
-  purchaseLudoSkin,
-  equipLudoSkin,
-  isUserInActiveLudoMatch,
   updateEconomySettings,
   upsertDiamondPackage,
-  upsertLudoSkin,
   adminAdjustDiamonds,
   getAdminOverview
 };

@@ -13,8 +13,19 @@ function referralsWithoutId(info) {
   return { ...info, history: info.history.map(({ id, ...rest }) => rest) };
 }
 
+// Kepemilikan dan skin terpasang user, dibaca dari memori (sudah termuat dari PostgreSQL saat start).
+function skinsRead(skins, userId) {
+  const inventory = skins.getUserSkinInventory(userId);
+  return {
+    equippedSkinId: inventory.equippedSkinId,
+    owned: inventory.skins
+      .map(s => ({ id: s.id, pricePaidDiamonds: s.pricePaidDiamonds, grantSource: s.grantSource, expiresAt: s.expiresAt }))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  };
+}
+
 // Hanya nilai deterministik yang dibaca. Urutan daftar dinormalisasi agar tie di ranking tidak membuat flaky.
-async function collectReads(db, economy, ctx) {
+async function collectReads(db, economy, ctx, skins) {
   const users = {};
   for (const id of ctx.userIds) {
     const u = db.findUserById(id);
@@ -29,7 +40,8 @@ async function collectReads(db, economy, ctx) {
           sessions: db.countUserSessions(id),
           diamonds: economy.getDiamondBalanceSync(id),
           transactions: economy.listUserTransactions(id).length,
-          orders: db.listUserTopupOrders(id)
+          orders: db.listUserTopupOrders(id),
+          skins: skinsRead(skins, id)
         }
       : null;
   }
@@ -177,8 +189,9 @@ if (require.main === module && process.env.JAKLUDO_PG_READ_OUT) {
   (async () => {
     const db = loadApi();
     const economy = require('./economy/store');
+    const skins = require('./modules/ludo/skins');
     await db.init({ env: { DATABASE_URL: process.env.JAKLUDO_TEST_DATABASE_URL } });
-    const reads = await collectReads(db, economy, ctx);
+    const reads = await collectReads(db, economy, ctx, skins);
     fs.writeFileSync(outFile, JSON.stringify(reads));
     await db.close();
     process.exit(0);

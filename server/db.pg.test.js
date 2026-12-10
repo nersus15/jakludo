@@ -49,6 +49,7 @@ function assertSafeTestUrl(raw) {
 // Env diset sebelum modul dimuat, karena core/db membaca JAKLUDO_DATA_DIR saat dimuat.
 let db = null;
 let economy = null;
+let skins = null;
 let migrate = null;
 let collectReads = null;
 let rootDir = null;
@@ -71,6 +72,7 @@ if (PG_URL) {
   process.env.JAKLUDO_DATA_DIR = rootDir;
   db = require('./db.pg.reader.test').loadApi();
   economy = require('./economy/store');
+  skins = require('./modules/ludo/skins');
   migrate = require('./migrate');
   ({ collectReads } = require('./db.pg.reader.test'));
   if (ownsRootDir) test.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
@@ -115,7 +117,7 @@ async function withClockOffset(ms, fn) {
 // Bandingkan hasil baca di proses ini dengan hasil baca di proses baru yang memuat ulang db.js dari PG.
 async function restartCheck(label) {
   await db.flush();
-  const before = JSON.parse(JSON.stringify(await collectReads(db, economy, ctx)));
+  const before = JSON.parse(JSON.stringify(await collectReads(db, economy, ctx, skins)));
   const out = path.join(rootDir, `reads-${++restartSeq}.json`);
   const res = spawnSync(process.execPath, [READER], {
     input: JSON.stringify(ctx),
@@ -816,6 +818,64 @@ t('toko: konsumsi item dan setUserItemQuantities menulis ke user_items', async (
   assert.equal(after.forceReturn, 3);
   await db.flush();
   assert.equal(Number((await q("SELECT quantity FROM user_items WHERE user_id = $1 AND item_id = 'forceReturn'", [acc.shop]))[0].quantity), 3);
+});
+
+t('skin: beli memotong Diamonds dan mencatat kepemilikan serta transaksi dalam satu transaksi DB, idempoten, dan tolak saldo kurang', async () => {
+  const buyer = await register('pg_skinbuyer');
+  acc.skin = buyer.user.id;
+  await db.setUserPoints(acc.skin, 3000);
+  const conv = await economy.convertCoinsToDiamonds({ userId: acc.skin, diamonds: 20 });
+  assert.equal(conv.success, true);
+  await db.flush();
+  assert.equal(Number((await q('SELECT balance FROM diamond_wallets WHERE user_id = $1', [acc.skin]))[0].balance), 20);
+
+  // Saldo kurang: tidak ada yang berubah di memori maupun di tabel
+  await assert.rejects(
+    skins.purchaseLudoSkin({ userId: acc.skin, skinId: 'legendary_diamond', idempotencyKey: 'pg-skin-kurang' }),
+    /Diamonds tidak mencukupi/
+  );
+  await db.flush();
+  assert.equal(Number((await q('SELECT balance FROM diamond_wallets WHERE user_id = $1', [acc.skin]))[0].balance), 20);
+  assert.equal(await scalar('SELECT COUNT(*)::int AS n FROM user_ludo_skins WHERE user_id = $1', [acc.skin]), 0);
+  assert.equal(await scalar("SELECT COUNT(*)::int AS n FROM diamond_transactions WHERE user_id = $1 AND tx_type = 'SKIN_PURCHASE'", [acc.skin]), 0);
+
+  // Beli sukses: saldo, total belanja, kepemilikan, dan ledger tercatat bersama
+  const bought = await skins.purchaseLudoSkin({ userId: acc.skin, skinId: 'ruby_crystal', idempotencyKey: 'pg-skin-1' });
+  assert.equal(bought.success, true);
+  assert.equal(bought.idempotentReplay, false);
+  assert.equal(bought.wallet.diamonds, 5);
+  await db.flush();
+  const wallet = (await q('SELECT balance, total_spent FROM diamond_wallets WHERE user_id = $1', [acc.skin]))[0];
+  assert.equal(Number(wallet.balance), 5);
+  assert.equal(Number(wallet.total_spent), 15);
+  const owned = (await q('SELECT skin_id, price_paid_diamonds, grant_source, expires_at FROM user_ludo_skins WHERE user_id = $1', [acc.skin]));
+  assert.equal(owned.length, 1);
+  assert.equal(owned[0].skin_id, 'ruby_crystal');
+  assert.equal(Number(owned[0].price_paid_diamonds), 15);
+  assert.equal(owned[0].grant_source, 'purchase');
+  assert.equal(owned[0].expires_at, null);
+  const ledger = await q("SELECT id, amount, idempotency_key FROM diamond_transactions WHERE user_id = $1 AND tx_type = 'SKIN_PURCHASE'", [acc.skin]);
+  assert.equal(ledger.length, 1);
+  assert.equal(ledger[0].id, bought.transaction.id);
+  assert.equal(Number(ledger[0].amount), -15);
+  assert.equal(ledger[0].idempotency_key, `skin:${acc.skin}:ruby_crystal:pg-skin-1`);
+
+  // Key sama: replay tanpa memotong dua kali
+  const replay = await skins.purchaseLudoSkin({ userId: acc.skin, skinId: 'ruby_crystal', idempotencyKey: 'pg-skin-1' });
+  assert.equal(replay.idempotentReplay, true);
+  assert.equal(replay.transaction.id, bought.transaction.id);
+  await db.flush();
+  assert.equal(Number((await q('SELECT balance FROM diamond_wallets WHERE user_id = $1', [acc.skin]))[0].balance), 5);
+  assert.equal(await scalar("SELECT COUNT(*)::int AS n FROM diamond_transactions WHERE user_id = $1 AND tx_type = 'SKIN_PURCHASE'", [acc.skin]), 1);
+
+  // Tanpa key, skin yang sudah dimiliki ditolak dan tidak memotong apa pun
+  await assert.rejects(skins.purchaseLudoSkin({ userId: acc.skin, skinId: 'ruby_crystal' }), /sudah memiliki skin/);
+  await db.flush();
+  assert.equal(Number((await q('SELECT balance FROM diamond_wallets WHERE user_id = $1', [acc.skin]))[0].balance), 5);
+
+  // Equip tersimpan di tabel pilihan skin
+  await skins.equipLudoSkin({ userId: acc.skin, skinId: 'ruby_crystal' });
+  assert.equal((await q('SELECT skin_id FROM user_ludo_equipped_skins WHERE user_id = $1', [acc.skin]))[0].skin_id, 'ruby_crystal');
 });
 
 test('hidrasi setelah restart: leaderboard, konversi, dan toko', { skip: SKIP }, () => restartCheck('setelah toko'));

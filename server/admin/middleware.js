@@ -2,8 +2,8 @@
 
 const crypto = require('crypto');
 const db = require('../db');
-const { createLimiter } = require('../lib/limiter');
-const { csvEscape } = require('../lib/csv');
+const { createLimiter } = require('../core/lib/limiter');
+const { csvEscape } = require('../core/lib/csv');
 
 const MAX_AUDIT_LOGS = 200;
 const auditLogs = [];
@@ -112,7 +112,7 @@ function getRecentAuditLogs(limit = 50) {
   return auditLogs.slice(0, safeLimit);
 }
 
-// Sanitasi sel CSV tinggal di lib/csv.js (kernel bersama) agar modul lain tidak perlu mengimpor admin.
+// Sanitasi sel CSV tinggal di core/lib/csv.js (modul bersama) agar modul lain tidak perlu mengimpor admin.
 // Re-export dipertahankan supaya konsumen lama di dalam admin tetap bekerja.
 
 module.exports = {

@@ -8,7 +8,7 @@ const quizStore = require('./store');
 const social = require('../social/store');
 const { INITIAL_HP, ATTACK_DAMAGE, getMonster, listMonsters, BOT_PROFILES } = require('./monsters');
 const { buildRoundQuestionPayload } = require('./questions');
-const events = require('../lib/events');
+const events = require('../core/events');
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 3;

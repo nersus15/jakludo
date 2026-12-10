@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { csvEscape } = require('../lib/csv');
+const { csvEscape } = require('../core/lib/csv');
 const {
   DEFAULT_GLOBAL_SETTINGS,
   createDefaultCampaignConfig,

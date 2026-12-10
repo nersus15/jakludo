@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const db = require('../db');
-const storage = require('../lib/storage');
-const media = require('../lib/media');
+const storage = require('../core/lib/storage');
+const media = require('../core/lib/media');
 const emailNotifications = require('../email/notifications');
 
 const LOCAL_SOCIAL_FILE = path.join(db.DATA_DIR, 'jakludo-social.json');

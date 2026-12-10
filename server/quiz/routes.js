@@ -7,7 +7,7 @@
 const db = require('../db');
 const quizStore = require('./store');
 const quizEngine = require('./engine');
-const { createLimiter } = require('../lib/limiter');
+const { createLimiter } = require('../core/lib/limiter');
 
 const quizWriteLimiter = createLimiter({ windowMs: 60 * 1000, max: 30 });
 

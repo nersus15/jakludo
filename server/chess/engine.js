@@ -12,7 +12,7 @@ const {
   evaluateBoard
 } = require('./bot');
 const { chooseBotMoveAsync } = require('./botPool');
-const events = require('../lib/events');
+const events = require('../core/events');
 
 const DISCONNECT_GRACE_MS = Number(process.env.CHESS_DISCONNECT_GRACE_MS || 60_000);
 const LOBBY_EXPIRE_MS = Number(process.env.CHESS_LOBBY_EXPIRE_MS || 5 * 60 * 1000);

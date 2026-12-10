@@ -5,7 +5,7 @@ const store = require('../game/store');
 const snakesConfig = require('./config');
 const snakesStore = require('./store');
 const snakesEngine = require('./engine');
-const { createLimiter } = require('../lib/limiter');
+const { createLimiter } = require('../core/lib/limiter');
 
 const snakesActionLimiter = createLimiter({ windowMs: 60 * 1000, max: 120 });
 const snakesRollLimiter = createLimiter({ windowMs: 3 * 1000, max: 10 });

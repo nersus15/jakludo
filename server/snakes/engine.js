@@ -11,7 +11,7 @@ const { EMOJIS, MAX_CHATS } = require('../game/config');
 const snakesConfig = require('./config');
 const snakesRules = require('./rules');
 const snakesStore = require('./store');
-const events = require('../lib/events');
+const events = require('../core/events');
 
 const DEFAULT_TIMINGS = {
   humanSearchTimeoutMs: snakesConfig.HUMAN_SEARCH_TIMEOUT_MS,

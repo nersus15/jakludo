@@ -12,68 +12,12 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { Pool } = require('pg');
+const { loadDotEnv, reloadDotEnvIfChanged } = require('./core/config/env');
 
 const MIGRATIONS_DIR = path.join(__dirname, 'migrations');
 const DEFAULT_DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, 'data');
 // Kunci advisory lock khusus JakLudo agar migrasi paralel antar container aman
 const MIGRATION_LOCK_ID = 74656231;
-
-const ENV_FILE = path.join(__dirname, '../.env');
-let lastEnvMtimeMs = 0;
-
-function loadDotEnv(force = false) {
-  if (process.env.NODE_ENV === 'test') return;
-  try {
-    if (fs.existsSync(ENV_FILE)) {
-      lastEnvMtimeMs = fs.statSync(ENV_FILE).mtimeMs;
-    }
-  } catch {}
-
-  if (!force && typeof process.loadEnvFile === 'function') {
-    try {
-      process.loadEnvFile(ENV_FILE);
-      return;
-    } catch {
-      // Lanjut ke parser manual
-    }
-  }
-  try {
-    if (!fs.existsSync(ENV_FILE)) return;
-    const content = fs.readFileSync(ENV_FILE, 'utf8');
-    for (const line of content.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const eq = trimmed.indexOf('=');
-      if (eq === -1) continue;
-      const key = trimmed.slice(0, eq).trim();
-      const val = trimmed.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
-      if (key) {
-        // Jangan timpa variabel jika di file kosong namun process.env sudah diisi oleh Docker/environment
-        if (val || process.env[key] === undefined) {
-          if (force || process.env[key] === undefined || process.env[key] === '') {
-            process.env[key] = val;
-          }
-        }
-      }
-    }
-  } catch {
-    // Abaikan jika .env tidak ada
-  }
-}
-
-// Baca ulang .env secara otomatis saat file diubah tanpa perlu restart server (dinonaktifkan saat test)
-function reloadDotEnvIfChanged() {
-  if (process.env.NODE_ENV === 'test') return false;
-  try {
-    if (!fs.existsSync(ENV_FILE)) return false;
-    const mtimeMs = fs.statSync(ENV_FILE).mtimeMs;
-    if (mtimeMs !== lastEnvMtimeMs) {
-      loadDotEnv(true);
-      return true;
-    }
-  } catch {}
-  return false;
-}
 
 // Parse URL PostgreSQL secara aman walaupun password mengandung karakter spesial (@, #, !, :, /, %)
 // yang membuat `new URL()` bawaan pg-connection-string gagal dengan ERR_INVALID_URL.

@@ -3,7 +3,7 @@ const express = require('express');
 const multer = require('multer');
 const db = require('../db');
 const social = require('./store');
-const { MAX_IMAGE_INPUT_BYTES } = require('../lib/media');
+const { MAX_IMAGE_INPUT_BYTES } = require('../core/lib/media');
 
 const upload = multer({
   storage: multer.memoryStorage(),

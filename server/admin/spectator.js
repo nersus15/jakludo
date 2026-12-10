@@ -1,7 +1,7 @@
 'use strict';
 
 const db = require('../db');
-const events = require('../lib/events');
+const events = require('../core/events');
 const { recordAdminAudit } = require('./middleware');
 
 const SUPPORTED_GAMES = new Set(['ludo', 'quiz', 'chess', 'snakes']);

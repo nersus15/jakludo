@@ -194,7 +194,15 @@ Dengan pengaturan sekarang:
 
 ```
 server/
-  index.js            bootstrap: Express, Socket.IO, inisialisasi PostgreSQL, restore room, shutdown
+  index.js            bootstrap: menyusun core, route, Socket.IO, inisialisasi PostgreSQL, restore room, shutdown
+  core/               infrastruktur bersama, tanpa logika bisnis dan tanpa impor ke modul domain
+    config/env.js     pemuat .env dari root repository
+    http/app.js       setup Express: CORS, header keamanan, body parser, berkas statis
+    http/seo.js       robots.txt, ads.txt, sitemap.xml, dan meta SSR per game
+    realtime/io.js    instance Socket.IO dengan opsi yang sama
+    events.js         bus event di dalam proses
+    lib/              storage S3, media, limiter, recaptcha, csv
+  lib/                integrasi pembayaran, Google auth, dan aturan reward (dipindah ke modul sendiri nanti)
   db.js               PostgreSQL (pg.Pool) + write-through state: user, sesi, leaderboard, stok item, room
   migrate.js          migrasi skema SQL berversi & migrasi data dari SQLite (jakludo.db) ke PostgreSQL
   migrations/         file skema SQL berurutan (001_initial_schema.sql, dst.)

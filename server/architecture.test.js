@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { buildModuleGraph, findDomainLayerViolations, moduleOf } = require('./architecture/graph');
+const { buildModuleGraph, findDomainLayerViolations, findCoreBoundaryViolations, moduleOf } = require('./architecture/graph');
 
 const BASELINE_PATH = path.join(__dirname, 'architecture', 'baseline.json');
 const BASELINE_NAME = path.relative(process.cwd(), BASELINE_PATH);
@@ -96,6 +96,7 @@ test('moduleOf memisahkan tiap modul di dalam server/modules', () => {
   assert.equal(of('modules/economy/index.js'), 'modules/economy');
   assert.equal(of('modules/games/ludo/domain/rules.js'), 'modules/games/ludo');
   assert.equal(of('modules/platform/index.js'), 'modules/platform');
+  assert.equal(of('core/http/app.js'), 'core');
 });
 
 test('aturan layer domain menangkap I/O dan kebocoran layer', async t => {
@@ -124,5 +125,41 @@ test('aturan layer domain menangkap I/O dan kebocoran layer', async t => {
   assert.ok(
     violations.every(v => !v.from.endsWith('domain/pure.js')),
     'impor ke kernel dan ke dalam domain sendiri harus diizinkan'
+  );
+});
+
+test('core tidak mengimpor apa pun dari server/ di luar core/', () => {
+  assert.deepEqual(
+    findCoreBoundaryViolations(graph.rootDir),
+    [],
+    'core/ harus berdiri sendiri: pindahkan kebutuhan domain ke argumen dari index.js'
+  );
+});
+
+test('aturan core/ menangkap impor keluar core/ dan membiarkan impor di dalamnya', async t => {
+  const os = require('os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jakludo-core-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const write = (relative, contents) => {
+    const full = path.join(root, ...relative.split('/'));
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, contents);
+  };
+
+  write('modules/ludo/index.js', 'module.exports = {};\n');
+  write('lib/rewards.js', 'module.exports = {};\n');
+  write('core/app.js', "require('express');\nrequire('../modules/ludo');\n");
+  write('core/http/seo.js', "require('../../lib/rewards');\n");
+  write('core/config/env.js', "require('fs');\n");
+  write('core/http/io.js', "require('../config/env');\nrequire('./app');\n");
+
+  const violations = findCoreBoundaryViolations(root);
+  const flagged = violations.map(v => v.from).sort();
+
+  assert.deepEqual(flagged, ['core/app.js', 'core/http/seo.js'], 'impor keluar core/ harus ditolak');
+  assert.ok(
+    violations.every(v => !v.from.endsWith('core/http/io.js') && !v.from.endsWith('core/config/env.js')),
+    'impor paket npm dan impor di dalam core/ harus diizinkan'
   );
 });

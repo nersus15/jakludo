@@ -4,7 +4,7 @@ const inventory = require('./inventory');
 const { publicSkinSkills, isSkinInvisibleActive, isPlayerInvisibleTo, migrateLegacyPlayerSkills, isSkinRadarActive } = require('./skinSkills');
 const { computeRadar } = require('./radar');
 const social = require('../social/store');
-const events = require('../lib/events');
+const events = require('../core/events');
 const { getMovablePawns, getBlackHoles, sortPlayersByColorOrder } = require('./rules');
 const { ROOM_IDLE_TTL_MS, ROOM_SAVE_DELAY_MS, LOBBY_SEAT_GRACE_MS, MAX_HISTORY } = require('./config');
 

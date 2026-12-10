@@ -8,7 +8,7 @@ const db = require('../db');
 const store = require('../game/store');
 const chessStore = require('./store');
 const chessEngine = require('./engine');
-const { createLimiter } = require('../lib/limiter');
+const { createLimiter } = require('../core/lib/limiter');
 
 const chessActionLimiter = createLimiter({ windowMs: 60 * 1000, max: 120 });
 

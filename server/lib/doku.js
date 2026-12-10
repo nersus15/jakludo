@@ -4,7 +4,7 @@
 // - Check Status    : GET  /orders/v1/status/:invoiceNumber
 // - Callback Auth   : Header Signature: HMACSHA256=<base64(hmac_sha256(secretKey, components))>
 const crypto = require('crypto');
-const { reloadDotEnvIfChanged } = require('../migrate');
+const { reloadDotEnvIfChanged } = require('../core/config/env');
 
 // Katalog 6 channel utama PlayGo yang dipetakan ke kode kanal resmi DOKU Jokul
 const DOKU_PAYMENT_METHODS = [

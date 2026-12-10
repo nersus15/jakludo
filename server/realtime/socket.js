@@ -13,8 +13,8 @@ const snakesStore = require('../snakes/store');
 const echoRaceEngine = require('../echo/raceEngine');
 const adminSpectator = require('../admin/spectator');
 const feedbackStore = require('../feedback/store');
-const events = require('../lib/events');
-const { createLimiter } = require('../lib/limiter');
+const events = require('../core/events');
+const { createLimiter } = require('../core/lib/limiter');
 const { EMOJIS, MAX_CHATS } = require('../game/config');
 
 const chatLimiter = createLimiter({ windowMs: 5000, max: 5 });

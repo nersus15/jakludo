@@ -6,7 +6,7 @@
 // - Cancel API v2    : POST https://api(.sandbox).midtrans.com/v2/{order_id}/cancel
 // - Callback Verify  : SHA512(order_id + status_code + gross_amount + ServerKey)
 const crypto = require('crypto');
-const { reloadDotEnvIfChanged } = require('../migrate');
+const { reloadDotEnvIfChanged } = require('../core/config/env');
 
 // Metode Pembayaran Resmi Midtrans Snap API untuk PlayGo:
 // 1. Midtrans Snap (Semua Channel Aktif) -> enabled_payments dihilangkan agar memakai semua channel aktif di Dashboard

@@ -9,10 +9,10 @@ const path = require('path');
 // Runtime data dan SQL bukan kode JS; hanya diabaikan pada level root server.
 const ROOT_IGNORED_DIRS = new Set(['node_modules', 'data', 'migrations']);
 
-// Modul bersama (calon kernel) tidak wajib punya satu pintu masuk.
-const SHARED_MODULES = new Set(['lib', 'kernel', 'modules/kernel']);
+// Modul bersama (core/ dan lib/) tidak wajib punya satu pintu masuk.
+const SHARED_MODULES = new Set(['core', 'lib', 'kernel', 'modules/kernel']);
 
-const OPS_MODULES = new Set(['admin', 'ops', 'modules/ops']);
+const OPS_MODULES = new Set(['admin', 'ops', 'modules/ops', 'modules/admin']);
 const PLATFORM_MODULES = new Set(['http', 'realtime', 'index', 'platform', 'modules/platform']);
 
 // Paket yang tidak boleh disentuh layer domain (I/O, transport, atau SDK eksternal).
@@ -314,9 +314,35 @@ function findDomainLayerViolations(rootDir) {
   return violations;
 }
 
+// core/ adalah infrastruktur bersama: tidak boleh mengimpor file di server/ di luar core/
+// (modules/, domain, lib/, dan lainnya). Paket npm tetap boleh.
+function findCoreBoundaryViolations(rootDir) {
+  const coreDir = path.join(rootDir, 'core');
+  if (!fs.existsSync(coreDir)) return [];
+  const violations = [];
+  for (const file of listSourceFiles(coreDir)) {
+    const source = stripComments(fs.readFileSync(file, 'utf8'));
+    for (const match of source.matchAll(REQUIRE_RE)) {
+      const spec = match[1];
+      if (!spec.startsWith('.')) continue;
+      const resolved = path.resolve(path.dirname(file), spec);
+      const withinCore = resolved === coreDir || resolved.startsWith(`${coreDir}${path.sep}`);
+      if (!withinCore) {
+        violations.push({
+          from: path.relative(rootDir, file).split(path.sep).join('/'),
+          spec,
+          reason: 'core mengimpor keluar core/'
+        });
+      }
+    }
+  }
+  return violations;
+}
+
 module.exports = {
   buildModuleGraph,
   findDomainLayerViolations,
+  findCoreBoundaryViolations,
   moduleOf,
   listSourceFiles,
   stripComments,
@@ -336,7 +362,8 @@ if (require.main === module) {
     crossModuleImports: graph.crossModuleImports,
     internalImports: graph.internalImports,
     opsInboundFromDomains: graph.opsInboundFromDomains,
-    domainLayerViolations: findDomainLayerViolations(graph.rootDir)
+    domainLayerViolations: findDomainLayerViolations(graph.rootDir),
+    coreBoundaryViolations: findCoreBoundaryViolations(graph.rootDir)
   };
   console.log(JSON.stringify(out, null, 2));
 }

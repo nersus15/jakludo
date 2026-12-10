@@ -2,7 +2,7 @@
 
 const express = require('express');
 const db = require('../db');
-const { createLimiter } = require('../lib/limiter');
+const { createLimiter } = require('../core/lib/limiter');
 const echoStore = require('./store');
 
 function bearerToken(req) {

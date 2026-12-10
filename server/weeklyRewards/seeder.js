@@ -9,7 +9,7 @@
 //   node server/weeklyRewards/seeder.js --test-email=a@b.c  # Kirim 1 email uji coba
 //   node server/weeklyRewards/seeder.js --blast             # Seed + kirim email blast ke semua pemain
 
-const { loadDotEnv } = require('../migrate');
+const { loadDotEnv } = require('../core/config/env');
 // Muat .env sebelum modul mana pun membaca process.env (DATA_DIR dihitung saat require).
 loadDotEnv();
 const { createDefaultCampaignConfig } = require('./defaults');

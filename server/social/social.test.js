@@ -14,7 +14,7 @@ process.env.NODE_ENV = 'test';
 const { io: ioClient } = require('socket.io-client');
 const { server, rooms, shutdown } = require('../index');
 const db = require('../db');
-const storage = require('../lib/storage');
+const storage = require('../core/lib/storage');
 const engine = require('../game/engine');
 
 let url;

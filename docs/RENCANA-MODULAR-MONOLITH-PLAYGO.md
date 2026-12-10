@@ -1,0 +1,461 @@
+# Rencana Modular Monolith PlayGo
+
+5 Desember 2026 · Fathur · direvisi 11 Desember 2026
+
+Angka diukur ulang pada 10 Desember 2026 di branch `fathur`, termasuk perubahan yang belum di-commit. Catatan teknis fase awal (graf impor, tes arsitektur, bus event) ada di [RANCANGAN-MONOLITH-MODULAR.md](RANCANGAN-MONOLITH-MODULAR.md).
+
+## Ringkasan
+
+Server PlayGo sekarang sekitar 44 ribu baris JavaScript (di luar test) dan klien sekitar 48 ribu baris JavaScript ditambah 24 ribu baris CSS. Kodenya makin sulit dibaca karena beberapa file sudah menjadi pusat segalanya: `db.js` (3.143 baris), `realtime/socket.js` dan `http/routes.js` (semua domain dalam satu file), serta `ShopModal.jsx` (2.944 baris).
+
+Usulan dokumen ini:
+
+- **Modular monolith, bukan microservices.** Tetap satu aplikasi, satu proses, satu database, satu deploy. Yang berubah adalah pembagian kode: setiap domain (Ludo, catur, ekonomi, sosial, dan seterusnya) menjadi modul dengan batas yang jelas.
+- **Dua jalur yang tidak dicampur.** Jalur A (restruktur) hanya memindah dan memecah kode tanpa mengubah perilaku. Jalur B (perubahan perilaku: hadiah, cache, pemulihan room, payload) punya PR dan keputusan sendiri.
+- **Bertahap, satu modul per PR**, dengan tes kontrak sebagai prasyarat, dijadwalkan bersama supaya tidak bentrok dengan fitur yang sedang dikerjakan.
+- **Masalah state room di memori** dibahas terpisah di bagian tersendiri, karena solusinya berbeda dari restruktur folder.
+
+Dokumen ini menjadi bahan diskusi dengan upstream sebelum restruktur dikerjakan.
+
+## Kondisi sekarang
+
+File terbesar di server (tanpa test):
+
+| File | Baris | Isi |
+| --- | --- | --- |
+| `server/db.js` | 3.143 | Koneksi Postgres, cache memori, user, auth, profil, sesi, leaderboard, item, top-up, snapshot room |
+| `server/echo/store.js` | 3.102 | Seluruh state dan logika Echo |
+| `server/economy/store.js` | 2.747 | Wallet Diamonds, top-up, skin Ludo, admin ekonomi |
+| `server/weeklyRewards/store.js` | 2.297 | Weekly Rewards |
+| `server/chess/engine.js` | 2.066 | Room, matchmaking, langkah, jam catur |
+| `server/social/store.js` | 1.894 | Teman, grup, chat, media |
+| `server/quiz/engine.js` | 1.856 | Monster Quiz |
+| `server/snakes/engine.js` | 1.731 | Ular Tangga |
+| `server/http/routes.js` | 1.005 | Route auth, profil, leaderboard, toko, top-up, avatar, referral |
+| `server/realtime/socket.js` | 902 | 81 event socket semua domain (Ludo, catur, quiz, ular tangga, Echo, sosial, admin) |
+
+Di klien: `ShopModal.jsx` (2.944 baris: toko, top-up, skin, sekaligus panel admin ekonomi), `EchoArtwork.jsx` (1.869), `GroupsScreen.jsx` (1.812), `ChessMasterScreen.jsx` (1.693), `App.jsx` (1.297).
+
+Yang sudah tersedia sebagai modal:
+
+- `npm test` menjalankan seluruh file test (233 tes, semuanya lolos) tanpa daftar manual, dan workflow CI untuk build + test sudah ditulis.
+- `server/architecture.test.js` menggagalkan test bila muncul siklus atau impor lintas modul baru di luar `server/architecture/baseline.json`.
+- Bus event sinkron sudah ada di `server/lib/events.js`, dan siaran penonton admin sudah memakainya. Tidak ada lagi domain yang mengimpor `admin`.
+
+Masalah yang paling terasa:
+
+- **Penamaan tidak konsisten.** Ludo ada di `server/game/`, sementara game lain punya folder sendiri (`chess/`, `quiz/`, `snakes/`). Di klien, file Ludo (`LudoBoard.jsx`, `Dice3D.jsx`, `ItemControls.jsx`, `boardConstants.js`) tercecer di root `src/`.
+- **Pusat yang menumpuk semua domain.** Untuk menambah event socket di game mana pun, orang harus menyentuh `realtime/socket.js` yang sama. Hal yang sama berlaku untuk `http/routes.js` dan `db.js`.
+- **Modul masuk ke bagian dalam modul lain.** Contoh: `economy/store.js` memanggil langsung `game/store.syncPlayerSkin`, dan banyak modul memanggil fungsi `db.js` yang tidak terkait domainnya.
+- **Satu siklus besar.** 12 modul (`chess`, `db`, `echo`, `economy`, `email`, `feedback`, `game`, `items`, `quiz`, `snakes`, `social`, `weeklyRewards`) masih berada dalam satu komponen siklik.
+- **File gabungan beberapa tanggung jawab**, seperti `ShopModal.jsx` yang berisi toko untuk pemain sekaligus panel admin.
+
+## Prinsip modular monolith
+
+Struktur target server:
+
+```
+server/
+  index.js            bootstrap saja: load config, init db, pasang modul, listen
+  core/               infrastruktur bersama, tanpa logika bisnis
+    config/           env (.env), konstanta global
+    db/               pool Postgres, cache write-through, migrate, migrations/, backup
+    http/             setup Express, middleware umum (auth token, rate limit)
+    realtime/         setup Socket.IO, wrapper on(), log koneksi
+    rooms/            registry room bersama semua game (kode room unik)
+    events.js         bus event di dalam proses (dari lib/events.js)
+    metrics.js        pengukuran (temuan 5)
+    lib/              storage S3, media, recaptcha, limiter
+  modules/
+    <nama-modul>/
+      index.js        API publik modul (satu-satunya pintu untuk modul lain)
+      routes.js       register(app) untuk route HTTP modul ini
+      socket.js       register(io, socket) untuk event socket modul ini
+      service.js      logika bisnis (boleh dipecah lagi)
+      repository.js   akses database modul ini
+      *.test.js
+```
+
+Aturan batas antar modul:
+
+1. **Modul lain hanya boleh `require('modules/<x>')`**, yaitu `index.js` modul itu, tidak boleh file internalnya. Contoh yang harus berubah: `economy/store.js` memanggil langsung `game/store.syncPlayerSkin`.
+2. **Setiap modul mendaftarkan route dan event socket-nya sendiri.** `index.js` server hanya memanggil `register()` milik tiap modul. Pola `registerChessRoutes` yang sudah ada dijadikan standar.
+3. **Tidak ada dependensi melingkar.** Sekarang ada lingkaran `game` ↔ `economy` (Ludo memanggil wallet, ekonomi memanggil store Ludo untuk skin). Arah yang benar: game boleh memanggil `economy`, `economy` tidak tahu soal game. Notifikasi balik memakai event, misalnya `economy` memancarkan `skin:equipped` dan modul Ludo yang mendengarkan.
+4. **`core/` tidak boleh `require` apa pun dari `modules/`.**
+5. **Tabel database dimiliki satu modul** (lihat daftar kepemilikan tabel). Modul lain membaca dan menulis lewat API modul pemilik, bukan lewat query sendiri.
+6. **Event untuk pemberitahuan, panggilan langsung untuk hasil.** Event dipakai bila pengirim tidak butuh jawaban. Bila butuh nilai balik atau harus ikut satu transaksi, panggil API modul sesuai arah dependensi.
+7. **Satu proses, satu deploy, satu database.** Pemisahan ini hanya di level kode.
+
+Aturan 1, 3, dan 4 dijaga oleh tes arsitektur yang sudah ada, jadi tidak perlu menambah ESLint. Yang perlu disesuaikan saat `core/` dan `modules/` dibuat:
+
+- `server/architecture/graph.js` baru mengenal `lib`/`kernel` sebagai modul bersama dan `admin`/`ops`/`modules/ops` sebagai admin. Tambahkan `core` dan `modules/admin`.
+- Tambahkan aturan "`core/` tidak mengimpor `modules/`", yang belum diuji.
+
+### Kepemilikan tabel
+
+| Modul pemilik | Tabel |
+| --- | --- |
+| `auth` | `sessions` |
+| `users` | `users`, `referrals` |
+| `leaderboard` | `leaderboard` (termasuk Coins di kolom `points`) |
+| `shop` | `shop_items`, `user_items`, `item_purchase_monthly` |
+| `payments` | `topup_orders`, `payment_orders`, `payment_callback_logs`, `diamond_packages`, `diamond_topup_packages` |
+| `economy` | `diamond_wallets`, `diamond_transactions`, `coin_conversion_transactions`, `economy_settings` |
+| `ludo/skins` | `ludo_skins`, `user_ludo_skins`, `user_ludo_equipped_skins` |
+| `snakes` | `game_rooms`, `game_room_players`, `game_matchmaking_queue`, `game_match_history` |
+| `social` | `friendships`, `direct_messages`, `groups`, `group_members`, `group_invites`, `group_messages` |
+| `email` | `email_queue`, `email_marketing_opt_outs` |
+| `feedback` | `player_feedback` |
+| `chess`, `quiz`, `echo`, `weeklyRewards` | tabel berawalan `chess_`, `quiz_`, `echo_`, `weekly_reward_` |
+| `core` | `rooms` (snapshot), `schema_migrations` |
+
+Pelanggaran yang sudah diketahui:
+
+- `economy/store.js` mengubah `leaderboard.points` langsung saat konversi Coins dan Diamonds. Penggantinya harus berupa fungsi `leaderboard` yang **menerima client transaksi**, supaya saldo Coins dan Diamonds tetap berubah dalam satu transaksi.
+- `quiz/store.js` menulis akun bot ke tabel `users`. Pindahkan ke fungsi `users` khusus pembuatan akun bot.
+- Top-up ditangani dua jalur: `topup_orders` di `db.js` dan `payment_orders` di `economy/store.js`. Keduanya pindah ke `payments` apa adanya; penyatuan jalur bukan bagian restruktur.
+
+## Peta server
+
+Kolom **Asal** adalah lokasi sekarang. Semua pemindahan memakai `git mv` supaya riwayat file tetap terlacak.
+
+### core/
+
+| Lokasi baru | Asal | Catatan |
+| --- | --- | --- |
+| `server/index.js` | `server/index.js` | Dipangkas jadi bootstrap. Setup Express, static, SEO/SSR meta, dan sitemap pindah keluar |
+| `core/http/app.js` | `server/index.js` (setup Express, static `/assets`, `/engine`) |  |
+| `core/http/seo.js` | `server/index.js` (robots, sitemap, SSR meta) |  |
+| `core/config/env.js` | `server/migrate.js` (`loadDotEnv`, `reloadDotEnvIfChanged`) | Dipakai banyak modul, jadi milik core |
+| `core/db/pool.js`, `core/db/cache.js` | `server/db.js` (bagian STATE WRITE-THROUGH & KONEKSI) | Pool, `execPg`, transaksi, pelacakan query |
+| `core/db/migrate.js` | `server/migrate.js` |  |
+| `core/db/migrations/` | `server/migrations/` | Nomor versi tetap |
+| `core/db/backup.js` | `server/backup.js` |  |
+| `core/realtime/io.js` | `server/realtime/socket.js` (setup, `on()`, log koneksi) | Sisa event dipindah ke `socket.js` tiap modul |
+| `core/rooms/registry.js` | `game/store.js` (`rooms` Map) | Map Ludo ini juga diteruskan ke catur, quiz, dan ular tangga, tetapi hanya untuk cek kode bentrok; room mereka disimpan di Map sendiri. Map tiap game: `store.rooms`, `chessRooms`, `quizRooms`, `snakesRooms` |
+| `core/events.js` | `lib/events.js` | Sudah ada, tinggal dipindah |
+| `core/lib/` | `lib/storage.js`, `lib/media.js`, `lib/limiter.js`, `lib/recaptcha.js` |  |
+
+### modules/
+
+| Modul | Asal | Catatan |
+| --- | --- | --- |
+| `auth/` | `db.js` (password, user, verifikasi email, sesi), `http/routes.js` (14 route `/auth/*`), `lib/googleAuth.js` | Login, register, Google, verifikasi email, token sesi |
+| `users/` | `db.js` (PROFIL USER, referral, admin user), `http/routes.js` (`/avatars`, `/referral/*`) | Profil, avatar, referral |
+| `leaderboard/` | `db.js` (LEADERBOARD & LUDO KING), `http/routes.js` (`/leaderboard`) | Termasuk Coins (`points`) |
+| `shop/` | `items/*`, `db.js` (TOKO & INVENTARIS ITEM), `http/routes.js` (`/shop/*`) | Katalog item, stok, batas beli bulanan |
+| `payments/` | `lib/paymentGateway.js`, `lib/midtrans.js`, `lib/doku.js`, `lib/duitku.js`, `db.js` (TOPUP), `http/routes.js` (8 route `/topup/*`) | Order top-up dan callback gateway |
+| `economy/` | `economy/store.js` (wallet, konversi, pengaturan), `economy/routes.js` | Wallet Diamonds saja; bagian skin pindah ke `ludo/skins/` |
+| `ludo/` | `game/*` (engine, lobby, rules, radar, store, config, inventory, organicBots, skinSkills/), event `room:*` dan `game:*` dari `realtime/socket.js` | Rename `game` → `ludo` |
+| `ludo/skins/` | `economy/store.js` (katalog skin, kepemilikan, equip), route `/economy/skins/*` | Skin adalah kosmetik Ludo yang dibeli dengan Diamonds; modul ini memanggil API `economy` untuk memotong saldo. Ini yang memutus lingkaran `game` ↔ `economy` |
+| `chess/` | `chess/*`, event `chess:*` dari `realtime/socket.js` |  |
+| `quiz/` | `quiz/*`, event `quiz:*` |  |
+| `snakes/` | `snakes/*`, event `snakes:*` |  |
+| `echo/` | `echo/*`, event `echo:*` | `echo/store.js` (3.102 baris) layak dipecah per bagian (pet, toko, balapan) di PR terpisah |
+| `social/` | `social/*`, event `social:*` |  |
+| `weeklyRewards/` | `weeklyRewards/*` |  |
+| `feedback/` | `feedback/*` |  |
+| `email/` | `email/*` |  |
+| `admin/` | `admin/*`, event `admin:*` | Admin boleh memanggil banyak modul, tapi hanya lewat `index.js` masing-masing. Game tidak memanggil admin: siaran penonton lewat event `spectator:*` (sudah jalan). Sisanya, `admin` berhenti membaca Map room milik engine dan memakai API baca tiap game |
+| `rewards/` | `lib/rewards.js` | Atau digabung ke `leaderboard/`. Isinya aturan anti-farming Coins; saat ini baru dipakai Ludo (lewat `db.js`) dan Quiz |
+
+Test ikut pindah ke modulnya masing-masing. `server.test.js` (2.730 baris) dipecah: bagian Ludo ke `modules/ludo/`, bagian skin ke `modules/ludo/skins/`, bagian umum (SEO, restart, keamanan) ke `server/test/`.
+
+## Pemecahan db.js
+
+`db.js` mengekspor 82 nama (85 entri, tiga di antaranya tertulis dua kali) dan diimpor oleh 37 file. Isinya sudah terbagi per bagian, jadi pemecahannya bisa mengikuti bagian yang ada:
+
+| Baris | Bagian di db.js | Tujuan |
+| --- | --- | --- |
+| 56–758 | State write-through & koneksi PostgreSQL | `core/db/pool.js` (pool, `execPg`, transaksi) dan `core/db/cache.js` (pola cache). Hidrasi state dipindah ke repository tiap modul |
+| 759–842 | Helper user & item | `modules/users/repository.js` dan `modules/shop/repository.js` |
+| 843–919 | Standar keamanan password & validasi | `modules/auth/password.js` |
+| 920–1450 | Manajemen user & verifikasi email | `modules/auth/` |
+| 1451–2175 | Profil user, role, Coins, referral, admin user | `modules/users/` (profil, referral, admin user) dan `modules/leaderboard/` (Coins) |
+| 2176–2242 | Session management (token) | `modules/auth/sessions.js` |
+| 2243–2390 | Leaderboard & Ludo King | `modules/leaderboard/` |
+| 2391–2688 | Toko & inventaris item | `modules/shop/` |
+| 2689–2996 | Top-up Diamonds / order & daftar harga | `modules/payments/` |
+| 2997–akhir | Snapshot room | `core/rooms/snapshot.js` (dipakai semua game) |
+
+Cara memecahnya supaya tidak ada yang rusak di tengah jalan:
+
+1. **Pindahkan isi ke file baru, tapi `db.js` tetap ada sebagai fasad** yang hanya me-*re-export* fungsi dari lokasi baru. Semua pemanggil lama tetap jalan tanpa diubah.
+2. **Ganti pemanggil secara bertahap** dari `require('../db')` ke API modul yang benar.
+3. **Hapus fasad** setelah jumlah file yang mengimpor `db.js` mencapai 0 (sekarang 37). Angka ini dicatat di setiap PR langkah 6 dan tidak boleh naik. Fungsi baru dilarang masuk ke `db.js`.
+
+Bagian tersulit adalah cache write-through: semua data saat ini ada di satu objek `state` yang dimuat sekaligus saat start. Setiap repository perlu memiliki potongan `state`-nya sendiri beserta fungsi hidrasinya, dan `core/db` hanya mengatur urutan hidrasi. Dua hal yang wajib dipertahankan selama pemecahan:
+
+- **Pembacaan tetap sinkron.** `getUserByToken` dan `findUserById` dipanggil tanpa `await` di banyak tempat. Mengubahnya menjadi async adalah pekerjaan jalur B, bukan bagian pemecahan file.
+- **Mode fallback lokal tetap jalan.** `persistLocalFallback` menulis satu dump gabungan, jadi format dump tidak boleh berubah.
+
+Urutannya dari yang paling terisolasi: snapshot room, payments, shop, leaderboard, users, lalu auth dan sesi terakhir karena paling banyak pemanggilnya.
+
+## Peta klien
+
+Struktur target:
+
+```
+client/src/
+  app/          main.jsx, App.jsx (dipecah), navigasi & tombol Back, seo
+  shared/       komponen, hooks, utilitas, audio, dan style dasar yang dipakai banyak fitur
+  features/     satu folder per fitur: screen, komponen, hook, audio, dan CSS miliknya
+  admin/        aplikasi admin (sudah terpisah), ditambah panel ekonomi dari ShopModal
+```
+
+| Lokasi baru | Asal | Catatan |
+| --- | --- | --- |
+| `app/` | `main.jsx`, `App.jsx`, `backHandlers.js`, `seo.js` | `App.jsx` (1.297 baris) dipecah: navigasi/riwayat, pemuatan screen, dan modal global |
+| `shared/components/` | `components/Modal`, `Icon`, `PlayerAvatar`, `Toasts`, `AppHeader`, `MobileBottomNav`, `NetworkStatus`, `ThemeToggle`, `InstallGuide`, `FloatingInstallButton`, `NotificationPrompt`, `EmailReminderBanner`, `AvatarCropModal` |  |
+| `shared/game-ui/` | `components/game/ChatPanel` (dipakai 4 game), `TurnTimer` (Ludo & ular tangga), `LeaveMatchConfirm` (quiz & ular tangga), `Dice3D.jsx` (Ludo & ular tangga) | Komponen permainan yang dipakai lebih dari satu game |
+| `shared/hooks/` | `hooks/useAuth`, `useTheme`, `useNetworkStatus`, `usePwaInstall`, `useActiveRooms` |  |
+| `shared/utils/` | `apiCache.js`, `storage.js`, `notifications.js`, `confetti.js`, `utils/shareRoom.js` |  |
+| `shared/audio/` | `sound.js`, `audio/synth.js` | `sound.js` (1.233 baris) bisa dipecah per game nanti |
+| `shared/styles/` | `styles/tokens.css`, `base.css`, `layout.css`, `modal.css`, `dialogs.css`, `index.css` | `dialogs.css` (3.085 baris) dipecah ke fitur pemiliknya |
+| `features/hub/` | `screens/HomeScreen.jsx`, `styles/home.css` | Daftar game & halaman depan |
+| `features/auth/` | `AuthModal.jsx`, `components/ReferralPromptModal.jsx` |  |
+| `features/ludo/` | `screens/GameScreen.jsx`, `screens/LobbyScreen.jsx`, `LudoBoard.jsx`, `ItemControls.jsx`, `boardConstants.js`, `hooks/useGameRoom.js`, `components/game/` (`GameHeader`, `GameNotices`, `TurnPanel`, `Scoreboard`, `ShieldPrompt`, `WinnerDialog`, `LudoSkinPawn`), `utils/oceanBlueHints.mjs`, `audio/electroBgm.js`, `audio/ludoSfx.js`, `styles/board.css`, `game.css`, `dice.css`, `lobby.css` | `boardConstants.js` juga dipakai admin (spectator), jadi diekspor dari `features/ludo/index.js` |
+| `features/chess/` | `screens/ChessMasterScreen.jsx`, `hooks/useChessMaster.js`, `components/chess/*`, `chess/review/*`, `styles/chess.css` | `ChessMasterScreen.jsx` (1.693 baris) dipecah: hub, layar pertandingan, modal hasil |
+| `features/quiz/` | `screens/MonsterQuizScreen.jsx`, `hooks/useMonsterQuiz.js`, `quiz/*`, `styles/quiz.css` |  |
+| `features/snakes/` | `screens/SnakesLaddersScreen.jsx`, `hooks/useSnakesLadders.js`, `audio/snakesBgm.js`, `styles/snakes.css` |  |
+| `features/echo/` | `screens/EchoScreen.jsx`, `echo/*`, `components/EchoCampaignTour.jsx`, `audio/echoMiniGameBgm.js`, `styles/echo.css` |  |
+| `features/social/` | `social/*`, `screens/GroupsScreen.jsx`, `hooks/useSocial.js`, `components/SocialOnboardingTour.jsx`, `styles/social.css` | `GroupsScreen.jsx` (1.812 baris) dipecah: daftar grup, ruang chat, pengaturan grup |
+| `features/shop/` | `ShopModal.jsx` (bagian pemain), `items.js`, `styles/shop.css` | `ShopModal.jsx` dipecah: toko item, top-up, skin Ludo |
+| `features/weekly-rewards/` | `components/WeeklyRewardsModal.jsx`, `WeeklyRewardsPromoModal.jsx`, `styles/weeklyRewards.css` |  |
+| `features/leaderboard/` | `LeaderboardModal.jsx` |  |
+| `features/feedback/` | `components/FeedbackModal.jsx` |  |
+| `features/settings/` | `AudioSettingsModal.jsx` |  |
+| `admin/modules/EconomyModule.jsx` | `ShopModal.jsx` (tab admin: paket, skin, penyesuaian saldo) | Panel admin pindah ke aplikasi admin, tidak lagi ikut terunduh oleh pemain biasa |
+
+Aturan klien sama dengan server: fitur lain hanya boleh mengimpor dari `features/<x>/index.js` atau `shared/`, tidak dari file internal fitur lain.
+
+**Risiko CSS.** Semua style dimuat lewat `styles/index.css` dengan urutan impor tetap, dan urutan itu menentukan aturan mana yang menang. Memecah `dialogs.css` atau mengimpor CSS dari komponen dapat mengubah tampilan tanpa error apa pun. Karena itu:
+
+- `index.css` tetap menjadi satu-satunya tempat impor selama pemindahan; file boleh berpindah folder, urutannya tidak.
+- Potongan `dialogs.css` diimpor berurutan di posisi `dialogs.css` yang lama.
+- Pemindahan CSS menjadi PR sendiri, dengan perbandingan screenshot sebelum dan sesudah di ukuran HP dan desktop, tema terang dan gelap.
+
+## State room di memori: masalah dan solusinya
+
+**Kondisi produksi saat ini:** server berjalan sebagai satu instance di home server (mini PC) yang diakses lewat Cloudflare Tunnel, dengan sekitar 100 pemain. Dalam kondisi ini state di memori satu proses **bukan masalah** dan tidak perlu diubah sekarang:
+
+- 100-an pemain jauh di bawah kapasitas satu instance Node. Beban terberat, bot catur, sudah berjalan di worker thread, dan event loop maksimal 28 ms saat diuji.
+- Restart server aman **untuk Ludo**: room disimpan sebagai snapshot di Postgres dan pemain bisa tersambung ulang. Pertandingan catur, ular tangga, dan quiz yang sedang berjalan ditutup saat restart (lihat temuan 2).
+
+Bagian ini tetap dicatat supaya arah ke depan jelas kalau suatu saat pemain bertambah banyak atau server pindah ke VPS. Secara teknis, ada dua lapis yang membuat server hanya bisa berjalan sebagai satu instance:
+
+1. **State room ada di memori satu proses.** Posisi bidak, giliran, dadu, dan jam catur tersimpan di `rooms` Map, dan timer giliran serta bot juga berjalan di proses itu. Snapshot ke tabel `rooms` di Postgres sudah ada, tapi hanya untuk Ludo dan hanya untuk memulihkan room setelah server restart.
+2. **Data global juga di-cache di memori.** User, Coins, wallet Diamonds, skin, dan leaderboard dimuat ke memori oleh cache write-through `db.js`. Kalau ada dua instance, cache masing-masing bisa berbeda. Contoh: saldo dipotong di instance A, sementara instance B masih membaca saldo lama.
+
+Memindahkan seluruh state room ke Redis bukan jalan yang baik. Setiap lemparan dadu dan langkah akan menjadi baca-ubah-tulis ke Redis dengan lock, timer giliran harus dipindah ke penjadwal terdistribusi, dan semua engine game harus ditulis ulang. Biayanya besar dan setiap langkah jadi lebih lambat.
+
+**Yang dikerjakan sekarang: cukup tahap 0 dan 1.** Keduanya murah dan tidak menambah komponen baru.
+
+**Tahap 0: ukur dulu.** Lakukan load test pada satu instance di mini PC produksi, misalnya ratusan room Ludo dan catur sekaligus, sambil memantau CPU, event loop lag, dan memori. Hasilnya menunjukkan berapa pemain yang masih bisa ditampung sebelum perlu memikirkan tahap 2 dan 3.
+
+**Tahap 1: persiapan murah, ikut restruktur.**
+
+- Semua akses room lewat `core/rooms/registry.js`, bukan Map langsung.
+- Akses data global lewat repository modul, sehingga cara cache-nya bisa diganti tanpa mengubah pemanggil.
+- Operasi saldo, Coins, dan stok item yang masih mengubah memori lalu menulis didata dulu. Mengubahnya menjadi transaksi SQL atomik masuk jalur B karena mengubah urutan dan penanganan gagal. Sebagian sudah begini, misalnya batas beli item bulanan.
+
+**Risiko yang lebih nyata di home server: ketersediaan, bukan skala.**
+
+- **Server dan database hidup kembali sendiri** setelah listrik atau internet rumah padam: `restart: unless-stopped` sudah ada di `docker-compose.yml`; yang perlu dipastikan adalah BIOS mini PC diatur menyala otomatis setelah listrik kembali.
+- **Backup Postgres terjadwal ke penyimpanan di luar mini PC.** `server/backup.js` dan integrasi S3 sudah ada; yang perlu dipastikan adalah backup otomatis dan tidak hanya tersimpan di disk yang sama. Kalau disk mini PC rusak, data akun dan saldo pemain ikut hilang.
+- **Uptime check dari luar** ke endpoint `/health` yang sudah ada, supaya kita tahu server mati sebelum pemain yang melapor.
+- **Websocket lewat Cloudflare Tunnel** tidak perlu diubah: ping bawaan Socket.IO tiap 25 detik sudah menjaga koneksi tetap hidup.
+
+**Nanti, bila pindah ke VPS dan butuh lebih dari satu instance**, baru tahap 2 dan 3 dikerjakan:
+
+**Tahap 2: data global aman untuk banyak instance.** Postgres menjadi sumber kebenaran untuk saldo dan kepemilikan. Cache memori hanya dipakai untuk data yang jarang berubah, seperti katalog item dan skin, dengan invalidasi lewat Redis pub/sub saat admin mengubahnya.
+
+**Tahap 3: setiap room dimiliki satu instance.**
+
+- **Room tetap di memori, tapi hanya di instance pemiliknya.** Engine game dan timer tidak perlu ditulis ulang.
+- **Redis menyimpan peta kode room ke instance pemilik.** Koneksi ke sebuah room diarahkan ke instance itu oleh Nginx berdasarkan kode room.
+- **Klien perlu koneksi socket khusus per room.** Sekarang klien hanya punya satu koneksi untuk semua fitur, yang dibuat sebelum pemain masuk room, jadi belum bisa diarahkan berdasarkan kode room. Koneksi umum (sosial, notifikasi) dan koneksi room (dengan kode room di query) perlu dipisah.
+- **Adapter Redis untuk Socket.IO** menangani pesan lintas instance: status online teman, notifikasi, chat grup, dan daftar room aktif.
+- **Instance mati:** room dipulihkan instance lain dari snapshot Postgres (syaratnya game itu sudah punya snapshot, lihat temuan 2), lalu pemain tersambung ulang seperti setelah restart sekarang.
+- **Matchmaking** (quick match catur, lawan acak Ludo) butuh satu antrean bersama di Redis.
+- **Sticky session:** transport polling Socket.IO butuh sticky session di Nginx, atau klien dipaksa hanya memakai websocket.
+
+## Temuan arsitektur dan performa
+
+Lima temuan dari kode saat ini. Dua yang pertama sudah menimbulkan masalah nyata, dua berikutnya masih berupa potensi yang terus membesar, dan yang terakhir adalah alat untuk memantau semuanya.
+
+### 1. Hadiah, leaderboard, dan skin belum punya jalur bersama
+
+**Masalah nyata sekarang:**
+
+- **Aturan hadiah Coins berbeda di tiap game:**
+
+  | Game | Lawan bot | Lawan keluar | Hadiah |
+  | --- | --- | --- | --- |
+  | Ludo | Ditolak, kecuali match dengan bot matchmaking | `forfeit` ditolak | Menurut peringkat, ditambah bonus harian |
+  | Quiz | Ditolak | `forfeit` ditolak | Pemenang saja |
+  | Catur | Ditolak | Ditolak hanya bila kurang dari 4 langkah | Menang 15, seri 5 (minimal 6 langkah) |
+  | Ular Tangga | Ditolak | Ditolak hanya bila kurang dari 6 giliran dan 6 langkah | Menang 15 |
+
+  **Keputusan (11 Desember 2026):** perbedaan ini dipertahankan. Nantinya aturan Coins memang berbeda per game dan didefinisikan lewat config atau database. Jadi yang perlu dibenahi bukan perbedaannya, melainkan aturannya yang tersebar di kode empat game.
+- **Leaderboard global hanya disiarkan setelah Ludo.** Catur, quiz, dan ular tangga sudah menyiarkan leaderboard masing-masing (`chess:leaderboard:update` dan seterusnya), tetapi tidak `leaderboard:update`, padahal hadiahnya mengubah Coins di sana.
+- **Dependensi melingkar dihindari dengan trik.** `economy/store.js` dan `game/lobby.js` saling memanggil lewat `require()` di dalam fungsi, ditambah pengecekan `typeof` dan `catch` kosong. Kalau urutan load berubah, fungsi bisa diam-diam tidak terpanggil.
+
+**Solusi:**
+
+- **Pemberian hadiah tetap panggilan langsung.** Ludo memakai nilai balik `recordMatchResult` untuk layar hasil (`room.matchResult.awards`), sedangkan bus event tidak mengembalikan nilai dan menelan error. Jadi game memanggil API `rewards`/`leaderboard`, menerima hasilnya, baru memancarkan event.
+- **`match:finished` hanya pemberitahuan**, dipancarkan satu kali setelah hadiah tercatat, berisi game, kode room, pemain, pemenang, alasan selesai, dan hadiah yang sudah diberikan. Pendengarnya adalah siaran `leaderboard:update`, leaderboard grup, dan nanti misi atau statistik. Pendengar tidak boleh menambah Coins untuk pertandingan itu, sehingga hadiah tidak bisa dobel.
+- **Aturan per game menjadi definisi di `rewards`**, dalam dua tahap:
+  1. Config di kode, satu entri per game, dengan nilai yang persis sama seperti tabel di atas: besaran hadiah (tetap atau menurut peringkat), hadiah seri, bonus harian, izin lawan bot, dan syarat forfeit. Tes membuktikan hasilnya sama dengan kode lama.
+  2. Bila perlu diubah tanpa deploy, nilainya pindah ke tabel milik `rewards` lewat migrasi baru, dengan config tahap 1 sebagai nilai awal dan cadangan. Nilai divalidasi di server, perubahan oleh admin dicatat, dan pertandingan memakai aturan yang berlaku saat dimulai.
+- Game hanya memanggil `rewards` dengan nama game dan hasil pertandingan; angka hadiah tidak lagi ditulis di engine atau store game.
+- **Skin:** `economy/store.js` juga *bertanya* ke Ludo apakah pemain sedang bertanding, dan pertanyaan seperti itu tidak bisa diganti event. Memindahkan skin ke `ludo/skins/` menyelesaikan keduanya: cek pertandingan dan `syncPlayerSkin` menjadi urusan internal Ludo, dan event `skin:equipped` tidak diperlukan.
+
+### 2. Siklus hidup room ditulis ulang di tiap game
+
+**Masalah nyata sekarang:**
+
+- **Kode yang sama ditulis berulang.** `scheduleLobbyExpiration`, `closeRoom`, `leaveRoom`, `handleDisconnect`, dan Map `userActiveRoom` ada di catur dan ular tangga dengan isi yang nyaris identik, dan quiz punya versinya sendiri. Setiap game menyimpan room di Map masing-masing (`chessRooms`, `snakesRooms`, `quizRooms`, `store.rooms`).
+- **Perilaku saat server restart berbeda-beda:**
+  - Ludo: room disimpan sebagai snapshot dan dilanjutkan setelah restart.
+  - Quiz: pertandingan sengaja dibatalkan saat server mati.
+  - Catur dan ular tangga: room tidak dipulihkan, jadi pertandingan yang sedang berjalan hilang. Ular tangga memang menulis ke tabel `game_rooms`, tetapi tidak dipakai untuk melanjutkan pertandingan.
+
+  Di home server yang bisa restart karena listrik padam atau update, ini langsung terasa oleh pemain.
+
+- **Kode room belum unik antar game.** Ludo hanya memeriksa Map-nya sendiri, sedangkan catur, quiz, dan ular tangga memeriksa Map sendiri dan (bila diberikan) Map Ludo. Catur dan ular tangga, misalnya, bisa memakai kode yang sama. Peluangnya kecil (5 karakter dari 32 huruf/angka), tetapi akan menjadi bug nyata begitu semua room disimpan di satu Map.
+
+**Potensi:** game baru akan menyalin pola yang sama lagi, beserta bug-bugnya.
+
+**Solusi:**
+
+- Satu kerangka room di `core/rooms/`:
+  - **registry:** satu tempat pembuatan kode, unik untuk semua game. Format tetap 5 karakter tanpa prefiks supaya tautan undangan lama tidak berubah. Kode dari snapshot Ludo didaftarkan sebelum room baru boleh dibuat;
+  - **siklus hidup:** kedaluwarsa lobby, keluar, masa tenggang saat terputus, tersambung ulang, pembersihan room;
+  - **snapshot dan pemulihan:** setiap game cukup menyediakan fungsi `serialize`, `restore`, dan `resume` (memasang ulang timer).
+- Setiap game hanya mengisi aturan mainnya: menerima pemain, memproses aksi, dan timer giliran.
+- Kerangka diambil dari Ludo, yang paling lengkap karena sudah punya snapshot dan pemulihan. Ular tangga pindah lebih dulu karena paling mirip, lalu catur.
+- **Catur lebih mahal** dan dikerjakan sebagai proyek sendiri. Selain `serialize`/`restore`/`resume`, **jam catur dijeda selama server mati** (keputusan 11 Desember 2026): snapshot menyimpan sisa waktu kedua pemain, dan saat pulih jam dihitung dari waktu pemulihan, bukan dari waktu langkah terakhir. Bila server mati mendadak, sisa waktu diambil dari snapshot terakhir. Bot Stockfish di worker harus diminta berpikir ulang, dan `userActiveRoom` serta antrean matchmaking harus dibangun ulang.
+- Quiz bisa tetap dibatalkan karena ronde berbasis waktu, tapi lewat jalur yang sama.
+
+### 3. Cache memuat semua data saat start
+
+**Masalah nyata, sudah tumbuh tapi belum terasa:** saat start, server memuat seluruh isi banyak tabel ke memori tanpa batas, antara lain `users`, `leaderboard`, `user_items`, `diamond_wallets`, `friendships`, `groups`, tabel Echo, dan `weekly_reward_player_progress`. Yang paling berat: **seluruh riwayat chat** (`direct_messages` dan `group_messages`, tanpa `LIMIT`, di `social/store.js`). Data ini bertambah selamanya, terlepas dari jumlah pemain yang online.
+
+**Potensi:** pemakaian memori mini PC dan waktu start naik terus seiring umur aplikasi. Waktu start yang makin lama juga berarti downtime yang makin panjang setiap kali restart.
+
+**Solusi, dari yang paling berdampak:**
+
+1. **Chat, dikerjakan pertama.** Tidak dimuat saat start. API daftar pesan sudah memakai halaman (`before` dan `limit`), jadi klien tidak perlu berubah; yang berubah hanya sumbernya, dari memori ke Postgres. Yang ikut harus dipindah: pesan terakhir di daftar teman dan grup, ringkasan balasan, dan pencarian voice note. Periksa indeks untuk query per percakapan, dan pertahankan mode tanpa Postgres.
+2. **Leaderboard:** cukup simpan peringkat teratas di cache dan perbarui saat ada perubahan Coins. Baru bisa dilakukan setelah saldo Coins tidak lagi dibaca dari Map yang sama.
+3. **User dan data per pemain** (wallet, item, skin): cache LRU untuk pemain aktif. **Ditunda** sampai pengukuran membuktikan perlu, karena ini pekerjaan termahal di dokumen: pembacaan user dan sesi menjadi async dan menyentuh middleware, autentikasi socket, serta semua engine.
+4. **Data kecil dan jarang berubah** (katalog item, skin, konfigurasi) tetap dimuat penuh.
+
+Ukur RSS memori dan waktu start sebelum dan sesudah tiap langkah (poin 5).
+
+### 4. Payload room dikirim utuh di setiap perubahan
+
+**Hasil ukur nyata:** satu update room Ludo dengan 4 pemain berukuran sekitar **5,8 KB**. Bagian terbesar:
+
+- `players` sekitar 3,5 KB, termasuk ringkasan stok semua item setiap pemain yang ikut dikirim ke lawan;
+- `history` sekitar 1,6 KB: 15 baris riwayat yang dikirim ulang di setiap update, padahal biasanya hanya bertambah satu baris.
+
+Satu giliran memicu beberapa update (lempar dadu, hasil dadu, mulai jalan, selesai jalan, ganti giliran), dan setiap update dikirim ke semua pemain di room.
+
+**Potensi yang spesifik untuk home server:** semua payload keluar lewat bandwidth **upload** internet rumah, yang biasanya jauh lebih kecil dari download. Dengan 100-an pemain masih aman, tapi upload kemungkinan menjadi batas pertama sebelum CPU. Di sisi pemain, kuota data HP juga ikut terpakai.
+
+**Solusi** (ukur ulang rincian payload dulu supaya yang dioptimalkan memang bagian terbesar):
+
+- **Protokol dan sinkron ulang dulu.** Setiap update membawa nomor urut; bila klien melihat nomor yang terlewat, ia meminta state penuh. Klien PWA versi lama bisa masih terbuka setelah deploy, jadi server tetap mengirim payload penuh ke klien yang tidak menyatakan dukungan.
+- **Riwayat sebagai tambahan:** riwayat lengkap dikirim sekali saat pemain masuk atau tersambung ulang; update berikutnya hanya membawa baris baru.
+- **Stok item hanya untuk pemiliknya** (keputusan 11 Desember 2026: pemain tidak boleh melihat stok lawan). Server yang menyaring, bukan klien: `items` pemain lain tidak ikut di payload. Sekarang `emitRoom` menyiarkan satu payload yang sama ke seluruh room, kecuali saat ada skin tak terlihat, jadi pengiriman perlu dibuat per penerima atau stok dikirim lewat event pribadi seperti `skin:radar`. Semua jalur yang memakai `publicRoom` ikut dicek. Tampilan penonton admin tetap seperti sekarang. Ini tidak bergantung pada payload inkremental, jadi dikerjakan lebih dulu sebagai B7.
+- **Pisahkan data jarang berubah dari data per giliran:** profil pemain, skin, dan pengaturan room dikirim saat berubah saja; update per giliran hanya membawa giliran, dadu, posisi bidak, dan status skill.
+- Pola yang sama diterapkan ke catur, quiz, dan ular tangga setelah Ludo, lewat kerangka room di poin 2.
+- Target diukur dengan poin 5: byte per giliran sebelum dan sesudah.
+
+### 5. Pengukuran belum lengkap
+
+**Kondisi sekarang:** sebagian sudah ada. `/health` menampilkan jumlah room per game, dan panel admin menampilkan pemakaian memori serta uptime. Yang belum ada: lag event loop, jumlah koneksi socket, ukuran dan frekuensi payload, serta riwayat dari waktu ke waktu (sekarang hanya angka saat itu juga).
+
+**Potensi:** tanpa data ini, kita tidak tahu poin 3 dan 4 sudah sedekat apa ke batas mini PC dan upload rumah, dan tahap 0 di bagian state room ("ukur dulu") tidak bisa dijalankan.
+
+**Solusi:**
+
+- Tambahkan di `core/metrics.js`:
+  - lag event loop memakai `monitorEventLoopDelay` bawaan Node (p50, p99, maksimum);
+  - jumlah koneksi socket aktif dan jumlah room per game;
+  - total byte yang dikirim per jenis event socket, dihitung dari ukuran payload saat dipancarkan;
+  - memori (RSS dan heap) dan lama waktu start.
+- Simpan ringkasan per menit untuk 24 jam terakhir di memori (ring buffer), lalu tampilkan sebagai grafik di overview panel admin. Tidak perlu layanan monitoring tambahan.
+- Uptime check dari luar ke `/health` tetap dipakai untuk tahu server mati.
+- Dikerjakan **paling awal**, karena hasilnya menentukan seberapa mendesak poin 3 dan 4.
+
+## Urutan eksekusi dan aturan PR
+
+### Syarat selesai setiap PR
+
+- `npm test`, `npm run build`, dan `git diff --check` lolos.
+- Tes kontrak lolos tanpa perubahan snapshot (jalur A). Di jalur B, perubahan snapshot dijelaskan di deskripsi PR.
+- `baseline.json` diperbarui di PR yang sama. Tidak ada siklus baru dan tidak ada impor domain ke `admin`.
+- Satu modul per PR. Pemindahan file memakai `git mv` dan dipisah dari commit yang mengubah isi, supaya riwayat terlacak.
+- Perbaikan bug dan fitur baru tidak dicampur ke PR jalur A.
+- Modul yang sedang dipindah tidak disentuh PR lain sampai PR restrukturnya masuk.
+- Setiap PR bisa di-revert sendiri.
+
+### Ukuran kemajuan
+
+| Ukuran | Sekarang | Target |
+| --- | --- | --- |
+| Modul dalam komponen siklik | 12 | 0 |
+| File yang mengimpor `db.js` | 37 | 0, lalu fasad dihapus |
+| Impor domain ke `admin` | 0 | tetap 0 |
+| Impor ke file internal modul lain | belum dihitung untuk modul tanpa `index.js` | 0 |
+| Pasangan impor lintas modul | 154 | dipantau, tanpa target |
+
+Jumlah pasangan impor tidak diberi target karena memecah satu file menjadi beberapa file bisa menaikkannya walaupun batas modul membaik.
+
+### Sudah dikerjakan
+
+Semua file test ikut `npm test`, workflow CI, tes arsitektur dengan baseline, bus event, dan pemutusan impor domain ke `admin`. Semuanya masih di working tree dan **perlu di-commit dan di-merge dulu** sebelum langkah 1.
+
+### Jalur A: restruktur tanpa mengubah perilaku
+
+1. **Tes kontrak dan pengukuran.** Prasyarat untuk semua langkah berikutnya.
+   - Socket: snapshot nama 81 event yang diterima server (79 lewat `on()`, ditambah `network:ping` dan `disconnect`), serta bentuk ack dan payload untuk alur utama tiap game.
+   - HTTP: snapshot daftar method + path, termasuk urutan middleware, dan bentuk respons route utama.
+   - Urutan penanganan `disconnect`. Sekarang penonton admin dan `social.detachSocket` dijalankan sebelum engine game; urutan ini harus tetap eksplisit setelah dipecah.
+   - `core/metrics.js` (temuan 5) untuk angka pembanding.
+2. **Kerangka `core/`**: `events`, `lib`, `config`, dan penyesuaian tes arsitektur.
+3. **Rename `game/` → `modules/ludo/`**, dengan `index.js` sebagai pintu publik. `admin` beralih ke API baca room.
+4. **Pecah `realtime/socket.js`** menjadi `socket.js` per modul dengan pola `register(io, socket)`, satu domain per PR.
+5. **Pecah `http/routes.js`** (34 route) menjadi `routes.js` per modul. Pola `registerXxxRoutes` sudah dipakai modul lain.
+6. **Pecah `db.js` lewat fasad**, satu domain per PR: snapshot room, payments, shop, leaderboard, users, auth dan sesi.
+7. **Pindahkan skin ke `modules/ludo/skins/`** untuk memutus lingkaran `ludo` ↔ `economy`. Setelah itu putuskan sisa siklus, termasuk `ludo` ↔ `social` dan `email` ↔ `social`.
+8. **Klien:** `shared/` dan `features/ludo/` dulu, lalu fitur lain satu per satu. CSS di PR tersendiri.
+9. **Pecah `ShopModal.jsx`** dan pindahkan panel admin ekonomi ke aplikasi admin.
+10. **Pecah file raksasa yang tersisa:** `echo/store.js`, `ChessMasterScreen.jsx`, `GroupsScreen.jsx`, `App.jsx`.
+
+Langkah 8–10 (klien) boleh berjalan paralel dengan langkah 4–7. Pemecahan `echo/store.js` menunggu langkah 6.
+
+### Jalur B: perubahan perilaku
+
+| PR | Isi | Syarat mulai | Keputusan yang dibutuhkan |
+| --- | --- | --- | --- |
+| B1 | Chat tidak dimuat saat start | A1 | Tidak ada |
+| B2 | Kode room unik antar game lewat `core/rooms/registry.js` | A3 | Tidak ada |
+| B3 | `match:finished` dan siaran `leaderboard:update` untuk semua game | A6 (leaderboard) | Tidak ada |
+| B4 | Aturan Coins per game menjadi config di `rewards`, nilai tetap sama | B3 | Sudah: perbedaan antar game dipertahankan |
+| B5 | Kerangka room dan pemulihan ular tangga | B2 | Batas umur room yang dipulihkan |
+| B6 | Pemulihan catur | B5 | Sudah: jam dijeda selama server mati |
+| B7 | Stok item lawan tidak dikirim ke pemain | A1 | Sudah: tidak boleh terlihat |
+| B8 | Payload inkremental Ludo | B7 dan hasil ukur A1 | Tidak ada |
+| B9 | Aturan Coins per game di database, bisa diatur admin | B4 | Nilai baru tiap game dan siapa yang boleh mengubah |
+| B10 | Cache LRU user dan sesi | Hasil ukur setelah B1 | Apakah memang diperlukan |
+
+### Keputusan produk (11 Desember 2026)
+
+1. **Aturan Coins:** perbedaan antar game dipertahankan. Nanti dibuat berbeda per game dan didefinisikan lewat config atau database.
+2. **Jam catur:** dijeda selama server mati.
+3. **Stok item lawan:** tidak boleh terlihat oleh pemain lain.
+
+Yang masih terbuka (batas umur room, nilai Coins baru, kebutuhan cache LRU) tidak menghalangi jalur A.

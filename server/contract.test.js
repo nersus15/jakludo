@@ -13,6 +13,7 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 const UPDATE = process.env.UPDATE_CONTRACT === '1';
 const CONTRACT_DIR = path.join(__dirname, 'contract');
@@ -668,4 +669,190 @@ test('pembanding kontrak menangkap key hilang dan tipe berubah, tetapi memaafkan
     diff(base, shapeOf({ a: 1, b: 'x', c: null, d: [{ id: 's', n: 1 }], e: [], f: {}, g: {}, baru: 1 })),
     ['+ baru  (baru)']
   );
+});
+
+// ==========================================
+// TES 7: MODE FALLBACK LOKAL (jakludo-state.json)
+// ==========================================
+// Tanpa PostgreSQL, db.js menyimpan state ke jakludo-state.json. Bentuk file dan hasil baca setelah
+// proses dimuat ulang harus tetap. Bentuk file dikunci di snapshot local-state.json.
+test('mode fallback lokal: bentuk jakludo-state.json dan hasil baca setelah restart sesuai snapshot', async () => {
+  const db = require('./db');
+  const reg = await db.registerUser({
+    username: 'local_snap',
+    email: 'local_snap@playgo.test',
+    password: 'Rahasia#123',
+    name: 'Lokal',
+    requireEmailVerification: false
+  });
+  assert.equal(reg.error, undefined, 'registrasi lokal harus berhasil');
+  const userId = reg.user.id;
+  db.awardUserPoints(userId, 25);
+  await db.setUserItemQuantities(userId, { blackholeShield: 2 });
+  await db.flush();
+
+  const dump = JSON.parse(fs.readFileSync(path.join(dataDir, 'jakludo-state.json'), 'utf8'));
+  checkSnapshot('local-state.json', shapeOf(dump), (expected, actual) => {
+    const out = [];
+    diffShape(expected, actual, '', out);
+    return out;
+  });
+
+  // Baca yang sama di proses baru: file dimuat ulang saat modul db.js dimuat.
+  const readBack = () => {
+    const user = db.getUserById(userId);
+    return {
+      username: user.username,
+      email: user.email,
+      points: db.getLeaderboard().find(e => e.userId === userId).points,
+      items: db.getUserItems(userId),
+      tokenValid: Boolean(db.getUserByToken(reg.token))
+    };
+  };
+  const before = readBack();
+  const script = `const db = require(${JSON.stringify(path.join(__dirname, 'db.js'))});
+    const id = ${JSON.stringify(userId)};
+    const token = ${JSON.stringify(reg.token)};
+    const user = db.getUserById(id);
+    console.log('@@' + JSON.stringify({
+      username: user.username,
+      email: user.email,
+      points: db.getLeaderboard().find(e => e.userId === id).points,
+      items: db.getUserItems(id),
+      tokenValid: Boolean(db.getUserByToken(token))
+    }));`;
+  const child = spawnSync(process.execPath, ['-e', script], { env: process.env, encoding: 'utf8' });
+  assert.equal(child.status, 0, `proses baru gagal: ${child.stderr}`);
+  const line = child.stdout.split('\n').find(l => l.startsWith('@@'));
+  assert.deepEqual(JSON.parse(line.slice(2)), before, 'hasil baca setelah restart harus sama');
+});
+
+// ==========================================
+// TES 8: BENTUK RESPONS HTTP LAIN
+// ==========================================
+// Mencakup top-up (simulasi), toko, ekonomi, sosial, referral, weekly rewards, echo, dan admin utama.
+// Kredensial pembayaran dan email dihapus selama tes ini agar tidak ada panggilan layanan sungguhan.
+const EXTERNAL_SERVICE_ENV = [
+  'MIDTRANS_SERVER_KEY', 'MIDTRANS_CLIENT_KEY', 'MIDTRANS_MERCHANT_ID', 'MIDTRANS_IS_PRODUCTION',
+  'DOKU_API_KEY', 'DOKU_CLIENT_ID', 'DOKU_SECRET_KEY', 'DOKU_MERCHANT_CODE',
+  'DUITKU_API_KEY', 'DUITKU_MERCHANT_CODE', 'PAYMENT_GATEWAY',
+  'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'EMAIL_DRIVER', 'ALLOW_REAL_EMAIL_IN_TEST'
+];
+
+test('bentuk respons HTTP top-up, toko, ekonomi, sosial, referral, weekly rewards, echo, dan admin sesuai snapshot', async () => {
+  const saved = {};
+  for (const key of EXTERNAL_SERVICE_ENV) {
+    saved[key] = process.env[key];
+    delete process.env[key];
+  }
+  try {
+    const db = require('./db');
+    const call = async (label, method, urlPath, token, body) => {
+      const init = { method, headers: {} };
+      if (token) init.headers.Authorization = `Bearer ${token}`;
+      if (body !== undefined) {
+        init.headers['Content-Type'] = 'application/json';
+        init.body = JSON.stringify(body);
+      }
+      const res = await fetch(`${url}${urlPath}`, init);
+      const json = await res.json();
+      assert.equal(res.status, 200, `${label} harus 200, didapat ${res.status}: ${JSON.stringify(json)}`);
+      return json;
+    };
+
+    const player = await registerUser('ext_player');
+    const friend = await registerUser('ext_friend');
+    const admin = await registerUser('ext_admin');
+    await db.setUserRole(admin.user.id, 'admin');
+    const pt = player.token;
+    const actual = {};
+    const record = (label, json) => {
+      actual[label] = shapeOf(json);
+    };
+
+    // Top-up (simulasi karena NODE_ENV=test dan tanpa kredensial gateway)
+    record('GET /api/topup/config', await call('config', 'GET', '/api/topup/config'));
+    const created = await call('POST /api/topup/create', 'POST', '/api/topup/create', pt, {
+      packageId: 'diamond_50',
+      paymentMethod: 'snap'
+    });
+    record('POST /api/topup/create', created);
+    record('GET /api/topup/history', await call('history', 'GET', '/api/topup/history', pt));
+    record(
+      'POST /api/topup/verify',
+      await call('verify', 'POST', '/api/topup/verify', pt, { orderId: created.orderId })
+    );
+    record(
+      'POST /api/topup/simulate',
+      await call('simulate', 'POST', '/api/topup/simulate', pt, { orderId: created.orderId })
+    );
+
+    // Toko
+    record('POST /api/shop/buy', await call('shop/buy', 'POST', '/api/shop/buy', pt, { itemId: 'blackholeShield' }));
+
+    // Ekonomi: konversi Coins ke Diamonds (arah Diamonds ke Coins ditutup, jadi tidak diuji di sini)
+    db.setUserPoints(player.user.id, 5000);
+    record('GET /api/economy/wallet', await call('wallet', 'GET', '/api/economy/wallet', pt));
+    record('GET /api/economy/skins', await call('skins', 'GET', '/api/economy/skins', pt));
+    record('GET /api/economy/skins/inventory', await call('inventory', 'GET', '/api/economy/skins/inventory', pt));
+    record(
+      'POST /api/economy/convert',
+      await call('convert', 'POST', '/api/economy/convert', pt, { diamonds: 10, direction: 'coins_to_diamonds' })
+    );
+    record('GET /api/economy/transactions', await call('transactions', 'GET', '/api/economy/transactions', pt));
+
+    // Sosial: pertemanan, pesan langsung, dan grup
+    record(
+      'POST /api/friends/request',
+      await call('friend request', 'POST', '/api/friends/request', pt, { username: friend.user.username })
+    );
+    record(
+      'POST /api/friends/:userId/accept',
+      await call('accept', 'POST', `/api/friends/${player.user.id}/accept`, friend.token)
+    );
+    record('GET /api/friends', await call('friends', 'GET', '/api/friends', pt));
+    record(
+      'POST /api/friends/:userId/messages',
+      await call('dm send', 'POST', `/api/friends/${friend.user.id}/messages`, pt, { text: 'Halo' })
+    );
+    record(
+      'GET /api/friends/:userId/messages',
+      await call('dm list', 'GET', `/api/friends/${friend.user.id}/messages`, pt)
+    );
+    record('POST /api/groups', await call('group create', 'POST', '/api/groups', pt, { name: 'Klub Kontrak' }));
+    record('GET /api/groups', await call('groups', 'GET', '/api/groups', pt));
+
+    // Referral dan weekly rewards
+    record('GET /api/referral/info', await call('referral info', 'GET', '/api/referral/info', pt));
+    record('GET /api/weekly-rewards/status', await call('weekly', 'GET', '/api/weekly-rewards/status', pt));
+
+    // Echo: state utama pemain
+    record('GET /api/echo/profile', await call('echo profile', 'GET', '/api/echo/profile', pt));
+    record(
+      'POST /api/echo/onboarding',
+      await call('echo onboarding', 'POST', '/api/echo/onboarding', pt, { speciesId: 'lumi', companionName: 'Echo' })
+    );
+    record('GET /api/echo/companion', await call('echo companion', 'GET', '/api/echo/companion', pt));
+
+    // Admin utama
+    const at = admin.token;
+    record('GET /api/admin/overview', await call('admin overview', 'GET', '/api/admin/overview', at));
+    record('GET /api/admin/users', await call('admin users', 'GET', '/api/admin/users', at));
+    record('GET /api/admin/rooms', await call('admin rooms', 'GET', '/api/admin/rooms', at));
+    record('GET /api/admin/finance/summary', await call('admin finance', 'GET', '/api/admin/finance/summary', at));
+
+    checkSnapshot('http-payloads-extra.json', sortedObject(actual), (expected, current) => {
+      const out = [];
+      for (const key of Object.keys(current)) diffShape(expected[key], current[key], key, out);
+      for (const key of Object.keys(expected)) {
+        if (!(key in current)) out.push(`- ${key}  (respons hilang dari tes)`);
+      }
+      return out;
+    });
+  } finally {
+    for (const key of EXTERNAL_SERVICE_ENV) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
 });

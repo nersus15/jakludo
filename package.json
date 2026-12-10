@@ -11,6 +11,7 @@
     "db:migrate": "node server/migrate.js",
     "db:status": "node server/migrate.js --status",
     "test": "node server/run-tests.cjs",
+    "test:pg": "node server/run-pg-tests.cjs",
     "backup": "node server/backup.js"
   },
   "dependencies": {

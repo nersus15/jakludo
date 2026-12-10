@@ -10,6 +10,7 @@
 //   node server/weeklyRewards/seeder.js --blast             # Seed + kirim email blast ke semua pemain
 
 const { loadDotEnv } = require('../core/config/env');
+const coreDb = require('../core/db');
 // Muat .env sebelum modul mana pun membaca process.env (DATA_DIR dihitung saat require).
 loadDotEnv();
 const { createDefaultCampaignConfig } = require('./defaults');
@@ -116,7 +117,7 @@ async function runCli() {
     }
   }
 
-  await db.close();
+  await coreDb.close();
 }
 
 if (require.main === module) {

@@ -2,6 +2,7 @@
 const express = require('express');
 const multer = require('multer');
 const db = require('../db');
+const leaderboard = require('../modules/leaderboard');
 const social = require('./store');
 const { MAX_IMAGE_INPUT_BYTES } = require('../core/lib/media');
 
@@ -79,7 +80,7 @@ function registerSocialRoutes(api) {
       if (result.error) return res.status(result.status || 400).json({ success: false, error: result.error });
       res.json({
         success: true,
-        user: { ...result.user, isLudoKing: db.checkIsLudoKing(user.id) },
+        user: { ...result.user, isLudoKing: leaderboard.checkIsLudoKing(user.id) },
         avatarUrl: result.avatarUrl
       });
     })

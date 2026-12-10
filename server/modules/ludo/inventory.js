@@ -2,7 +2,7 @@
 //   owned  : item milik akun (dibeli di toko, tersimpan di database)
 //   earned : item yang didapat selama pertandingan (hilang saat pertandingan baru dimulai)
 //   state  : data bebas milik item (disimpan per pertandingan)
-const db = require('../../db');
+const shop = require('../shop');
 const items = require('../shop');
 
 function slot(player, itemId) {
@@ -27,7 +27,7 @@ function consume(player, itemId) {
     s.earned--;
     return true;
   }
-  if (s.owned > 0 && db.consumeUserItem({ userId: player.userId, itemId })) {
+  if (s.owned > 0 && shop.consumeUserItem({ userId: player.userId, itemId })) {
     s.owned--;
     return true;
   }

@@ -7,9 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-function getDb() {
-  return require('../db');
-}
+const coreDb = require('../core/db');
 
 function getOptOutFile() {
   const dir = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, '..', 'data');
@@ -50,8 +48,7 @@ function buildUnsubscribeUrl(email, platformUrl = 'https://playgo.devgate.my.id'
 }
 
 function persistLocal() {
-  const db = getDb();
-  if (typeof db.getPool === 'function' && db.getPool()) return;
+  if (typeof coreDb.getPool === 'function' && coreDb.getPool()) return;
   try {
     const file = getOptOutFile();
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -79,8 +76,7 @@ function loadLocal() {
 loadLocal();
 
 async function hydrateFromPostgres() {
-  const db = getDb();
-  const pool = typeof db.getPool === 'function' ? db.getPool() : null;
+  const pool = typeof coreDb.getPool === 'function' ? coreDb.getPool() : null;
   if (!pool) return;
   try {
     const res = await pool.query('SELECT email, reason, created_at FROM email_marketing_opt_outs');
@@ -114,8 +110,7 @@ async function recordOptOut(email, reason = 'one_click_unsubscribe') {
   optOuts.set(clean, rec);
   persistLocal();
 
-  const db = getDb();
-  const pool = typeof db.getPool === 'function' ? db.getPool() : null;
+  const pool = typeof coreDb.getPool === 'function' ? coreDb.getPool() : null;
   if (pool) {
     await pool.query(
       `INSERT INTO email_marketing_opt_outs (email, reason, created_at)

@@ -8,11 +8,11 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const db = require('../db');
+const coreDb = require('../core/db');
 const templates = require('./templates');
 const transport = require('./transport');
 
-const LOCAL_QUEUE_FILE = path.join(db.DATA_DIR, 'jakludo-email-queue.json');
+const LOCAL_QUEUE_FILE = path.join(coreDb.DATA_DIR, 'jakludo-email-queue.json');
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const STALE_LOCK_MS = 5 * 60 * 1000;
 const DEDUPE_SENT_WINDOW_MS = 60 * 1000;
@@ -64,7 +64,7 @@ function pushHistory(job, event, note = '', extra = null) {
 }
 
 function persistLocalQueue() {
-  if (db.getPool()) return;
+  if (coreDb.getPool()) return;
   try {
     fs.mkdirSync(path.dirname(LOCAL_QUEUE_FILE), { recursive: true });
     fs.writeFileSync(LOCAL_QUEUE_FILE, JSON.stringify({ jobs: Array.from(jobs.values()) }));
@@ -74,7 +74,7 @@ function persistLocalQueue() {
 }
 
 function saveJobPg(job) {
-  return db.execPg(
+  return coreDb.execPg(
     `INSERT INTO email_queue (
        id, type, to_email, to_user_id, to_name, subject, html, text_body, payload,
        status, attempts, max_attempts, last_error, next_attempt_at, locked_at, sent_at,
@@ -160,7 +160,7 @@ function bootstrapLocalQueue() {
 bootstrapLocalQueue();
 
 async function hydrateFromPostgres() {
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   if (!pool) return;
   const { rows } = await pool.query('SELECT * FROM email_queue ORDER BY created_at DESC LIMIT 2000');
   jobs.clear();
@@ -671,7 +671,7 @@ function deleteJob(id) {
   }
   jobs.delete(job.id);
   persistLocalQueue();
-  db.execPg('DELETE FROM email_queue WHERE id = $1', [job.id]);
+  coreDb.execPg('DELETE FROM email_queue WHERE id = $1', [job.id]);
   return { ok: true, id: job.id };
 }
 
@@ -682,7 +682,7 @@ async function loadExistingDedupeKeys(type = null) {
       keys.add(job.dedupeKey);
     }
   }
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   if (pool) {
     const sql = type
       ? 'SELECT DISTINCT dedupe_key FROM email_queue WHERE dedupe_key IS NOT NULL AND type = $1'

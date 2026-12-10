@@ -1,8 +1,10 @@
 // Penyimpanan, Rating Elo, Riwayat Pertandingan, PGN Export, dan Leaderboard untuk Chess Master (PlayGo).
-// Mendukung PostgreSQL (transaksional via db.execPgTransaction) dan fallback JSON lokal untuk pengujian.
+// Mendukung PostgreSQL (transaksional via coreDb.execPgTransaction) dan fallback JSON lokal untuk pengujian.
 const fs = require('fs');
 const path = require('path');
 const db = require('../db');
+const coreDb = require('../core/db');
+const leaderboard = require('../modules/leaderboard');
 const { isBotUserId, getBotProfile } = require('./bot');
 
 function resolveUserOrBot(userId, fallbackRating = DEFAULT_RATING) {
@@ -13,7 +15,7 @@ function resolveUserOrBot(userId, fallbackRating = DEFAULT_RATING) {
   return db.getUserById(userId);
 }
 
-const LOCAL_CHESS_FILE = path.join(db.DATA_DIR, 'jakludo-chess.json');
+const LOCAL_CHESS_FILE = path.join(coreDb.DATA_DIR, 'jakludo-chess.json');
 const MAX_LOCAL_MATCHES = 300;
 const DEFAULT_RATING = 1200;
 const MIN_RATING = 100;
@@ -47,7 +49,7 @@ function listTimeControls() {
 }
 
 function persistLocalChess() {
-  if (db.getPool()) return;
+  if (coreDb.getPool()) return;
   try {
     const matchesArr = Array.from(state.matches.values())
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
@@ -108,7 +110,7 @@ function bootstrapLocalChess() {
 bootstrapLocalChess();
 
 async function hydrateFromPostgres() {
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   if (!pool) return;
 
   try {
@@ -292,7 +294,7 @@ function ensureProfile(userId) {
       updatedAt: now
     };
     state.profiles.set(userId, prof);
-    db.execPg(
+    coreDb.execPg(
       `INSERT INTO chess_profiles (user_id, rating, highest_rating, total_games, wins, losses, draws, current_streak, created_at, updated_at)
        VALUES ($1, $2, $2, 0, 0, 0, 0, 0, $3, $3)
        ON CONFLICT (user_id) DO NOTHING`,
@@ -531,7 +533,7 @@ function createMatchRecord({
   const pgWhiteId = isBotUserId(whitePlayerId) ? null : whitePlayerId;
   const pgBlackId = isBotUserId(blackPlayerId) ? null : blackPlayerId;
 
-  db.execPg(
+  coreDb.execPg(
     `INSERT INTO chess_matches (
        id, white_player_id, black_player_id, room_code, group_id, match_type, time_control,
        initial_fen, current_fen, current_turn, white_remaining_time_ms, black_remaining_time_ms,
@@ -624,7 +626,7 @@ function recordMove({
   state.movesByMatch.set(matchId, list);
   persistLocalChess();
 
-  db.execPgTransaction(async client => {
+  coreDb.execPgTransaction(async client => {
     await client.query(
       `UPDATE chess_matches
        SET current_fen = $1,
@@ -783,14 +785,14 @@ function finalizeMatchRecord({
   if (isCompetitiveMatch) {
     if (winnerUserId && !isBotUserId(winnerUserId)) {
       rewardCoins = WIN_REWARD_COINS;
-      db.awardUserPoints(winnerUserId, WIN_REWARD_COINS);
+      leaderboard.awardUserPoints(winnerUserId, WIN_REWARD_COINS);
     } else if (result === '1/2-1/2' && moves.length >= 6) {
       rewardCoins = DRAW_REWARD_COINS;
       if (match.whitePlayerId && !isBotUserId(match.whitePlayerId)) {
-        db.awardUserPoints(match.whitePlayerId, DRAW_REWARD_COINS);
+        leaderboard.awardUserPoints(match.whitePlayerId, DRAW_REWARD_COINS);
       }
       if (match.blackPlayerId && !isBotUserId(match.blackPlayerId)) {
-        db.awardUserPoints(match.blackPlayerId, DRAW_REWARD_COINS);
+        leaderboard.awardUserPoints(match.blackPlayerId, DRAW_REWARD_COINS);
       }
     }
   }
@@ -800,7 +802,7 @@ function finalizeMatchRecord({
 
   const pgWinnerId = winnerUserId && !isBotUserId(winnerUserId) ? winnerUserId : null;
 
-  db.execPgTransaction(async client => {
+  coreDb.execPgTransaction(async client => {
     await client.query(
       `UPDATE chess_matches
        SET status = 'completed',
@@ -897,7 +899,7 @@ function cancelMatchRecord(matchId, reason = 'cancelled') {
   match.updatedAt = now;
   persistLocalChess();
 
-  db.execPg(
+  coreDb.execPg(
     `UPDATE chess_matches SET status = 'cancelled', termination_reason = $1, finished_at = $2, updated_at = $2 WHERE id = $3`,
     [reason, now, matchId]
   );

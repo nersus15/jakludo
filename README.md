@@ -205,7 +205,10 @@ server/
     events.js         bus event di dalam proses
     config/chat.js    batas chat dan daftar reaksi emoji (dipakai lintas game)
     lib/              storage S3, media, limiter, recaptcha, csv
-  db.js               PostgreSQL (pg.Pool) + write-through state: user, sesi, leaderboard, stok item, room
+  db.js               fasad: user, sesi, dan penyusun state; re-export ke core/db dan repository modul
+  core/db/            pool PostgreSQL, antrean query, registri state write-through, dump/load file lokal
+  core/rooms/         snapshot room (tabel rooms)
+  modules/leaderboard/repository.js, modules/shop/repository.js, modules/payments/repository.js  tabel masing-masing
   migrate.js          migrasi skema SQL berversi & migrasi data dari SQLite (jakludo.db) ke PostgreSQL
   migrations/         file skema SQL berurutan (001_initial_schema.sql, dst.)
   backup.js           backup database tanpa menghentikan server (npm run backup)

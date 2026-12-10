@@ -1,6 +1,7 @@
 // Alur permainan: giliran, dadu, langkah bidak, pemakaian item, dan keputusan perisai.
 const crypto = require('crypto');
-const db = require('../../db');
+const shop = require('../shop');
+const leaderboard = require('../leaderboard');
 const items = require('../shop');
 const inventory = require('./inventory');
 const store = require('./store');
@@ -60,7 +61,7 @@ function resetPlayerForGame(p) {
   p.finishedCount = 0;
   p.diceStats = newDiceStats();
   inventory.resetForMatch(p);
-  if (p.userId) inventory.loadOwned(p, db.getUserItems(p.userId));
+  if (p.userId) inventory.loadOwned(p, shop.getUserItems(p.userId));
   initPlayerSkinSkills(p);
 }
 
@@ -106,7 +107,7 @@ function declareWinner(room, winnerPlayer, { endReason = null } = {}) {
   // Poin sama untuk permainan biasa dan grup (leaderboard grup diambil dari leaderboard yang sama)
   const ranking = rankPlayers(room, winnerPlayer.id);
   const allowBotMatch = Boolean(room.hasMatchmakingBots || room.players.some(p => p.isBot && p.organicBot));
-  const awards = db.recordMatchResult({
+  const awards = leaderboard.recordMatchResult({
     winnerPlayerId: winnerPlayer.id,
     players: room.players,
     ranking,
@@ -116,10 +117,10 @@ function declareWinner(room, winnerPlayer, { endReason = null } = {}) {
   // Peringkat resmi + poin yang didapat, ditampilkan di layar hasil
   room.matchResult = { ranking, awards };
   room.players.forEach(p => {
-    p.isLudoKing = db.checkIsLudoKing(p.userId);
+    p.isLudoKing = leaderboard.checkIsLudoKing(p.userId);
     clearPlayerSkinSkills(p);
   });
-  store.getIo().emit('leaderboard:update', db.getLeaderboard());
+  store.getIo().emit('leaderboard:update', leaderboard.getLeaderboard());
   if (room.groupId) {
     social.notifyGroupLeaderboardUpdated(room.groupId);
   }

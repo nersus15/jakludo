@@ -13,6 +13,7 @@ process.env.NODE_ENV = 'test';
 
 const { server, shutdown } = require('../index');
 const db = require('../db');
+const coreDb = require('../core/db');
 
 let url = '';
 
@@ -260,7 +261,7 @@ test('Alur status 1x user login, akses Admin CMS 403/200, dan event realtime Soc
 
 test('PostgreSQL pool path memakai pool.query & auto-DDL player_feedback tanpa error', async () => {
   const feedbackStore = require('./store');
-  const origGetPool = db.getPool;
+  const origGetPool = coreDb.getPool;
   const rows = [];
   let ddlCount = 0;
 
@@ -327,7 +328,7 @@ test('PostgreSQL pool path memakai pool.query & auto-DDL player_feedback tanpa e
   };
 
   feedbackStore.resetLocalCacheForTest();
-  db.getPool = () => fakePool;
+  coreDb.getPool = () => fakePool;
   try {
     const created = await feedbackStore.createFeedback({
       userId: 'u_pg_1',
@@ -367,7 +368,7 @@ test('PostgreSQL pool path memakai pool.query & auto-DDL player_feedback tanpa e
     const afterDelete = await feedbackStore.listFeedback();
     assert.equal(afterDelete.items.length, 0);
   } finally {
-    db.getPool = origGetPool;
+    coreDb.getPool = origGetPool;
     feedbackStore.resetLocalCacheForTest();
   }
 });

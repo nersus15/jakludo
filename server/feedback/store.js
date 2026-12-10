@@ -3,9 +3,9 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const db = require('../db');
+const coreDb = require('../core/db');
 
-const LOCAL_FEEDBACK_FILE = path.join(db.DATA_DIR, 'jakludo-feedback.json');
+const LOCAL_FEEDBACK_FILE = path.join(coreDb.DATA_DIR, 'jakludo-feedback.json');
 const ADMIN_FEEDBACK_ROOM = 'admin:feedback';
 
 const VALID_GAME_TYPES = new Set([
@@ -80,7 +80,7 @@ function getLocalFilePath() {
 }
 
 function ensureLocalLoaded() {
-  if (db.getPool() || localLoaded) return;
+  if (coreDb.getPool() || localLoaded) return;
   localLoaded = true;
   try {
     if (!fs.existsSync(LOCAL_FEEDBACK_FILE)) return;
@@ -97,7 +97,7 @@ function ensureLocalLoaded() {
 }
 
 function persistLocal() {
-  if (db.getPool()) return;
+  if (coreDb.getPool()) return;
   try {
     fs.mkdirSync(path.dirname(LOCAL_FEEDBACK_FILE), { recursive: true });
     const items = Array.from(records.values()).sort((a, b) => b.createdAt - a.createdAt);
@@ -189,7 +189,7 @@ async function createFeedback(input = {}) {
     updatedAt: now
   });
 
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   if (pool) {
     await ensurePgTable(pool);
     await pool.query(
@@ -226,7 +226,7 @@ async function createFeedback(input = {}) {
 async function hasUserSubmitted(userId) {
   if (!userId) return false;
   const uid = String(userId);
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   if (pool) {
     await ensurePgTable(pool);
     const res = await pool.query(
@@ -271,7 +271,7 @@ function computeSummary(items) {
 }
 
 async function getSummary() {
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   if (pool) {
     await ensurePgTable(pool);
     const res = await pool.query(
@@ -297,7 +297,7 @@ async function listFeedback({ status = '', rating = 0, gameType = '', search = '
   const safeOffset = Math.max(0, Number(offset) || 0);
 
   let allItems = [];
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   if (pool) {
     await ensurePgTable(pool);
     const res = await pool.query(
@@ -338,7 +338,7 @@ async function updateFeedback(id, patch = {}) {
   if (!cleanId) return { error: 'ID feedback tidak valid.' };
 
   let existing = null;
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   if (pool) {
     await ensurePgTable(pool);
     const res = await pool.query(
@@ -390,7 +390,7 @@ async function deleteFeedback(id) {
   if (!cleanId) return { error: 'ID feedback tidak valid.' };
 
   let removed = null;
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   if (pool) {
     await ensurePgTable(pool);
     const res = await pool.query(

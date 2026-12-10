@@ -12,6 +12,7 @@ const shop = require('../modules/shop');
 const payments = require('../modules/payments');
 const { registerActiveRoomsRoutes } = require('./activeRooms');
 const { registerSocialRoutes } = require('../social/routes');
+const social = require('../social/store');
 const { registerQuizRoutes } = require('../quiz/routes');
 const { registerChessRoutes } = require('../chess/routes');
 const { registerSnakesRoutes } = require('../snakes/routes');
@@ -28,7 +29,7 @@ function createApiRouter() {
   auth.registerAuthRoutes(api, { recordAdminAudit });
   users.registerUsersRoutes(api);
   registerActiveRoomsRoutes(api);
-  leaderboard.registerLeaderboardRoutes(api);
+  leaderboard.registerLeaderboardRoutes(api, { users, social });
   shop.registerShopRoutes(api, { users });
   payments.registerPaymentsRoutes(api, { users });
   registerSocialRoutes(api);

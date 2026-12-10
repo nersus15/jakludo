@@ -1,6 +1,7 @@
 // Masuk/keluar room: membuat room, join & reconnect, bot, dan pemain yang keluar/terputus.
 const crypto = require('crypto');
 const db = require('../../db');
+const leaderboard = require('../leaderboard');
 const inventory = require('./inventory');
 const store = require('./store');
 const engine = require('./engine');
@@ -113,7 +114,7 @@ function joinRoom(socket, code, payload) {
     color: nextFreeColor(room.players),
     isHost: room.host === socket.id,
     isBot: false,
-    isLudoKing: db.checkIsLudoKing(user?.id),
+    isLudoKing: leaderboard.checkIsLudoKing(user?.id),
     equippedSkin: economyStore.getValidatedEquippedSkin(user?.id),
     connected: true,
     autoPlayCount: 0,
@@ -209,7 +210,7 @@ function rejoinPlayer(socket, room, player, user) {
     inventory.loadOwned(player, user.inventory);
     player.name = user.name || player.name;
     player.avatar = user.avatar || '🎲';
-    player.isLudoKing = db.checkIsLudoKing(user.id);
+    player.isLudoKing = leaderboard.checkIsLudoKing(user.id);
     player.equippedSkin = economyStore.getValidatedEquippedSkin(user.id);
   }
 

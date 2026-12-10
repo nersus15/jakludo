@@ -3,6 +3,8 @@
 // modul ini tidak mengimpor modules/users dan tidak masuk siklus impor.
 
 const db = require('../../db');
+const repo = require('./repository');
+const leaderboard = require('../leaderboard');
 const ludo = require('../ludo');
 const quizEngine = require('../../quiz/engine');
 const items = require('./items');
@@ -10,7 +12,7 @@ const { asyncRoute } = require('../../core/http/routeHelpers');
 
 // Stok item pemain di cache server berubah: samakan juga ke room Ludo & kuis yang sedang berjalan
 function syncUserItemsToRooms(userId) {
-  const owned = db.getUserItems(userId);
+  const owned = repo.getUserItems(userId);
   for (const r of ludo.rooms.values()) {
     const playerInRoom = r.players.find(p => p.userId === userId);
     if (playerInRoom) {
@@ -26,7 +28,7 @@ function registerShopRoutes(api, { users }) {
 
   // Katalog toko dibaca dari database (shop_items)
   api.get('/shop/items', asyncRoute(async (req, res) => {
-    const catalog = await db.queryShopItems();
+    const catalog = await repo.queryShopItems();
     res.json({ success: true, items: catalog });
   }));
 
@@ -38,7 +40,7 @@ function registerShopRoutes(api, { users }) {
     if (!itemId) return res.status(400).json({ success: false, error: 'ID item toko wajib disertakan.' });
 
     // Harga dan validasi item diproses langsung di database
-    const result = await db.purchaseItem({ userId: user.id, itemId });
+    const result = await repo.purchaseItem({ userId: user.id, itemId });
     if (result.error) return res.status(400).json({ success: false, error: result.error });
 
     // Sinkronkan stok jika user sedang berada di room aktif
@@ -66,7 +68,7 @@ function registerShopRoutes(api, { users }) {
   const itemsAndCoins = target => ({
     username: target.username,
     coins: db.sanitizeUser(target).points ?? 0,
-    items: db.getUserItems(target.id)
+    items: repo.getUserItems(target.id)
   });
 
   api.get('/admin/users/:username/items', (req, res) => {
@@ -99,10 +101,10 @@ function registerShopRoutes(api, { users }) {
     }
 
     if (Object.keys(quantities).length) {
-      await db.setUserItemQuantities(target.id, quantities);
+      await repo.setUserItemQuantities(target.id, quantities);
       syncUserItemsToRooms(target.id);
     }
-    if (body.coins !== undefined) await db.setUserPoints(target.id, body.coins);
+    if (body.coins !== undefined) await leaderboard.setUserPoints(target.id, body.coins);
 
     console.log(`[admin] ${admin.username} mengubah @${target.username}: ${JSON.stringify({ items: quantities, coins: body.coins })}`);
     res.json({ success: true, ...itemsAndCoins(target) });

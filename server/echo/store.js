@@ -33,13 +33,15 @@ const {
 const DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, '..', 'data');
 const LOCAL_ECHO_FILE = path.join(DATA_DIR, 'echo-state.json');
 
+const coreDb = require('../core/db');
+const leaderboard = require('../modules/leaderboard');
+
 function getDb() {
   return require('../db');
 }
 
 function getPool() {
-  const db = getDb();
-  return typeof db.getPool === 'function' ? db.getPool() : null;
+  return typeof coreDb.getPool === 'function' ? coreDb.getPool() : null;
 }
 
 function getEconomyStore() {
@@ -655,7 +657,7 @@ function getWalletSummary(userId) {
   const eco = getEconomyStore();
   const user = db.findUserById(userId);
   return {
-    coins: db.getUserPoints(userId),
+    coins: leaderboard.getUserPoints(userId),
     diamonds: eco.getDiamondBalanceSync(userId),
     user: user ? db.sanitizeUser(user) : null
   };
@@ -1026,7 +1028,6 @@ async function unlockMemoryByTemplate({ userId, templateId, companionId = null, 
 }
 
 async function applyProgressAndMilestones({ userId, comp, rawXp = 0, rawAffection = 0, nextMood = null, nowMs = Date.now() }) {
-  const db = getDb();
   const xpGain = Math.max(0, Math.round(rawXp * Number(state.settings.xpMultiplier || 1)));
   const affGain = Math.max(0, Math.round(rawAffection * Number(state.settings.affectionMultiplier || 1)));
 
@@ -1052,7 +1053,7 @@ async function applyProgressAndMilestones({ userId, comp, rawXp = 0, rawAffectio
   comp.updatedAt = new Date(nowMs).toISOString();
 
   if (levelRewardsCoins > 0) {
-    await db.adjustUserPoints(userId, levelRewardsCoins);
+    await leaderboard.adjustUserPoints(userId, levelRewardsCoins);
   }
 
   const unlockedMilestones = [];
@@ -1077,7 +1078,7 @@ async function applyProgressAndMilestones({ userId, comp, rawXp = 0, rawAffectio
         [rel.id, userId, comp.id, m.key, m.label, affection, rel.unlockedAt]
       );
       if (m.rewardCoins > 0) {
-        await db.adjustUserPoints(userId, m.rewardCoins);
+        await leaderboard.adjustUserPoints(userId, m.rewardCoins);
       }
       if (m.memoryTemplateId) {
         const mem = await unlockMemoryByTemplate({
@@ -1424,7 +1425,6 @@ async function interactWithCompanion({ userId, actionType, miniGameScore = 0, no
 
 async function giveGift({ userId, itemId = null, useCoinsGift = false, idempotencyKey = null, nowMs = Date.now() }) {
   assertEchoEnabled();
-  const db = getDb();
 
   return withUserLock(userId, async () => {
     const { comp } = getPrimaryCompanionOrThrow(userId);
@@ -1437,7 +1437,7 @@ async function giveGift({ userId, itemId = null, useCoinsGift = false, idempoten
 
     if (useCoinsGift) {
       const cost = Number(state.settings.giftCoinsCost || 100);
-      const debit = await db.adjustUserPoints(userId, -cost);
+      const debit = await leaderboard.adjustUserPoints(userId, -cost);
       if (debit?.error) {
         throw makeError(debit.status || 400, debit.error);
       }
@@ -1596,7 +1596,6 @@ async function careForCompanion({ userId, itemId, nowMs = Date.now() }) {
 
 async function evolveCompanion({ userId, nowMs = Date.now() }) {
   assertEchoEnabled();
-  const db = getDb();
 
   return withUserLock(userId, async () => {
     const { comp } = getPrimaryCompanionOrThrow(userId);
@@ -1625,7 +1624,7 @@ async function evolveCompanion({ userId, nowMs = Date.now() }) {
 
     const rewardCoins = Number(nextStage.rewardCoins || 0);
     if (rewardCoins > 0) {
-      await db.adjustUserPoints(userId, rewardCoins);
+      await leaderboard.adjustUserPoints(userId, rewardCoins);
     }
 
     const progress = await applyProgressAndMilestones({
@@ -1740,7 +1739,6 @@ function getActiveExploration(userId, nowMs = Date.now()) {
 
 async function startExploration({ userId, locationId, idempotencyKey = null, nowMs = Date.now() }) {
   assertEchoEnabled();
-  const db = getDb();
 
   return withUserLock(userId, async () => {
     const cleanKey = idempotencyKey ? `eexp_start:${userId}:${String(idempotencyKey).slice(0, 90)}` : null;
@@ -1774,7 +1772,7 @@ async function startExploration({ userId, locationId, idempotencyKey = null, now
 
     const cost = Math.max(0, Number(loc.costCoins || 0));
     if (cost > 0) {
-      const debit = await db.adjustUserPoints(userId, -cost);
+      const debit = await leaderboard.adjustUserPoints(userId, -cost);
       if (debit?.error) {
         throw makeError(debit.status || 400, debit.error);
       }
@@ -1829,7 +1827,6 @@ async function startExploration({ userId, locationId, idempotencyKey = null, now
 
 async function claimExploration({ userId, explorationId, idempotencyKey = null, nowMs = Date.now() }) {
   assertEchoEnabled();
-  const db = getDb();
 
   return withUserLock(userId, async () => {
     const exploration = state.explorations.get(String(explorationId || '').trim());
@@ -1898,7 +1895,7 @@ async function claimExploration({ userId, explorationId, idempotencyKey = null, 
 
     // Kredit Coins ke PlayGo wallet & material ke inventory
     if (coinsAwarded > 0) {
-      await db.adjustUserPoints(userId, coinsAwarded);
+      await leaderboard.adjustUserPoints(userId, coinsAwarded);
     }
     for (const drop of itemsAwarded) {
       await addInventoryQty(userId, drop.itemId, drop.quantity, nowMs);
@@ -2413,7 +2410,6 @@ function getShop(userId) {
 
 async function purchaseShopItem({ userId, shopItemId, idempotencyKey = null, nowMs = Date.now() }) {
   assertEchoEnabled();
-  const db = getDb();
   const eco = getEconomyStore();
 
   return withUserLock(userId, async () => {
@@ -2456,7 +2452,7 @@ async function purchaseShopItem({ userId, shopItemId, idempotencyKey = null, now
       });
       walletTxId = spendRes.transaction?.id || null;
     } else {
-      const debit = await db.adjustUserPoints(userId, -price);
+      const debit = await leaderboard.adjustUserPoints(userId, -price);
       if (debit?.error) {
         throw makeError(debit.status || 400, debit.error);
       }
@@ -2554,7 +2550,6 @@ function getRewards(userId, nowMs = Date.now()) {
 
 async function claimReward({ userId, rewardId, idempotencyKey = null, nowMs = Date.now() }) {
   assertEchoEnabled();
-  const db = getDb();
   const eco = getEconomyStore();
 
   return withUserLock(userId, async () => {
@@ -2588,7 +2583,7 @@ async function claimReward({ userId, rewardId, idempotencyKey = null, nowMs = Da
     const qty = Math.max(1, Number(reward.quantity || 1));
 
     if (reward.rewardType === 'coins') {
-      await db.adjustUserPoints(userId, qty);
+      await leaderboard.adjustUserPoints(userId, qty);
     } else if (reward.rewardType === 'diamonds') {
       await eco.grantDiamondReward({
         userId,

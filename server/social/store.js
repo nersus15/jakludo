@@ -4,11 +4,13 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const db = require('../db');
+const coreDb = require('../core/db');
+const leaderboard = require('../modules/leaderboard');
 const storage = require('../core/lib/storage');
 const media = require('../core/lib/media');
 const emailNotifications = require('../email/notifications');
 
-const LOCAL_SOCIAL_FILE = path.join(db.DATA_DIR, 'jakludo-social.json');
+const LOCAL_SOCIAL_FILE = path.join(coreDb.DATA_DIR, 'jakludo-social.json');
 
 const state = {
   friendships: new Map(),      // "low:high" -> { userLow, userHigh, requesterId, status, createdAt, updatedAt }
@@ -35,7 +37,7 @@ function pairOrder(a, b) {
 }
 
 function persistLocalSocial() {
-  if (db.getPool()) return;
+  if (coreDb.getPool()) return;
   try {
     const dump = {
       friendships: Array.from(state.friendships.values()),
@@ -93,7 +95,7 @@ function bootstrapLocalSocial() {
 bootstrapLocalSocial();
 
 async function hydrateFromPostgres() {
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   if (!pool) return;
 
   state.friendships.clear();
@@ -406,7 +408,7 @@ function requestFriend(userId, rawUsername) {
     existing.status = 'accepted';
     existing.updatedAt = now;
     persistLocalSocial();
-    db.execPg(
+    coreDb.execPg(
       'UPDATE friendships SET status = $1, updated_at = $2 WHERE user_low = $3 AND user_high = $4',
       ['accepted', now, userLow, userHigh]
     );
@@ -427,7 +429,7 @@ function requestFriend(userId, rawUsername) {
   };
   state.friendships.set(key, row);
   persistLocalSocial();
-  db.execPg(
+  coreDb.execPg(
     `INSERT INTO friendships (user_low, user_high, requester_id, status, created_at, updated_at)
      VALUES ($1, $2, $3, 'pending', $4, $5)
      ON CONFLICT (user_low, user_high) DO UPDATE SET
@@ -457,7 +459,7 @@ function acceptFriend(userId, otherUserId) {
   existing.status = 'accepted';
   existing.updatedAt = Date.now();
   persistLocalSocial();
-  db.execPg(
+  coreDb.execPg(
     'UPDATE friendships SET status = $1, updated_at = $2 WHERE user_low = $3 AND user_high = $4',
     ['accepted', existing.updatedAt, userLow, userHigh]
   );
@@ -477,7 +479,7 @@ function removeFriend(userId, otherUserId) {
     return { error: 'Data pertemanan tidak ditemukan.' };
   }
   persistLocalSocial();
-  db.execPg('DELETE FROM friendships WHERE user_low = $1 AND user_high = $2', [userLow, userHigh]);
+  coreDb.execPg('DELETE FROM friendships WHERE user_low = $1 AND user_high = $2', [userLow, userHigh]);
   emitToUser(userId, 'friends:changed');
   emitToUser(otherUserId, 'friends:changed');
   return { success: true };
@@ -628,7 +630,7 @@ function appendRawGroupMessage({ groupId, senderId = null, type, text = '', medi
   state.groupMessages.get(groupId).push(row);
   persistLocalSocial();
 
-  db.execPg(
+  coreDb.execPg(
     `INSERT INTO group_messages
       (id, group_id, sender_id, type, text, media_key, media_mime, media_size, media_width, media_height, media_duration_ms, match_code, reply_to_id, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
@@ -739,7 +741,7 @@ async function createGroup(userId, { name }) {
   state.groupMessages.set(id, []);
   persistLocalSocial();
 
-  await db.execPgTransaction(async client => {
+  await coreDb.execPgTransaction(async client => {
     await client.query(
       'INSERT INTO groups (id, name, owner_id, created_at) VALUES ($1, $2, $3, $4)',
       [id, valid.cleanName, userId, now]
@@ -774,7 +776,7 @@ async function renameGroup(groupId, actorId, { name }) {
 
   g.name = valid.cleanName;
   persistLocalSocial();
-  db.execPg('UPDATE groups SET name = $1 WHERE id = $2', [valid.cleanName, groupId]);
+  coreDb.execPg('UPDATE groups SET name = $1 WHERE id = $2', [valid.cleanName, groupId]);
 
   const actor = db.getUserById(actorId);
   const sysMsg = appendRawGroupMessage({
@@ -821,7 +823,7 @@ function deleteGroup(groupId, actorId) {
   state.groupMessages.delete(groupId);
   persistLocalSocial();
 
-  db.execPg('DELETE FROM groups WHERE id = $1', [groupId]);
+  coreDb.execPg('DELETE FROM groups WHERE id = $1', [groupId]);
 
   emitToGroup(groupId, 'group:removed', { groupId });
   emitToGroup(groupId, 'groups:changed');
@@ -858,7 +860,7 @@ function inviteToGroup(groupId, inviterId, { username }) {
   state.groupInvites.set(id, row);
   persistLocalSocial();
 
-  db.execPg(
+  coreDb.execPg(
     `INSERT INTO group_invites (id, group_id, inviter_id, invitee_id, created_at)
      VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (group_id, invitee_id) DO NOTHING`,
@@ -927,7 +929,7 @@ async function acceptGroupInvite(inviteId, userId) {
   });
   persistLocalSocial();
 
-  await db.execPgTransaction(async client => {
+  await coreDb.execPgTransaction(async client => {
     await client.query('DELETE FROM group_invites WHERE id = $1', [inviteId]);
     await client.query(
       `INSERT INTO group_members (group_id, user_id, role, joined_at)
@@ -959,7 +961,7 @@ function declineGroupInvite(inviteId, userId) {
   }
   state.groupInvites.delete(inviteId);
   persistLocalSocial();
-  db.execPg('DELETE FROM group_invites WHERE id = $1', [inviteId]);
+  coreDb.execPg('DELETE FROM group_invites WHERE id = $1', [inviteId]);
 
   emitToUser(userId, 'groups:changed');
   emitToGroup(inv.groupId, 'group:updated', { groupId: inv.groupId });
@@ -985,7 +987,7 @@ async function setMemberRole(groupId, actorId, targetUserId, { role }) {
 
   target.role = role;
   persistLocalSocial();
-  db.execPg(
+  coreDb.execPg(
     'UPDATE group_members SET role = $1 WHERE group_id = $2 AND user_id = $3',
     [role, groupId, targetUserId]
   );
@@ -1031,7 +1033,7 @@ async function removeGroupMember(groupId, actorId, targetUserId) {
 
   members.delete(targetUserId);
   persistLocalSocial();
-  db.execPg('DELETE FROM group_members WHERE group_id = $1 AND user_id = $2', [groupId, targetUserId]);
+  coreDb.execPg('DELETE FROM group_members WHERE group_id = $1 AND user_id = $2', [groupId, targetUserId]);
 
   leaveUserSocketsFromGroup(targetUserId, groupId);
   emitToUser(targetUserId, 'group:removed', { groupId });
@@ -1224,11 +1226,11 @@ async function getGroupLeaderboard(groupId, userId) {
   if (!state.groups.has(groupId)) return { error: 'Grup tidak ditemukan.', status: 404 };
   if (!isGroupMember(groupId, userId)) return { error: 'Kamu bukan anggota grup ini.', status: 403 };
 
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   const rows = [];
 
   if (pool) {
-    await db.flush();
+    await coreDb.flush();
     const { rows: pgRows } = await pool.query(
       `SELECT
          u.id AS user_id,
@@ -1260,12 +1262,12 @@ async function getGroupLeaderboard(groupId, userId) {
         matchesPlayed,
         points,
         winRate,
-        isLudoKing: db.checkIsLudoKing(r.user_id)
+        isLudoKing: leaderboard.checkIsLudoKing(r.user_id)
       });
     }
   } else {
     const membersMap = state.groupMembers.get(groupId) || new Map();
-    const globalById = new Map(db.getLeaderboard().map(e => [e.userId, e]));
+    const globalById = new Map(leaderboard.getLeaderboard().map(e => [e.userId, e]));
 
     for (const uid of membersMap.keys()) {
       const u = db.getUserById(uid);
@@ -1284,7 +1286,7 @@ async function getGroupLeaderboard(groupId, userId) {
         matchesPlayed,
         points,
         winRate,
-        isLudoKing: db.checkIsLudoKing(u.id)
+        isLudoKing: leaderboard.checkIsLudoKing(u.id)
       });
     }
   }
@@ -1377,7 +1379,7 @@ function appendRawDirectMessage({
   state.directMessages.get(pk).push(row);
   persistLocalSocial();
 
-  db.execPg(
+  coreDb.execPg(
     `INSERT INTO direct_messages
       (id, pair_key, sender_id, recipient_id, type, text, media_key, media_mime, media_size, media_width, media_height, media_duration_ms, reply_to_id, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
@@ -1706,7 +1708,7 @@ async function uploadGroupAvatar(groupId, actorId, buffer) {
   const avatarUrl = `/api/groups/${encodeURIComponent(groupId)}/avatar?key=${encodeURIComponent(uploaded.key)}`;
   g.avatar = avatarUrl;
   persistLocalSocial();
-  db.execPg('UPDATE groups SET avatar = $1 WHERE id = $2', [avatarUrl, groupId]);
+  coreDb.execPg('UPDATE groups SET avatar = $1 WHERE id = $2', [avatarUrl, groupId]);
 
   const actor = db.getUserById(actorId);
   const sysMsg = appendRawGroupMessage({
@@ -1769,14 +1771,14 @@ function getUserPublicProfile(targetIdOrUsername, viewerUserId = null) {
   }
   if (!target) return { error: 'Pemain tidak ditemukan.', status: 404 };
 
-  const lbList = db.getLeaderboard();
+  const lbList = leaderboard.getLeaderboard();
   const lbEntry = lbList.find(e => e.userId === target.id);
   const wins = lbEntry ? lbEntry.wins : 0;
   const matchesPlayed = lbEntry ? lbEntry.matchesPlayed : 0;
-  const points = lbEntry ? lbEntry.points : db.getUserPoints(target.id);
+  const points = lbEntry ? lbEntry.points : leaderboard.getUserPoints(target.id);
   const winRate = matchesPlayed > 0 ? Math.round((wins / matchesPlayed) * 100) : 0;
   const rank = lbEntry ? lbEntry.rank : null;
-  const isLudoKing = db.checkIsLudoKing(target.id);
+  const isLudoKing = leaderboard.checkIsLudoKing(target.id);
 
   let friendCount = 0;
   for (const f of state.friendships.values()) {

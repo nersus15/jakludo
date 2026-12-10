@@ -10,6 +10,7 @@ const path = require('path');
 const { loadDotEnv } = require('./core/config/env');
 loadDotEnv();
 const db = require('./db');
+const coreDb = require('./core/db');
 const ludo = require('./modules/ludo');
 const quizEngine = require('./quiz/engine');
 const chessEngine = require('./chess/engine');
@@ -45,7 +46,7 @@ app.get('/health', (_, res) => {
     chessRooms: chessEngine.chessRooms.size,
     snakesRooms: snakesEngine.snakesRooms.size,
     emailQueue: { pending: emailStats.pending, failed: emailStats.failed },
-    db: db.getStatus().engine
+    db: coreDb.getStatus().engine
   });
 });
 app.use('/api', createApiRouter());
@@ -80,7 +81,7 @@ function shutdown() {
   snakesEngine.stopAllTimers();
   emailQueue.stopWorker();
   ludo.flushRooms();
-  return db.close();
+  return coreDb.close();
 }
 
 for (const sig of ['SIGTERM', 'SIGINT']) {

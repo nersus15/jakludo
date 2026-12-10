@@ -4,6 +4,8 @@
 const { canAwardPoints } = require('../modules/rewards');
 const crypto = require('crypto');
 const db = require('../db');
+const shop = require('../modules/shop');
+const leaderboard = require('../modules/leaderboard');
 const quizStore = require('./store');
 const social = require('../social/store');
 const { INITIAL_HP, ATTACK_DAMAGE, getMonster, listMonsters, BOT_PROFILES } = require('./monsters');
@@ -206,7 +208,7 @@ function serializePlayer(p, currentRound = null, viewerUserId = null) {
   const monster = getMonster(p.monsterId) || listMonsters()[0];
   const hasAnswered = currentRound ? currentRound.answers.has(p.userId) : false;
   const isViewer = Boolean(viewerUserId) && p.userId === viewerUserId;
-  const hintCount = isViewer && !p.isBot ? Number(db.getUserItems(p.userId)?.quizHint || 0) : null;
+  const hintCount = isViewer && !p.isBot ? Number(shop.getUserItems(p.userId)?.quizHint || 0) : null;
   return {
     userId: p.userId,
     username: p.username,
@@ -1104,7 +1106,7 @@ function useHint(socket, payload = {}) {
     return { ok: false, error: 'Kamu sudah menggunakan Hint Jawaban pada ronde ini.' };
   }
 
-  const consumed = db.consumeUserItem({ userId: user.id, itemId: 'quizHint' });
+  const consumed = shop.consumeUserItem({ userId: user.id, itemId: 'quizHint' });
   if (!consumed) {
     return { ok: false, error: 'Kamu tidak memiliki item Hints Jawaban. Beli dulu di Toko Item!' };
   }
@@ -1498,7 +1500,7 @@ function finishMatch(room, endReason = 'knockout', forcedWinnerUserId = null) {
 
   // Tidak ada poin jika lawannya hanya bot atau menang karena lawan keluar/terputus (anti-farming)
   const eligible = winnerUserId && canAwardPoints(room.players, { endReason });
-  const reward = eligible ? db.awardUserPoints(winnerUserId, WIN_REWARD_POINTS) : null;
+  const reward = eligible ? leaderboard.awardUserPoints(winnerUserId, WIN_REWARD_POINTS) : null;
   const rewardPoints = eligible ? WIN_REWARD_POINTS : 0;
 
   room.phase = 'finished';

@@ -1,6 +1,8 @@
 'use strict';
 
 const db = require('../db');
+const payments = require('../modules/payments');
+const leaderboard = require('../modules/leaderboard');
 const economy = require('../economy/store');
 const paymentGateway = require('../modules/payments');
 const { requireAdmin, adminMutationLimiter, asyncRoute, recordAdminAudit, csvEscape } = require('./middleware');
@@ -57,7 +59,7 @@ function buildUnifiedOrders() {
     };
   });
 
-  const coinOrders = db.listAllTopupOrders().map(o => {
+  const coinOrders = payments.listAllTopupOrders().map(o => {
     const rawStatus = String(o.status || 'pending').toLowerCase();
     const status = COIN_STATUS_MAP[rawStatus] || rawStatus.toUpperCase();
     const coins = Number(o.coins || o.diamonds || 0);
@@ -346,7 +348,7 @@ function registerAdminFinanceRoutes(router) {
     }
 
     if (kind === 'coin') {
-      const rawOrder = await db.getTopupOrder(orderId);
+      const rawOrder = await payments.getTopupOrder(orderId);
       if (!rawOrder) return res.status(404).json({ success: false, error: 'Order topup Coin tidak ditemukan.' });
       let verifiedWithGateway = false;
 
@@ -363,7 +365,7 @@ function registerAdminFinanceRoutes(router) {
               return res.status(400).json({ success: false, error: 'Nominal di gateway tidak sesuai dengan nilai order.' });
             }
           }
-          await db.completeTopupOrder(orderId, gwName);
+          await payments.completeTopupOrder(orderId, gwName);
           verifiedWithGateway = true;
         }
       }
@@ -413,12 +415,12 @@ function registerAdminFinanceRoutes(router) {
     }
 
     if (kind === 'coin') {
-      const rawOrder = await db.getTopupOrder(orderId);
+      const rawOrder = await payments.getTopupOrder(orderId);
       if (!rawOrder) return res.status(404).json({ success: false, error: 'Order topup Coin tidak ditemukan.' });
       if (rawOrder.status !== 'pending' && rawOrder.status !== 'success') {
         return res.status(400).json({ success: false, error: `Order berstatus ${rawOrder.status} tidak dapat disetujui manual.` });
       }
-      const completed = await db.completeTopupOrder(orderId, `admin_manual:${admin.username}`);
+      const completed = await payments.completeTopupOrder(orderId, `admin_manual:${admin.username}`);
       if (completed.error) {
         return res.status(400).json({ success: false, error: completed.error });
       }
@@ -466,7 +468,7 @@ function registerAdminFinanceRoutes(router) {
     }
 
     if (kind === 'coin') {
-      const resCancel = await db.adminCancelTopupOrder(orderId, reason);
+      const resCancel = await payments.adminCancelTopupOrder(orderId, reason);
       if (resCancel.error) {
         return res.status(resCancel.status || 400).json({ success: false, error: resCancel.error });
       }
@@ -623,8 +625,8 @@ function registerAdminFinanceRoutes(router) {
         if (parsedAmt < 0 || parsedAmt > 100000000) {
           return res.status(400).json({ success: false, error: 'Nilai Coins harus antara 0 dan 100.000.000.' });
         }
-        const prevCoins = db.getUserPoints(target.id);
-        await db.setUserPoints(target.id, parsedAmt);
+        const prevCoins = leaderboard.getUserPoints(target.id);
+        await leaderboard.setUserPoints(target.id, parsedAmt);
         recordAdminAudit({
           adminUser: admin,
           action: 'FINANCE_SET_COINS',
@@ -641,7 +643,7 @@ function registerAdminFinanceRoutes(router) {
         });
       }
 
-      const adjRes = await db.adjustUserPoints(target.id, parsedAmt);
+      const adjRes = await leaderboard.adjustUserPoints(target.id, parsedAmt);
       if (adjRes.error) {
         return res.status(adjRes.status || 400).json({ success: false, error: adjRes.error });
       }

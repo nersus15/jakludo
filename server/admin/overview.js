@@ -1,6 +1,6 @@
 'use strict';
 
-const db = require('../db');
+const coreDb = require('../core/db');
 const { requireAdmin, asyncRoute, getRecentAuditLogs } = require('./middleware');
 const { collectAllActiveRooms, summarizeActiveRooms } = require('./rooms');
 const { buildUnifiedOrders, computeFinanceSummary } = require('./finance');
@@ -39,7 +39,7 @@ function registerAdminOverviewRoutes(router) {
       serverHealth: {
         uptimeSec: roomsSummary.serverUptimeSec,
         memoryRssMb: roomsSummary.memoryRssMb,
-        dbEngine: db.getStatus().engine,
+        dbEngine: coreDb.getStatus().engine,
         activeGateway: financeSummary.activeGateway,
         nodeVersion: process.version,
         timestamp: new Date().toISOString()

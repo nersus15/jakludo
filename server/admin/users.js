@@ -1,6 +1,7 @@
 'use strict';
 
 const db = require('../db');
+const shop = require('../modules/shop');
 const items = require('../modules/shop');
 const ludo = require('../modules/ludo');
 const quizEngine = require('../quiz/engine');
@@ -35,7 +36,7 @@ function computeUsersSummary(usersList = db.listAllUsers()) {
 }
 
 function syncUserInventoryToLiveGames(userId) {
-  const owned = db.getUserItems(userId);
+  const owned = shop.getUserItems(userId);
   ludo.syncOwnedItems(userId, owned);
   quizEngine.syncUserInventory(userId);
 }
@@ -127,7 +128,7 @@ function registerAdminUserRoutes(router) {
     res.json({
       success: true,
       user: detailed,
-      inventory: db.getUserItems(target.id),
+      inventory: shop.getUserItems(target.id),
       itemCatalog: items.catalog ? items.catalog() : [],
       referralInfo: db.getReferralInfo(target.id),
       activeRoom: findActiveRoomForUser(target.id),
@@ -271,7 +272,7 @@ function registerAdminUserRoutes(router) {
     }
 
     if (Object.keys(cleanQuantities).length > 0) {
-      await db.setUserItemQuantities(target.id, cleanQuantities);
+      await shop.setUserItemQuantities(target.id, cleanQuantities);
       syncUserInventoryToLiveGames(target.id);
     }
 
@@ -292,7 +293,7 @@ function registerAdminUserRoutes(router) {
     res.json({
       success: true,
       user: freshUser,
-      inventory: db.getUserItems(target.id)
+      inventory: shop.getUserItems(target.id)
     });
   }));
 

@@ -1,9 +1,10 @@
 // Identitas pemain dari token sesi dan pengecekan admin. Diekspor lewat index.js modul users.
 
 const db = require('../../db');
+const leaderboard = require('../leaderboard');
 const { bearerToken } = require('../../core/http/routeHelpers');
 
-const withKing = user => ({ ...user, isLudoKing: db.checkIsLudoKing(user.id) });
+const withKing = user => ({ ...user, isLudoKing: leaderboard.checkIsLudoKing(user.id) });
 
 function requireUser(req, res, message = 'Silakan login terlebih dahulu.') {
   const user = db.getUserByToken(bearerToken(req) || String(req.body?.token || ''));

@@ -8,9 +8,8 @@ const {
   MYSTERY_BOX_REWARD_TYPES
 } = require('./defaults');
 
-function getDb() {
-  return require('../db');
-}
+const payments = require('../modules/payments');
+const shop = require('../modules/shop');
 
 function getEconomyStore() {
   return require('../economy/store');
@@ -354,10 +353,9 @@ function resolveCategoryEnabled(rewardType, globalSettings = {}) {
  * Mengambil snapshot ekonomi live dari database & toko yang ada saat ini.
  */
 async function getLiveEconomyReference() {
-  const db = getDb();
   const economyStore = getEconomyStore();
 
-  const coinPackages = await db.queryDiamondPackages();
+  const coinPackages = await payments.queryDiamondPackages();
   const activeCoinPackages = (coinPackages || [])
     .filter(p => p.isActive !== false && Number(p.diamonds || p.coins) > 0)
     .sort((a, b) => Number(a.price) - Number(b.price) || Number(a.diamonds) - Number(b.diamonds));
@@ -368,7 +366,7 @@ async function getLiveEconomyReference() {
   const diamondPackages = economyStore.listDiamondPackages({ includeInactive: false });
   const economySettings = economyStore.getEconomySettings();
   const ludoSkins = economyStore.listLudoSkins({ includeInactive: false });
-  const shopItems = await db.queryShopItems();
+  const shopItems = await shop.queryShopItems();
 
   return {
     cheapestCoinsPackage: cheapestCoinsPackage

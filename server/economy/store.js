@@ -186,12 +186,15 @@ const state = {
 const userLocks = new Map();
 const orderLocks = new Map();
 
+const leaderboard = require('../modules/leaderboard');
+const coreDb = require('../core/db');
+
 function getDb() {
   return require('../db');
 }
 
 function getPool() {
-  return getDb().getPool();
+  return coreDb.getPool();
 }
 
 function withKeyLock(lockMap, key, fn) {
@@ -616,9 +619,8 @@ function getEconomySettings() {
 }
 
 function formatWalletResponse(userId) {
-  const db = getDb();
   const wallet = ensureWalletRecord(userId);
-  const coins = db.getUserPoints(userId);
+  const coins = leaderboard.getUserPoints(userId);
   return {
     userId,
     coins,
@@ -767,7 +769,7 @@ async function convertCoinsToDiamonds({ userId, diamonds, idempotencyKey = null 
 
     const rate = Number(settings.coinsPerDiamond);
     const coinsRequired = parsedDiamonds * rate;
-    const currentCoins = db.getUserPoints(userId);
+    const currentCoins = leaderboard.getUserPoints(userId);
     if (currentCoins < coinsRequired) {
       throw makeError(
         400,
@@ -820,12 +822,9 @@ async function convertCoinsToDiamonds({ userId, diamonds, idempotencyKey = null 
 
     const pool = getPool();
     if (pool) {
-      await db.execPgTransaction(async client => {
-        await db.ensureGlobalLeaderboardRow(client, user);
-        const coinRes = await client.query(
-          'UPDATE leaderboard SET points = points - $1 WHERE user_id = $2 AND points >= $1 RETURNING points',
-          [coinsRequired, userId]
-        );
+      await coreDb.execPgTransaction(async client => {
+        await leaderboard.ensureGlobalLeaderboardRow(client, user);
+        const coinRes = await leaderboard.spendPointsTx(client, userId, coinsRequired);
         if (!coinRes.rows || coinRes.rows.length === 0) {
           throw makeError(400, 'Coins tidak mencukupi saat memproses transaksi konversi.');
         }
@@ -886,7 +885,7 @@ async function convertCoinsToDiamonds({ userId, diamonds, idempotencyKey = null 
       });
     }
 
-    db.adjustUserPointsInState(userId, -coinsRequired);
+    leaderboard.adjustUserPointsInState(userId, -coinsRequired);
     wallet.balance = nextDiamonds;
     wallet.totalConverted = Number(wallet.totalConverted || 0) + parsedDiamonds;
     wallet.updatedAt = now;
@@ -936,7 +935,7 @@ async function convertDiamondsToCoins({ userId, diamonds, idempotencyKey = null 
     }
 
     const nextDiamonds = prevDiamonds - parsedDiamonds;
-    const prevCoins = db.getUserPoints(userId);
+    const prevCoins = leaderboard.getUserPoints(userId);
     const nextCoins = prevCoins + coinsReceived;
     const now = new Date().toISOString();
     const convId = 'ccv_' + crypto.randomUUID();
@@ -978,8 +977,8 @@ async function convertDiamondsToCoins({ userId, diamonds, idempotencyKey = null 
 
     const pool = getPool();
     if (pool) {
-      await db.execPgTransaction(async client => {
-        await db.ensureGlobalLeaderboardRow(client, user);
+      await coreDb.execPgTransaction(async client => {
+        await leaderboard.ensureGlobalLeaderboardRow(client, user);
         await client.query(
           `INSERT INTO diamond_wallets (user_id, balance, total_spent)
            VALUES ($1, 0, 0) ON CONFLICT (user_id) DO NOTHING`,
@@ -1000,10 +999,7 @@ async function convertDiamondsToCoins({ userId, diamonds, idempotencyKey = null 
            WHERE user_id = $3`,
           [pgNextDiamonds, parsedDiamonds, userId]
         );
-        const coinRes = await client.query(
-          'UPDATE leaderboard SET points = points + $1 WHERE user_id = $2 RETURNING points',
-          [coinsReceived, userId]
-        );
+        const coinRes = await leaderboard.addPointsTx(client, userId, coinsReceived);
         const pgNextCoins = coinRes.rows?.[0] ? Number(coinRes.rows[0].points) : nextCoins;
         const pgPrevCoins = Math.max(0, pgNextCoins - coinsReceived);
 
@@ -1047,7 +1043,7 @@ async function convertDiamondsToCoins({ userId, diamonds, idempotencyKey = null 
       });
     }
 
-    db.adjustUserPointsInState(userId, coinsReceived);
+    leaderboard.adjustUserPointsInState(userId, coinsReceived);
     wallet.balance = nextDiamonds;
     wallet.totalSpent = Number(wallet.totalSpent || 0) + parsedDiamonds;
     wallet.updatedAt = now;
@@ -1241,7 +1237,7 @@ function recordCallbackLog({
   state.callbackLogs.push(entry);
   const pool = getPool();
   if (pool) {
-    getDb().execPg(
+    coreDb.execPg(
       `INSERT INTO payment_callback_logs
          (id, order_id, gateway, merchant_code, amount_raw, result_code, signature_received, signature_valid, processing_status, notes, payload, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
@@ -1266,7 +1262,6 @@ function recordCallbackLog({
 }
 
 async function applyOrderPaidCredit(order, sourceLabel = 'duitku_callback') {
-  const db = getDb();
   const idempotencyKey = `topup:${order.id}`;
 
   return withUserLock(order.userId, async () => {
@@ -1304,7 +1299,7 @@ async function applyOrderPaidCredit(order, sourceLabel = 'duitku_callback') {
     const pool = getPool();
     if (pool) {
       let txReplay = false;
-      await db.execPgTransaction(async client => {
+      await coreDb.execPgTransaction(async client => {
         const ordRes = await client.query(
           'SELECT status, credited_at FROM payment_orders WHERE id = $1 FOR UPDATE',
           [order.id]
@@ -1838,7 +1833,7 @@ async function purchaseLudoSkin({ userId, skinId, idempotencyKey = null }) {
 
     const pool = getPool();
     if (pool) {
-      await db.execPgTransaction(async client => {
+      await coreDb.execPgTransaction(async client => {
         const ownCheck = await client.query(
           'SELECT expires_at FROM user_ludo_skins WHERE user_id = $1 AND skin_id = $2',
           [userId, skinId]
@@ -2221,7 +2216,7 @@ async function adminAdjustDiamonds({ targetUserId, amount, reason, txType = 'ADM
 
     const pool = getPool();
     if (pool) {
-      await db.execPgTransaction(async client => {
+      await coreDb.execPgTransaction(async client => {
         await client.query(
           `INSERT INTO diamond_wallets (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING`,
           [targetUser.id]
@@ -2304,7 +2299,7 @@ function getAdminOverview({ limit = 50, txType = '' } = {}) {
         ...w,
         username: u?.username || w.userId,
         playerName: u?.name || w.userId,
-        coins: db.getUserPoints(w.userId)
+        coins: leaderboard.getUserPoints(w.userId)
       };
     })
     .sort((a, b) => b.balance - a.balance)
@@ -2477,7 +2472,7 @@ async function grantDiamondReward({
 
     const pool = getPool();
     if (pool) {
-      await db.execPgTransaction(async client => {
+      await coreDb.execPgTransaction(async client => {
         await client.query(
           `INSERT INTO diamond_wallets (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING`,
           [userId]
@@ -2575,7 +2570,7 @@ async function spendDiamonds({
 
     const pool = getPool();
     if (pool) {
-      await db.execPgTransaction(async client => {
+      await coreDb.execPgTransaction(async client => {
         await client.query(
           `INSERT INTO diamond_wallets (user_id, balance, total_spent) VALUES ($1, 0, 0) ON CONFLICT (user_id) DO NOTHING`,
           [userId]

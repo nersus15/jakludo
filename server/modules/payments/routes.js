@@ -3,6 +3,7 @@
 // mengimpor modules/users dan tidak masuk siklus impor.
 
 const db = require('../../db');
+const repo = require('./repository');
 const economy = require('../../economy/store');
 const paymentGateway = require('./paymentGateway');
 const { asyncRoute } = require('../../core/http/routeHelpers');
@@ -16,7 +17,7 @@ function registerPaymentsRoutes(api, { users }) {
 
   api.get('/topup/config', asyncRoute(async (req, res) => {
     const config = paymentGateway.getActiveConfig();
-    const packages = await db.queryDiamondPackages();
+    const packages = await repo.queryDiamondPackages();
     res.json({
       success: true,
       gateway: config.gateway,
@@ -40,7 +41,7 @@ function registerPaymentsRoutes(api, { users }) {
     const activeGateway = paymentGateway.getActiveGatewayName();
     const selectedMethod = String(paymentMethod || (activeGateway === 'midtrans' ? 'snap' : 'qris')).trim() || 'snap';
     // Ambil detail paket resmi langsung dari database PostgreSQL
-    const pkg = await db.getDiamondPackageById(packageId);
+    const pkg = await repo.getDiamondPackageById(packageId);
     if (!pkg) {
       return res.status(400).json({ success: false, error: 'Paket Coins tidak valid atau sudah tidak aktif.' });
     }
@@ -59,7 +60,7 @@ function registerPaymentsRoutes(api, { users }) {
         paymentMethod: selectedMethod
       });
 
-      await db.createTopupOrder({
+      await repo.createTopupOrder({
         orderId,
         userId: user.id,
         packageId: pkg.id,
@@ -105,7 +106,7 @@ function registerPaymentsRoutes(api, { users }) {
     const user = requireUser(req, res);
     if (!user) return;
 
-    const order = await db.getTopupOrder(req.params.orderId);
+    const order = await repo.getTopupOrder(req.params.orderId);
     if (!order || order.userId !== user.id) {
       return res.status(404).json({ success: false, error: 'Order tidak ditemukan.' });
     }
@@ -141,7 +142,7 @@ function registerPaymentsRoutes(api, { users }) {
       return res.status(200).send('OK');
     }
 
-    const order = await db.getTopupOrder(orderId);
+    const order = await repo.getTopupOrder(orderId);
     if (!order) {
       console.warn('[PAYMENT NOTIFICATION] Order not found:', orderId);
       return res.status(404).send('Bad Parameter: order not found');
@@ -166,7 +167,7 @@ function registerPaymentsRoutes(api, { users }) {
         return res.status(400).send('Bad Parameter: amount mismatch');
       }
       const paymentMethod = normalized.paymentMethod || orderGateway || 'doku';
-      await db.completeTopupOrder(orderId, paymentMethod);
+      await repo.completeTopupOrder(orderId, paymentMethod);
       console.log(`[${String(orderGateway).toUpperCase()} NOTIFICATION] Order completed successfully:`, orderId);
     }
 
@@ -181,7 +182,7 @@ function registerPaymentsRoutes(api, { users }) {
     const limit = Number(req.query?.limit || 30);
     res.json({
       success: true,
-      orders: db.listUserTopupOrders(user.id, limit)
+      orders: repo.listUserTopupOrders(user.id, limit)
     });
   }));
 
@@ -189,7 +190,7 @@ function registerPaymentsRoutes(api, { users }) {
     const user = requireUser(req, res);
     if (!user) return;
     const orderId = String(req.body?.orderId || '').trim();
-    const result = await db.cancelTopupOrder(orderId, user.id);
+    const result = await repo.cancelTopupOrder(orderId, user.id);
     if (result.error) {
       return res.status(result.status || 400).json({ success: false, error: result.error });
     }
@@ -206,7 +207,7 @@ function registerPaymentsRoutes(api, { users }) {
       return res.status(400).json({ success: false, error: 'Order ID wajib diisi.' });
     }
 
-    const order = await db.getTopupOrder(orderId);
+    const order = await repo.getTopupOrder(orderId);
     if (!order || order.userId !== user.id) {
       return res.status(404).json({ success: false, error: 'Order topup tidak ditemukan.' });
     }
@@ -237,7 +238,7 @@ function registerPaymentsRoutes(api, { users }) {
               return res.status(400).json({ success: false, error: 'Nominal pembayaran tidak sesuai dengan pesanan.' });
             }
           }
-          const completed = await db.completeTopupOrder(orderId, orderGateway);
+          const completed = await repo.completeTopupOrder(orderId, orderGateway);
           return res.json({
             success: true,
             status: 'success',
@@ -268,12 +269,12 @@ function registerPaymentsRoutes(api, { users }) {
       return res.status(400).json({ success: false, error: 'Order ID wajib diisi.' });
     }
 
-    const order = await db.getTopupOrder(orderId);
+    const order = await repo.getTopupOrder(orderId);
     if (!order || order.userId !== user.id) {
       return res.status(404).json({ success: false, error: 'Order topup tidak ditemukan.' });
     }
 
-    const result = await db.completeTopupOrder(orderId, 'simulated');
+    const result = await repo.completeTopupOrder(orderId, 'simulated');
     if (result.error) {
       return res.status(400).json({ success: false, error: result.error });
     }

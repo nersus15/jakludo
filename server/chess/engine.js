@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const { Chess } = require('chess.js');
 const db = require('../db');
+const shop = require('../modules/shop');
 const chessStore = require('./store');
 const {
   isBotUserId,
@@ -1500,7 +1501,7 @@ async function useHint(socket, payload = {}) {
   const player = room.players.find(p => p.userId === user.id);
   if (!player) return { ok: false, error: 'Akses ditolak: kamu bukan peserta dalam pertandingan ini.' };
   if (m.chess.turn() !== player.color) return { ok: false, error: 'Hint hanya bisa dipakai saat giliranmu.' };
-  if ((db.getUserItems(user.id).chessHint || 0) <= 0) {
+  if ((shop.getUserItems(user.id).chessHint || 0) <= 0) {
     return { ok: false, error: 'Kamu tidak memiliki item Hint Langkah. Beli dulu di Toko Item!' };
   }
 
@@ -1511,7 +1512,7 @@ async function useHint(socket, payload = {}) {
   if (room.match?.id !== matchId || room.match.moveVersion !== moveVersion || room.match.status !== 'active') {
     return { ok: false, error: 'Posisi papan sudah berubah, hint tidak terpakai.' };
   }
-  if (!db.consumeUserItem({ userId: user.id, itemId: 'chessHint' })) {
+  if (!shop.consumeUserItem({ userId: user.id, itemId: 'chessHint' })) {
     return { ok: false, error: 'Kamu tidak memiliki item Hint Langkah. Beli dulu di Toko Item!' };
   }
 

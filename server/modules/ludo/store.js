@@ -1,5 +1,5 @@
 // State room di memori: broadcast ke klien, snapshot ke SQLite, dan siklus hidup room.
-const db = require('../../db');
+const roomSnapshot = require('../../core/rooms/snapshot');
 const inventory = require('./inventory');
 const { publicSkinSkills, isSkinInvisibleActive, isPlayerInvisibleTo, migrateLegacyPlayerSkills, isSkinRadarActive } = require('./skinSkills');
 const { computeRadar } = require('./radar');
@@ -245,8 +245,8 @@ function flushRooms() {
   for (const code of dirtyRooms) {
     const room = rooms.get(code);
     try {
-      if (room) db.saveRoom(code, snapshotRoom(room));
-      else db.deleteRoom(code);
+      if (room) roomSnapshot.saveRoom(code, snapshotRoom(room));
+      else roomSnapshot.deleteRoom(code);
     } catch (err) {
       console.error(`[room ${code}] gagal menyimpan snapshot`, err);
     }
@@ -269,7 +269,7 @@ function markRoomDirty(room) {
 // onResume(room) dipanggil untuk permainan yang masih berjalan agar giliran dilanjutkan.
 function restoreRooms({ onResume }) {
   const now = Date.now();
-  for (const { code, state } of db.loadRooms()) {
+  for (const { code, state } of roomSnapshot.loadRooms()) {
     const room = {
       ...state,
       lobbyRemovals: new Map(),

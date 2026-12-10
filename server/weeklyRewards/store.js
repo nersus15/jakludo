@@ -33,13 +33,16 @@ const { resolveSlotImageUrl } = require('./assets');
 const DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, '..', 'data');
 const LOCAL_WR_FILE = path.join(DATA_DIR, 'weekly-rewards-state.json');
 
+const coreDb = require('../core/db');
+const leaderboard = require('../modules/leaderboard');
+const shop = require('../modules/shop');
+
 function getDb() {
   return require('../db');
 }
 
 function getPool() {
-  const db = getDb();
-  return typeof db.getPool === 'function' ? db.getPool() : null;
+  return typeof coreDb.getPool === 'function' ? coreDb.getPool() : null;
 }
 
 function getEconomyStore() {
@@ -1407,7 +1410,6 @@ async function grantResolvedReward({
   nowMs = Date.now(),
   extraMetadata = {}
 }) {
-  const db = getDb();
   const economyStore = getEconomyStore();
   const claimId = 'wcl_' + crypto.randomUUID();
   const nowIso = new Date(nowMs).toISOString();
@@ -1464,7 +1466,7 @@ async function grantResolvedReward({
   }
 
   if (grantedType === 'coins' && grantedQuantity > 0) {
-    db.awardUserPoints(user.id, grantedQuantity);
+    leaderboard.awardUserPoints(user.id, grantedQuantity);
     transactionRef = `coins_${claimId}`;
   } else if (grantedType === 'diamonds' && grantedQuantity > 0) {
     const dRes = await economyStore.grantDiamondReward({
@@ -1478,13 +1480,13 @@ async function grantResolvedReward({
     });
     transactionRef = dRes.transaction?.id || `diamond_${claimId}`;
   } else if (grantedType === 'shop_item' && grantedQuantity > 0 && grantedReference) {
-    const curItems = db.getUserItems(user.id);
+    const curItems = shop.getUserItems(user.id);
     const nextQty = Number(curItems[grantedReference] || 0) + grantedQuantity;
-    await db.setUserItemQuantities(user.id, { [grantedReference]: nextQty });
+    await shop.setUserItemQuantities(user.id, { [grantedReference]: nextQty });
     try {
       const ludo = require('../modules/ludo');
       const quizEngine = require('../quiz/engine');
-      const owned = db.getUserItems(user.id);
+      const owned = shop.getUserItems(user.id);
       for (const r of ludo.rooms.values()) {
         const playerInRoom = r.players.find(p => p.userId === user.id);
         if (playerInRoom) {

@@ -1,14 +1,15 @@
 // Penyimpanan & query Monster Quiz Battle: bank soal, katalog monster, riwayat match,
 // statistik pemain, dan leaderboard khusus Monster Quiz Battle (terpisah dari statistik Ludo).
-// Mendukung PostgreSQL (transaksional via db.execPgTransaction) dan fallback JSON lokal untuk pengujian.
+// Mendukung PostgreSQL (transaksional via coreDb.execPgTransaction) dan fallback JSON lokal untuk pengujian.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const db = require('../db');
+const coreDb = require('../core/db');
 const { MONSTERS, BOT_PROFILES, listMonsters, getMonster } = require('./monsters');
 const { SEED_QUESTIONS, validateQuestionInput, relatedQuestionIds } = require('./questions');
 
-const LOCAL_QUIZ_FILE = path.join(db.DATA_DIR, 'jakludo-quiz.json');
+const LOCAL_QUIZ_FILE = path.join(coreDb.DATA_DIR, 'jakludo-quiz.json');
 const MAX_LOCAL_HISTORY = 200;
 
 const state = {
@@ -45,7 +46,7 @@ function seedMemoryDefaults() {
 }
 
 function persistLocalQuiz() {
-  if (db.getPool()) return;
+  if (coreDb.getPool()) return;
   try {
     const customQuestions = Array.from(state.questions.values());
     const dump = {
@@ -106,14 +107,14 @@ function bootstrapLocalQuiz() {
 bootstrapLocalQuiz();
 
 async function hydrateFromPostgres() {
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   seedMemoryDefaults();
   if (!pool) return;
 
   const now = Date.now();
 
   // 1) Seed katalog monster dan 64 soal awal secara idempoten ke PostgreSQL
-  await db.execPgTransaction(async client => {
+  await coreDb.execPgTransaction(async client => {
     for (const m of MONSTERS) {
       await client.query(
         `INSERT INTO quiz_monsters (id, name, element, description, base_hp, sort_order, active)
@@ -299,7 +300,7 @@ function saveQuestion(input) {
   state.questions.set(row.id, row);
   persistLocalQuiz();
 
-  db.execPg(
+  coreDb.execPg(
     `INSERT INTO quiz_questions (id, category, topic, difficulty, prompt, options, correct_index, active, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10)
      ON CONFLICT (id) DO UPDATE SET
@@ -334,7 +335,7 @@ function setQuestionActive(id, active) {
   existing.active = Boolean(active);
   existing.updatedAt = Date.now();
   persistLocalQuiz();
-  db.execPg('UPDATE quiz_questions SET active = $1, updated_at = $2 WHERE id = $3', [
+  coreDb.execPg('UPDATE quiz_questions SET active = $1, updated_at = $2 WHERE id = $3', [
     existing.active,
     existing.updatedAt,
     existing.id
@@ -399,7 +400,7 @@ function markQuestionShown(questionId, now = Date.now()) {
   q.cycleSeen = true;
   q.shownCount = (q.shownCount || 0) + 1;
   q.lastShownAt = now;
-  db.execPg(
+  coreDb.execPg(
     'UPDATE quiz_questions SET cycle_seen = TRUE, shown_count = shown_count + 1, last_shown_at = $2 WHERE id = $1',
     [q.id, now]
   );
@@ -415,7 +416,7 @@ function markQuestionShown(questionId, now = Date.now()) {
     for (const other of state.questions.values()) {
       if (other.category === q.category) other.cycleSeen = false;
     }
-    db.execPg('UPDATE quiz_questions SET cycle_seen = FALSE WHERE category = $1', [q.category]);
+    coreDb.execPg('UPDATE quiz_questions SET cycle_seen = FALSE WHERE category = $1', [q.category]);
   }
   persistLocalQuiz();
 }
@@ -426,7 +427,7 @@ function markQuestionShown(questionId, now = Date.now()) {
 
 function recordRoomCreated({ roomId, code, createdBy, source = 'code', createdAt = Date.now() }) {
   state.rooms.set(roomId, { id: roomId, code, createdBy, source, status: 'open', createdAt, closedAt: null });
-  db.execPg(
+  coreDb.execPg(
     `INSERT INTO quiz_rooms (id, code, created_by, source, status, created_at)
      VALUES ($1, $2, $3, $4, 'open', $5)
      ON CONFLICT (id) DO NOTHING`,
@@ -435,7 +436,7 @@ function recordRoomCreated({ roomId, code, createdBy, source = 'code', createdAt
 }
 
 function recordRoomPlayerJoined({ roomId, userId, slot, monsterId = null, joinedAt = Date.now() }) {
-  db.execPg(
+  coreDb.execPg(
     `INSERT INTO quiz_room_players (room_id, user_id, slot, monster_id, joined_at)
      VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (room_id, user_id) DO UPDATE SET
@@ -447,7 +448,7 @@ function recordRoomPlayerJoined({ roomId, userId, slot, monsterId = null, joined
 }
 
 function recordRoomPlayerMonster({ roomId, userId, monsterId }) {
-  db.execPg(
+  coreDb.execPg(
     `UPDATE quiz_room_players SET monster_id = $1 WHERE room_id = $2 AND user_id = $3`,
     [monsterId, roomId, userId]
   );
@@ -459,14 +460,14 @@ function recordRoomStatus({ roomId, status, closedAt = null }) {
     r.status = status;
     if (closedAt) r.closedAt = closedAt;
   }
-  db.execPg(
+  coreDb.execPg(
     `UPDATE quiz_rooms SET status = $1, closed_at = COALESCE($2, closed_at) WHERE id = $3`,
     [status, closedAt, roomId]
   );
 }
 
 function recordMatchStarted({ matchId, roomId, maxRounds, startedAt, players }) {
-  db.execPgTransaction(async client => {
+  coreDb.execPgTransaction(async client => {
     await client.query(
       `INSERT INTO quiz_matches (id, room_id, status, max_rounds, rounds_played, started_at)
        VALUES ($1, $2, 'in_progress', $3, 0, $4)`,
@@ -497,7 +498,7 @@ function recordRoundResolved({
   answers,
   playerStates
 }) {
-  db.execPgTransaction(async client => {
+  coreDb.execPgTransaction(async client => {
     await client.query(
       `INSERT INTO quiz_rounds
         (id, match_id, round_no, question_id, option_order, started_at, deadline_at, resolved_at, attacker_user_id, target_user_id, damage)
@@ -620,7 +621,7 @@ function recordMatchFinished({
   }
   persistLocalQuiz();
 
-  db.execPgTransaction(async client => {
+  coreDb.execPgTransaction(async client => {
     await client.query(
       `UPDATE quiz_matches
        SET status = 'finished',

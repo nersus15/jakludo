@@ -1,11 +1,13 @@
-// Route leaderboard global dan leaderboard grup.
+// Route leaderboard global dan leaderboard grup. requireUser dan getGroupLeaderboard diterima dari
+// http/routes.js lewat argumen `deps`, supaya modul ini tidak mengimpor modules/users dan social/store
+// dan tidak masuk siklus impor.
 
-const db = require('../../db');
-const social = require('../../social/store');
+const repo = require('./repository');
 const { asyncRoute } = require('../../core/http/routeHelpers');
-const { requireUser } = require('../users');
 
-function registerLeaderboardRoutes(api) {
+function registerLeaderboardRoutes(api, { users, social }) {
+  const { requireUser } = users;
+
   api.get('/leaderboard', asyncRoute(async (req, res) => {
     const groupId = typeof req.query.groupId === 'string' && req.query.groupId.trim()
       ? req.query.groupId.trim()
@@ -19,7 +21,7 @@ function registerLeaderboardRoutes(api) {
       return res.json({ success: true, groupId, leaderboard: result.leaderboard, ludoKing: null });
     }
 
-    const leaderboard = await db.queryGlobalLeaderboard();
+    const leaderboard = await repo.queryGlobalLeaderboard();
     const ludoKing = leaderboard[0] && leaderboard[0].isLudoKing ? leaderboard[0] : null;
     res.json({ success: true, leaderboard, ludoKing });
   }));

@@ -5,9 +5,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const db = require('../db');
+const coreDb = require('../core/db');
+const leaderboard = require('../modules/leaderboard');
 const { GAME_ID, HUMAN_WIN_REWARD_COINS } = require('./config');
 
-const LOCAL_SNAKES_FILE = path.join(db.DATA_DIR, 'jakludo-snakes.json');
+const LOCAL_SNAKES_FILE = path.join(coreDb.DATA_DIR, 'jakludo-snakes.json');
 const MAX_LOCAL_HISTORY = 500;
 const MAX_LOCAL_ROOMS = 200;
 
@@ -19,7 +21,7 @@ const state = {
 };
 
 function persistLocalSnakes() {
-  if (db.getPool()) return;
+  if (coreDb.getPool()) return;
   try {
     const roomsArr = Array.from(state.rooms.values())
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
@@ -63,7 +65,7 @@ function bootstrapLocalSnakes() {
 bootstrapLocalSnakes();
 
 async function hydrateFromPostgres() {
-  const pool = db.getPool();
+  const pool = coreDb.getPool();
   if (!pool) return;
 
   try {
@@ -110,7 +112,7 @@ function recordQueueEntry({ id, userId, status = 'searching', queuedAt, expiresA
   };
   state.queueEntries.set(entry.id, entry);
 
-  db.execPg(
+  coreDb.execPg(
     `INSERT INTO game_matchmaking_queue (
        id, user_id, game_id, status, queued_at, expires_at, created_at, updated_at
      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
@@ -129,7 +131,7 @@ function updateQueueEntryStatus(queueId, status) {
     existing.status = status;
     existing.updatedAt = now;
   }
-  db.execPg(
+  coreDb.execPg(
     `UPDATE game_matchmaking_queue SET status = $1, updated_at = $2 WHERE id = $3`,
     [status, now, queueId]
   );
@@ -184,7 +186,7 @@ function saveRoomAndPlayers(room) {
   state.roomPlayers.set(room.id, playerRecs);
   persistLocalSnakes();
 
-  db.execPgTransaction(async client => {
+  coreDb.execPgTransaction(async client => {
     await client.query(
       `INSERT INTO game_rooms (
          id, game_id, room_code, room_type, status, current_turn, winner_player_id,
@@ -286,7 +288,7 @@ function recordCompletedMatch(room) {
     let rewardCoins = 0;
     if (isWinner && opponentType === 'human' && !isForfeitEarly) {
       rewardCoins = HUMAN_WIN_REWARD_COINS;
-      db.awardUserPoints(p.user_id, rewardCoins);
+      leaderboard.awardUserPoints(p.user_id, rewardCoins);
     }
 
     const rec = {
@@ -314,7 +316,7 @@ function recordCompletedMatch(room) {
 
   saveRoomAndPlayers(room);
 
-  db.execPgTransaction(async client => {
+  coreDb.execPgTransaction(async client => {
     for (const rec of createdRecords) {
       await client.query(
         `INSERT INTO game_match_history (

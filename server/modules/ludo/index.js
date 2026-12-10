@@ -12,7 +12,8 @@ const internal = {
   lobby: () => require('./lobby'),
   inventory: () => require('./inventory'),
   organicBots: () => require('./organicBots'),
-  skinSkills: () => require('./skinSkills')
+  skinSkills: () => require('./skinSkills'),
+  socket: () => require('./socket')
 };
 
 // Setiap fungsi meneruskan panggilan ke berkas asalnya dengan nama yang sama
@@ -40,8 +41,6 @@ module.exports = {
   // Penyiaran dan data room yang dipakai pemanggil produksi
   publicRoom: fromStore('publicRoom'),
   emitRoom: fromStore('emitRoom'),
-  addHistory: fromStore('addHistory'),
-  markRoomDirty: fromStore('markRoomDirty'),
 
   // Dipanggil ekonomi saat skin/status pertandingan berubah
   syncPlayerSkin: fromStore('syncPlayerSkin'),
@@ -54,21 +53,12 @@ module.exports = {
   syncOwnedItems: fromStore('syncOwnedItems'),
   syncPlayerName: fromStore('syncPlayerName'),
 
-  // Alur permainan dari socket dan HTTP
-  createRoom: fromLobby('createRoom'),
-  joinRoom: fromLobby('joinRoom'),
-  findRandomPlayers: fromLobby('findRandomPlayers'),
-  cancelRandomMatch: fromLobby('cancelRandomMatch'),
-  updateSettings: fromLobby('updateSettings'),
+  // Dipakai di luar modul: pemutusan koneksi (realtime/socket.js) dan pemulihan room saat start
   handleDeparture: fromLobby('handleDeparture'),
-  startGame: fromEngine('startGame'),
-  restartGame: fromEngine('restartGame'),
   triggerTurn: fromEngine('triggerTurn'),
-  handleRoll: fromEngine('handleRoll'),
-  handleMove: fromEngine('handleMove'),
-  decideShield: fromEngine('decideShield'),
-  useItem: fromEngine('useItem'),
-  useSkinSkill: fromEngine('useSkinSkill'),
+
+  // Event socket Ludo (room:* dan game:*) dipasang realtime/socket.js lewat sini (dimuat saat dipakai)
+  registerSocket: (io, socket) => internal.socket().register(io, socket),
 
   // Stok item pemain (dipakai saat memuat profil dan setelah hadiah)
   loadOwned: fromInventory('loadOwned'),

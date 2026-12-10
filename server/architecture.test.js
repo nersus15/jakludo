@@ -1,6 +1,6 @@
 // Tes arsitektur: menegakkan batas modul yang dirancang di docs/RANCANGAN-MONOLITH-MODULAR.md.
-// Baseline di server/architecture/baseline.json merekam pelanggaran yang masih ada. Angka itu hanya
-// boleh turun: setiap fase refactor wajib memperbarui baseline pada commit yang sama, dan tes gagal
+// Baseline di server/architecture/baseline.json merekam kopling yang masih ada. Siklus hanya
+// boleh mengecil, sedangkan jumlah pasangan impor boleh naik bila file dipecah. Setiap fase wajib memperbarui baseline pada commit yang sama, dan tes gagal
 // bila ada pelanggaran baru atau bila baseline tidak lagi mencerminkan kode.
 'use strict';
 

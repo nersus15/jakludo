@@ -200,6 +200,8 @@ server/
     http/app.js       setup Express: CORS, header keamanan, body parser, berkas statis
     http/seo.js       robots.txt, ads.txt, sitemap.xml, dan meta SSR per game
     realtime/io.js    instance Socket.IO dengan opsi yang sama
+    realtime/handlers.js  on() (payload aman dari error), allowAction(), logConnection()
+    realtime/limiters.js  limiter chat dan reaksi yang dipakai bersama beberapa game
     events.js         bus event di dalam proses
     config/chat.js    batas chat dan daftar reaksi emoji (dipakai lintas game)
     lib/              storage S3, media, limiter, recaptcha, csv
@@ -209,10 +211,13 @@ server/
   migrations/         file skema SQL berurutan (001_initial_schema.sql, dst.)
   backup.js           backup database tanpa menghentikan server (npm run backup)
   http/routes.js      REST API: auth, leaderboard, room aktif, toko
-  realtime/socket.js  event Socket.IO -> aksi lobby/engine
+  realtime/socket.js  penyusun Socket.IO: memanggil register() tiap domain, log koneksi, dan disconnect
+  realtime/roomInvite.js  event room:invite (lintas game), ditaruh di platform
+  realtime/leaderboard.js event leaderboard:get, sampai modul leaderboard ada
   modules/
     ludo/
       index.js        API publik JakLudo; satu-satunya pintu untuk kode di luar modules/ludo/
+      socket.js       event room:* dan game:*, dipasang lewat registerSocket di index.js
       config.js       semua angka waktu & batas permainan
       rules.js        aturan main murni (gerak bidak, safe zone, pilihan bot)
       store.js        state room, broadcast ke klien, snapshot, siklus hidup room

@@ -1,5 +1,5 @@
-// Instance Socket.IO bersama untuk server PlayGo. Handler event tiap domain tetap di realtime/socket.js
-// dan di modul masing-masing; file ini hanya membuat server dengan opsi yang sama seperti sebelumnya.
+// Instance Socket.IO bersama untuk server PlayGo. Handler event tiap domain ada di socket.js masing-masing
+// (lewat register); realtime/socket.js hanya menyusunnya. File ini hanya membuat server dengan opsi yang sama.
 const { Server } = require('socket.io');
 
 function createIo(server, { corsOrigin = null } = {}) {

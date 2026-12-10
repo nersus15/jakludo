@@ -1,13 +1,33 @@
 'use strict';
 
 const db = require('../db');
+const events = require('../lib/events');
 const { recordAdminAudit } = require('./middleware');
 
 const SUPPORTED_GAMES = new Set(['ludo', 'quiz', 'chess', 'snakes']);
 let io = null;
+let unbindEvents = null;
 
+// Penonton tidak boleh menjatuhkan gameplay, jadi siaran dipasang sebagai listener bus,
+// bukan dipanggil langsung oleh engine. Idempoten: init ulang melepas listener lama.
 function init(socketServer) {
   io = socketServer;
+  if (unbindEvents) unbindEvents();
+  const unbinds = [
+    events.on('spectator:state', ({ game, code, getState } = {}) => {
+      if (!hasWatchers(game, code)) return; // getState() baru dipanggil bila ada penonton
+      const state = typeof getState === 'function' ? getState() : null;
+      if (state == null) return;
+      notifyState(game, code, state);
+    }),
+    events.on('spectator:chat', ({ game, code, message } = {}) => notifyChat(game, code, message)),
+    events.on('spectator:reaction', ({ game, code, reaction } = {}) => notifyReaction(game, code, reaction)),
+    events.on('spectator:closed', ({ game, code, reason } = {}) => notifyClosed(game, code, reason))
+  ];
+  unbindEvents = () => {
+    for (const unbind of unbinds) unbind();
+    unbindEvents = null;
+  };
 }
 
 function watchChannel(game, code) {
@@ -182,10 +202,6 @@ module.exports = {
   watchChannel,
   getWatcherCount,
   hasWatchers,
-  notifyState,
-  notifyChat,
-  notifyReaction,
-  notifyClosed,
   buildSnapshot,
   handleWatchJoin,
   handleWatchLeave

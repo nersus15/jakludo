@@ -4,7 +4,7 @@ const inventory = require('./inventory');
 const { publicSkinSkills, isSkinInvisibleActive, isPlayerInvisibleTo, migrateLegacyPlayerSkills, isSkinRadarActive } = require('./skinSkills');
 const { computeRadar } = require('./radar');
 const social = require('../social/store');
-const adminSpectator = require('../admin/spectator');
+const events = require('../lib/events');
 const { getMovablePawns, getBlackHoles, sortPlayersByColorOrder } = require('./rules');
 const { ROOM_IDLE_TTL_MS, ROOM_SAVE_DELAY_MS, LOBBY_SEAT_GRACE_MS, MAX_HISTORY } = require('./config');
 
@@ -178,12 +178,15 @@ function emitRoom(room) {
       if (isSkinRadarActive(p) && !p.isBot) io.to(p.id).emit('skin:radar', computeRadar(room, p));
     }
   }
-  if (adminSpectator.hasWatchers('ludo', room.code)) {
-    adminSpectator.notifyState('ludo', room.code, {
+  events.emit('spectator:state', {
+    game: 'ludo',
+    code: room.code,
+    // lazy: serialisasi hanya dijalankan bila ada admin yang memantau
+    getState: () => ({
       ...publicRoom(room, { includeBotFlag: true, revealInvisible: true }),
       chats: Array.isArray(room.chats) ? room.chats.slice(-50) : []
-    });
-  }
+    })
+  });
   markRoomDirty(room);
 }
 
@@ -331,7 +334,7 @@ function deleteRoom(room, reason = 'Room sudah ditutup.') {
   if (io) {
     io.to(room.code).emit('room:closed', { code: room.code, reason });
     io.in(room.code).socketsLeave(room.code);
-    adminSpectator.notifyClosed('ludo', room.code, reason);
+    events.emit('spectator:closed', { game: 'ludo', code: room.code, reason });
   }
 }
 

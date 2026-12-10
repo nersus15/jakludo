@@ -8,7 +8,7 @@ const quizStore = require('./store');
 const social = require('../social/store');
 const { INITIAL_HP, ATTACK_DAMAGE, getMonster, listMonsters, BOT_PROFILES } = require('./monsters');
 const { buildRoundQuestionPayload } = require('./questions');
-const adminSpectator = require('../admin/spectator');
+const events = require('../lib/events');
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 3;
@@ -327,9 +327,11 @@ function emitRoomState(room) {
       }
     }
   }
-  if (adminSpectator.hasWatchers('quiz', room.code)) {
-    adminSpectator.notifyState('quiz', room.code, serializeRoomForAdmin(room));
-  }
+  events.emit('spectator:state', {
+    game: 'quiz',
+    code: room.code,
+    getState: () => serializeRoomForAdmin(room)
+  });
 }
 
 function buildPlayerEntry(user, socketId, slot, preferredMonsterId = null) {
@@ -1580,7 +1582,7 @@ function finishMatch(room, endReason = 'knockout', forcedWinnerUserId = null) {
 function closeAndDeleteRoom(room, reason = 'Room Monster Quiz telah ditutup.') {
   if (!room) return;
   clearRoomTimers(room);
-  adminSpectator.notifyClosed('quiz', room.code, reason);
+  events.emit('spectator:closed', { game: 'quiz', code: room.code, reason });
   for (const p of room.players) {
     clearPlayerDisconnectTimer(p);
     if (userRoomMap.get(p.userId) === room.code) {
@@ -1743,7 +1745,7 @@ function sendReaction(socket, payload = {}) {
     emoji
   };
   emitToRoom(room, 'room:reaction', reactionPayload);
-  adminSpectator.notifyReaction('quiz', room.code, reactionPayload);
+  events.emit('spectator:reaction', { game: 'quiz', code: room.code, reaction: reactionPayload });
   return { ok: true };
 }
 
@@ -1792,7 +1794,7 @@ function sendChat(socket, payload = {}) {
   room.chats.push(chatMsg);
   if (room.chats.length > MAX_QUIZ_CHATS) room.chats.shift();
   emitToRoom(room, 'quiz:chat_message', chatMsg);
-  adminSpectator.notifyChat('quiz', room.code, chatMsg);
+  events.emit('spectator:chat', { game: 'quiz', code: room.code, message: chatMsg });
   return { ok: true, message: chatMsg };
 }
 

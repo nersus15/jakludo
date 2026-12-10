@@ -13,6 +13,7 @@ const snakesStore = require('../snakes/store');
 const echoRaceEngine = require('../echo/raceEngine');
 const adminSpectator = require('../admin/spectator');
 const feedbackStore = require('../feedback/store');
+const events = require('../lib/events');
 const { createLimiter } = require('../lib/limiter');
 const { EMOJIS, MAX_CHATS } = require('../game/config');
 
@@ -446,7 +447,7 @@ function registerSocketHandlers(io) {
         emoji
       };
       io.to(r.code).emit('room:reaction', reactionPayload);
-      adminSpectator.notifyReaction('ludo', r.code, reactionPayload);
+      events.emit('spectator:reaction', { game: 'ludo', code: r.code, reaction: reactionPayload });
     });
 
     on(socket, 'room:chat', ({ text, replyToId }) => {
@@ -487,7 +488,7 @@ function registerSocketHandlers(io) {
       r.chats.push(chatMsg);
       if (r.chats.length > MAX_CHATS) r.chats.shift();
       io.to(r.code).emit('room:chat_message', chatMsg);
-      adminSpectator.notifyChat('ludo', r.code, chatMsg);
+      events.emit('spectator:chat', { game: 'ludo', code: r.code, message: chatMsg });
       store.markRoomDirty(r);
     });
 

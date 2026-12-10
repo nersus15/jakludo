@@ -38,7 +38,7 @@ function loadRooms() {
   return result;
 }
 
-// Dipakai impor state lokal (SQLite / JSON lama) di db.js
+// Dipakai impor state lokal (SQLite / JSON lama) di bootstrap/state.js
 function putRoomInState(code, row) {
   rooms.set(code, row);
 }

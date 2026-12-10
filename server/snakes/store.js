@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const db = require('../db');
+const usersApi = () => require('../modules/users');
 const coreDb = require('../core/db');
 const leaderboard = require('../modules/leaderboard');
 const { GAME_ID, HUMAN_WIN_REWARD_COINS } = require('./config');
@@ -350,7 +350,7 @@ function recordCompletedMatch(room) {
 
 function getPlayerStats(userId) {
   if (!userId) return null;
-  const user = db.getUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) return null;
 
   let humanMatches = 0;
@@ -458,8 +458,8 @@ function getSortedLeaderboardEntries() {
   const rows = [];
   for (const agg of map.values()) {
     if (agg.totalMatches <= 0) continue;
-    const u = db.getUserById(agg.userId);
-    if (!u || String(u.id).startsWith('bot_') || db.isUserAdmin(u)) continue;
+    const u = usersApi().findUserById(agg.userId);
+    if (!u || String(u.id).startsWith('bot_') || usersApi().isUserAdmin(u)) continue;
     const winRate = Math.round((agg.wins / agg.totalMatches) * 100);
     const avgDuration = Math.round(agg.totalDuration / agg.totalMatches);
     rows.push({

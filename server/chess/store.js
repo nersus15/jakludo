@@ -2,7 +2,7 @@
 // Mendukung PostgreSQL (transaksional via coreDb.execPgTransaction) dan fallback JSON lokal untuk pengujian.
 const fs = require('fs');
 const path = require('path');
-const db = require('../db');
+const usersApi = () => require('../modules/users');
 const coreDb = require('../core/db');
 const leaderboard = require('../modules/leaderboard');
 const { isBotUserId, getBotProfile } = require('./bot');
@@ -12,7 +12,7 @@ function resolveUserOrBot(userId, fallbackRating = DEFAULT_RATING) {
   if (isBotUserId(userId)) {
     return getBotProfile(userId, fallbackRating);
   }
-  return db.getUserById(userId);
+  return usersApi().findUserById(userId);
 }
 
 const LOCAL_CHESS_FILE = path.join(coreDb.DATA_DIR, 'jakludo-chess.json');
@@ -327,7 +327,7 @@ function getPlayerProfile(userId) {
       isBot: true
     };
   }
-  const user = db.getUserById(userId);
+  const user = usersApi().findUserById(userId);
   const prof = state.profiles.get(userId) || {
     userId,
     rating: DEFAULT_RATING,
@@ -366,8 +366,8 @@ function getSortedLeaderboardEntries() {
   const rows = [];
   for (const prof of state.profiles.values()) {
     if (prof.totalGames <= 0 && prof.rating === DEFAULT_RATING) continue;
-    const u = db.getUserById(prof.userId);
-    if (!u || db.isUserAdmin(u)) continue;
+    const u = usersApi().findUserById(prof.userId);
+    if (!u || usersApi().isUserAdmin(u)) continue;
     const winRate = prof.totalGames > 0 ? Math.round((prof.wins / prof.totalGames) * 100) : 0;
     rows.push({
       userId: prof.userId,

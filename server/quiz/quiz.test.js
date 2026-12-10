@@ -12,7 +12,10 @@ process.env.NODE_ENV = 'test';
 
 const { io: ioClient } = require('socket.io-client');
 const { server, shutdown } = require('../index');
-const db = require('../db');
+const bootstrap = require('../bootstrap/state');
+bootstrap.initLocal();
+const usersApi = () => require('../modules/users');
+const leaderboardApi = () => require('../modules/leaderboard');
 const quizEngine = require('./engine');
 const { SEED_QUESTIONS, buildRoundQuestionPayload } = require('./questions');
 const { MONSTERS: QUIZ_MONSTERS, INITIAL_HP, ATTACK_DAMAGE } = require('./monsters');
@@ -376,7 +379,7 @@ test('Skenario 5, 6, 7, 8, 9, 10, 13, 15, 16: Full realtime match, soal identik,
   assert.equal(finalP2.currentHp, 0);
 
   // Skenario 16: Isolasi data & statistik antara Ludo dan Monster Quiz Battle
-  const ludoBoard = await db.getLeaderboard();
+  const ludoBoard = await leaderboardApi().getLeaderboard();
   const ludoP1 = ludoBoard.find(u => u.id === u1.user.id);
   assert.equal(ludoP1 ? ludoP1.wins : 0, 0, 'Kemenangan Monster Quiz tidak boleh menambah wins Ludo');
 
@@ -568,7 +571,7 @@ test('Menang karena lawan keluar (forfeit) di 1 vs 1 tidak memberi poin', async 
   await emitAck(s2, 'quiz:player:ready', { token: u2.token, code, ready: true });
   await startedP;
 
-  const pointsBefore = db.getUserById(u1.user.id) && db.sanitizeUser(db.getUserById(u1.user.id)).points;
+  const pointsBefore = usersApi().findUserById(u1.user.id) && usersApi().sanitizeUser(usersApi().findUserById(u1.user.id)).points;
   const finishedP = once(s1, 'game.finished');
   await emitAck(s2, 'quiz:room:leave', { token: u2.token, code });
   const finished = await finishedP;
@@ -577,7 +580,7 @@ test('Menang karena lawan keluar (forfeit) di 1 vs 1 tidak memberi poin', async 
   assert.equal(finished.winnerUserId, u1.user.id);
   assert.equal(finished.rewardPoints, 0);
   assert.equal(finished.winnerReward, null);
-  assert.equal(db.sanitizeUser(db.getUserById(u1.user.id)).points, pointsBefore);
+  assert.equal(usersApi().sanitizeUser(usersApi().findUserById(u1.user.id)).points, pointsBefore);
 });
 
 test('Aturan poin bersama: minimal 2 pemain asli dan bukan forfeit', () => {

@@ -106,13 +106,13 @@ const purchaseLocks = new Map();
 
 let userLookup = null;
 
-// Dipanggil sekali oleh db.js saat penyusunan
+// Dipanggil sekali oleh bootstrap/state.js saat penyusunan
 function bindUsers(deps) {
   userLookup = deps;
 }
 
 function users() {
-  if (!userLookup) throw new Error('modules/shop: bindUsers belum dipanggil (muat db.js lebih dulu)');
+  if (!userLookup) throw new Error('modules/shop: bindUsers belum dipanggil (muat bootstrap/state.js lebih dulu)');
   return userLookup;
 }
 

@@ -13,7 +13,9 @@ process.env.EMAIL_DRIVER = 'memory';
 process.env.EMAIL_QUEUE_POLL_MS = '40';
 process.env.EMAIL_QUEUE_BASE_BACKOFF_MS = '25';
 
-const db = require('../db');
+const bootstrap = require('../bootstrap/state');
+bootstrap.initLocal();
+const authApi = () => require('../modules/auth');
 const templates = require('./templates');
 const transport = require('./transport');
 const emailQueue = require('./queue');
@@ -211,13 +213,13 @@ test('resendAllFailed, cancelJob, deleteJob, dan kontrol pause/resume worker', a
 test('notifyFriendRequest dan notifyFriendAccepted membaca data user di db dan aman saat tanpa email', async () => {
   emailQueue.resetForTests();
 
-  const uReq = await db.registerUser({
+  const uReq = await authApi().registerUser({
     username: 'req_mail_1',
     email: 'req1@playgo.test',
     password: 'Password#123',
     name: 'Requester One'
   });
-  const uTgt = await db.registerUser({
+  const uTgt = await authApi().registerUser({
     username: 'tgt_mail_1',
     email: 'tgt1@playgo.test',
     password: 'Password#123',
@@ -256,19 +258,19 @@ test('backfillPendingFriendRequests mengantrekan request lama yang pending saja 
   const socialStore = require('../social/store');
   emailQueue.resetForTests();
 
-  const uA = await db.registerUser({
+  const uA = await authApi().registerUser({
     username: 'bf_sender',
     email: 'bf_sender@playgo.test',
     password: 'Password#123',
     name: 'Backfill Sender'
   });
-  const uB = await db.registerUser({
+  const uB = await authApi().registerUser({
     username: 'bf_target_pending',
     email: 'bf_target@playgo.test',
     password: 'Password#123',
     name: 'Backfill Target'
   });
-  const uC = await db.registerUser({
+  const uC = await authApi().registerUser({
     username: 'bf_accepted_user',
     email: 'bf_accepted@playgo.test',
     password: 'Password#123',
@@ -301,7 +303,7 @@ test('backfillPendingFriendRequests mengantrekan request lama yang pending saja 
 
   // Bila job tersebut sempat gagal lalu dipanggil backfill lagi, tetap tidak menggandakan job (pakai manual resend di CMS)
   socialStore.acceptFriend(uB.user.id, uA.user.id);
-  const uD = await db.registerUser({
+  const uD = await authApi().registerUser({
     username: 'bf_failed_target',
     email: 'bf_failed@playgo.test',
     password: 'Password#123',
@@ -427,19 +429,19 @@ test('enqueueWeeklyRewardsBlast melakukan filter opt-out/duplikat, header RFC 80
   emailQueue.resetForTests();
   emailUnsubscribe.resetForTests();
 
-  await db.registerUser({
+  await authApi().registerUser({
     username: 'blast_p1',
     email: 'blast_p1@playgo.test',
     password: 'Password#123',
     name: 'Blast Player One'
   });
-  await db.registerUser({
+  await authApi().registerUser({
     username: 'blast_p2',
     email: 'blast_p2@playgo.test',
     password: 'Password#123',
     name: 'Blast Player Two'
   });
-  await db.registerUser({
+  await authApi().registerUser({
     username: 'blast_opted_out',
     email: 'blast_opted_out@playgo.test',
     password: 'Password#123',
@@ -562,14 +564,14 @@ test('template feedback_request_campaign dan enqueueFeedbackRequestBlast menduku
   assert.ok(rendered.html.includes('https://playgo.devgate.my.id/?feedback=1'));
   assert.ok(rendered.text.includes('https://playgo.devgate.my.id/?feedback=1'));
 
-  const regAlready = await db.registerUser({
+  const regAlready = await authApi().registerUser({
     username: 'fb_done',
     email: 'fb_done@playgo.test',
     password: 'Password#123',
     name: 'Sudah Isi'
   });
   const uAlready = regAlready.user;
-  const regFresh = await db.registerUser({
+  const regFresh = await authApi().registerUser({
     username: 'fb_fresh',
     email: 'fb_fresh@playgo.test',
     password: 'Password#123',

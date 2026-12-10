@@ -6,14 +6,14 @@
 const repo = require('./repository');
 
 module.exports = {
-  // Penyusunan (db.js): data user disuntik sekali dan potongan state didaftarkan ke core/db
+  // Penyusunan (bootstrap/state.js): data user disuntik sekali dan potongan state didaftarkan ke core/db
   bindUsers: repo.bindUsers,
   stateSlice: repo.stateSlice,
 
   STARTER_POINTS: repo.STARTER_POINTS,
   rankPoints: repo.rankPoints,
 
-  // Baris leaderboard di memori (dipakai db.js untuk pengguna)
+  // Baris leaderboard di memori (dipakai bootstrap/state.js untuk pengguna)
   getEntry: repo.getEntry,
   putEntry: repo.putEntry,
   deleteEntry: repo.deleteEntry,

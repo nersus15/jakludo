@@ -1,6 +1,6 @@
 // Repository leaderboard: tabel leaderboard (termasuk Coins di kolom points), statistik pertandingan,
 // dan peringkat. Data user (findUserById, sanitizeUser, isUserAdmin, resolveUserRole) disuntik sekali
-// lewat bindUsers oleh db.js, supaya modul ini tidak mengimpor db.js atau modules/users.
+// lewat bindUsers oleh bootstrap/state.js, supaya modul ini tidak mengimpor bootstrap/state.js atau modules/users.
 'use strict';
 
 const { execPg, execPgTransaction, persistLocalFallback, getPool, flush } = require('../../core/db');
@@ -28,13 +28,13 @@ const entries = new Map(); // userId -> { userId, username, name, avatar, wins, 
 
 let userLookup = null;
 
-// Dipanggil sekali oleh db.js saat penyusunan. Tanpa ini fungsi yang butuh data user gagal.
+// Dipanggil sekali oleh bootstrap/state.js saat penyusunan. Tanpa ini fungsi yang butuh data user gagal.
 function bindUsers(deps) {
   userLookup = deps;
 }
 
 function users() {
-  if (!userLookup) throw new Error('modules/leaderboard: bindUsers belum dipanggil (muat db.js lebih dulu)');
+  if (!userLookup) throw new Error('modules/leaderboard: bindUsers belum dipanggil (muat bootstrap/state.js lebih dulu)');
   return userLookup;
 }
 

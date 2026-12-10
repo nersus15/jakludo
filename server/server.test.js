@@ -12,7 +12,12 @@ process.env.REGISTER_RATE_LIMIT = '200';
 
 const { io: ioClient } = require('socket.io-client');
 const { server, rooms, shutdown } = require('./index');
-const db = require('./db');
+const bootstrap = require('./bootstrap/state');
+bootstrap.initLocal();
+const usersApi = () => require('./modules/users');
+const authApi = () => require('./modules/auth');
+const leaderboardApi = () => require('./modules/leaderboard');
+const coreDb = require('./core/db');
 
 let url;
 const clients = [];
@@ -157,13 +162,13 @@ test('menang melawan bot tidak memberi poin; hanya akun terdaftar yang dicatat',
   const u1 = await register('pemain_satu');
   const u2 = await register('pemain_dua');
   assert.equal(u1.success, true);
-  const before = db.getLeaderboard().find(e => e.userId === u1.user.id).points;
+  const before = leaderboardApi().getLeaderboard().find(e => e.userId === u1.user.id).points;
 
-  db.recordMatchResult({ winnerPlayerId: 'p1', players: [{ id: 'p1', userId: u1.user.id }, { id: 'bot', isBot: true }] });
-  assert.equal(db.getLeaderboard().find(e => e.userId === u1.user.id).points, before);
+  leaderboardApi().recordMatchResult({ winnerPlayerId: 'p1', players: [{ id: 'p1', userId: u1.user.id }, { id: 'bot', isBot: true }] });
+  assert.equal(leaderboardApi().getLeaderboard().find(e => e.userId === u1.user.id).points, before);
 
-  db.recordMatchResult({ winnerPlayerId: 'p1', players: [{ id: 'p1', userId: u1.user.id }, { id: 'p2', userId: u2.user.id }, { id: 'g', name: 'tamu' }] });
-  const board = db.getLeaderboard();
+  leaderboardApi().recordMatchResult({ winnerPlayerId: 'p1', players: [{ id: 'p1', userId: u1.user.id }, { id: 'p2', userId: u2.user.id }, { id: 'g', name: 'tamu' }] });
+  const board = leaderboardApi().getLeaderboard();
   assert.equal(board.find(e => e.userId === u1.user.id).points, before + 30 + 5, 'peringkat 1 + bonus harian pertama');
   assert.ok(!board.some(e => e.username === 'tamu'));
 });
@@ -294,10 +299,14 @@ test('data JSON lama dipindahkan saat pertama kali start', () => {
   fs.writeFileSync(path.join(dir, 'leaderboard.json'), JSON.stringify([{ userId: 'u1', username: 'lama', name: 'Lama', wins: 3, matchesPlayed: 4, points: 90, authType: 'password' }]));
 
   const { spawnSync } = require('child_process');
-  const script = `const db = require('./server/db');
-    const u = db.getUserByToken('tok123');
-    console.log(JSON.stringify({ name: u && u.name, inv: u && u.inventory, entry: db.getLeaderboard().find(e => e.userId === 'u1') }));
-    db.close();`;
+  const script = `const bootstrap = require('./server/bootstrap/state');
+    bootstrap.initLocal();
+    const auth = require('./server/modules/auth');
+    const leaderboard = require('./server/modules/leaderboard');
+    const coreDb = require('./server/core/db');
+    const u = auth.getUserByToken('tok123');
+    console.log(JSON.stringify({ name: u && u.name, inv: u && u.inventory, entry: leaderboard.getLeaderboard().find(e => e.userId === 'u1') }));
+    coreDb.close();`;
   const r = spawnSync(process.execPath, ['-e', script], {
     cwd: path.join(__dirname, '..'), env: { ...process.env, JAKLUDO_DATA_DIR: dir, DATABASE_URL: '' }, encoding: 'utf8'
   });
@@ -314,7 +323,7 @@ test('file JSON lama yang rusak menghentikan migrasi tanpa menghapus data', () =
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jakludo-corrupt-'));
   fs.writeFileSync(path.join(dir, 'users.json'), '[{"id": "u1", ');
   const { spawnSync } = require('child_process');
-  const r = spawnSync(process.execPath, ['-e', "require('./server/db')"], {
+  const r = spawnSync(process.execPath, ['-e', "require('./server/bootstrap/state').initLocal()"], {
     cwd: path.join(__dirname, '..'), env: { ...process.env, JAKLUDO_DATA_DIR: dir }, encoding: 'utf8'
   });
   assert.notEqual(r.status, 0);
@@ -469,38 +478,38 @@ test('pemain diberi tahu saat room ditutup karena semua pemain manusia OUT', asy
 
 test('poin akhir mengikuti peringkat dan jumlah pemain', async () => {
   const users = [await register('rank_satu'), await register('rank_dua'), await register('rank_tiga'), await register('rank_empat')];
-  const pts = u => db.getLeaderboard().find(e => e.userId === u.user.id).points;
+  const pts = u => leaderboardApi().getLeaderboard().find(e => e.userId === u.user.id).points;
   const before = users.map(pts);
   const players = users.map((u, i) => ({ id: 'r' + i, userId: u.user.id }));
 
-  db.recordMatchResult({ winnerPlayerId: 'r2', players, ranking: ['r2', 'r0', 'r3', 'r1'] });
+  leaderboardApi().recordMatchResult({ winnerPlayerId: 'r2', players, ranking: ['r2', 'r0', 'r3', 'r1'] });
   // Termasuk bonus harian +5 karena ini permainan pertama mereka hari ini
   assert.deepEqual(users.map((u, i) => pts(u) - before[i]), [25, 10, 35, 20]);
 
   // Dua pemain: yang kalah hanya dapat 5 (bonus harian sudah diambil)
   const mid = users.map(pts);
-  db.recordMatchResult({ winnerPlayerId: 'r0', players: players.slice(0, 2) });
+  leaderboardApi().recordMatchResult({ winnerPlayerId: 'r0', players: players.slice(0, 2) });
   assert.deepEqual([pts(users[0]) - mid[0], pts(users[1]) - mid[1]], [30, 5]);
 });
 
 test('bonus harian 5 poin hanya sekali per hari (WIB) dan tidak untuk pemain OUT', async () => {
   const a = await register('harian_a');
   const b = await register('harian_b');
-  const pts = u => db.getLeaderboard().find(e => e.userId === u.user.id).points;
+  const pts = u => leaderboardApi().getLeaderboard().find(e => e.userId === u.user.id).points;
   const day1 = Date.UTC(2030, 0, 1, 10, 0); // 1 Jan 17.00 WIB
   const players = [{ id: 'a', userId: a.user.id }, { id: 'b', userId: b.user.id, isOut: true }];
 
   const before = [pts(a), pts(b)];
-  const awards = db.recordMatchResult({ winnerPlayerId: 'a', players, now: day1 });
+  const awards = leaderboardApi().recordMatchResult({ winnerPlayerId: 'a', players, now: day1 });
   assert.deepEqual(awards, { a: { points: 30, dailyBonus: 5 }, b: { points: 5, dailyBonus: 0 } });
   assert.deepEqual([pts(a) - before[0], pts(b) - before[1]], [35, 5]);
 
   // Masih hari yang sama (23.30 WIB): tidak dapat bonus lagi
-  const again = db.recordMatchResult({ winnerPlayerId: 'a', players, now: day1 + 6.5 * 3600 * 1000 });
+  const again = leaderboardApi().recordMatchResult({ winnerPlayerId: 'a', players, now: day1 + 6.5 * 3600 * 1000 });
   assert.equal(again.a.dailyBonus, 0);
 
   // Lewat tengah malam WIB (00.30 WIB = 17.30 UTC hari sebelumnya): dapat bonus lagi
-  const nextDay = db.recordMatchResult({ winnerPlayerId: 'a', players, now: day1 + 7.5 * 3600 * 1000 });
+  const nextDay = leaderboardApi().recordMatchResult({ winnerPlayerId: 'a', players, now: day1 + 7.5 * 3600 * 1000 });
   assert.equal(nextDay.a.dailyBonus, 5);
 });
 
@@ -661,7 +670,7 @@ test('Google Auth: linking akun saat email Google cocok dengan akun terdaftar', 
   assert.equal(regRes.status, 200);
 
   // Set email pada akun tersebut di database
-  db.updateUserEmail(regBody.user.id, sharedEmail);
+  usersApi().updateUserEmail(regBody.user.id, sharedEmail);
 
   // Login via Google dengan email yang sama
   const googleId = 'gid_link_' + Date.now();
@@ -1600,7 +1609,7 @@ test('room:find_random fallback mengisi bot organik dengan nama, username, Ava S
 test('matchmaking JakLudo melawan bot organik tetap memberi Coins/Poin penuh saat selesai tanpa mencatat bot di leaderboard', async () => {
   const lobby = require('./modules/ludo/lobby');
   const u = await register(`cuan_${Date.now().toString(36).slice(-5)}`);
-  const before = db.getLeaderboard().find(e => e.userId === u.user.id).points;
+  const before = leaderboardApi().getLeaderboard().find(e => e.userId === u.user.id).points;
 
   const host = await connect();
   host.emit('room:create', { token: u.token });
@@ -1632,7 +1641,7 @@ test('matchmaking JakLudo melawan bot organik tetap memberi Coins/Poin penuh saa
   assert.equal(room.matchResult.awards[humanPlayer.id].points, 30);
   assert.equal(room.matchResult.awards[humanPlayer.id].dailyBonus, 5);
 
-  const board = db.getLeaderboard();
+  const board = leaderboardApi().getLeaderboard();
   const after = board.find(e => e.userId === u.user.id).points;
   assert.equal(after, before + 35);
   assert.equal(board.some(e => e.username === room.players[1].username), false);
@@ -1690,7 +1699,7 @@ async function registerWithSkin(prefix, skinId = null) {
   const uname = `${prefix}_${Date.now().toString(36).slice(-5)}_${Math.random().toString(36).slice(2, 5)}`;
   const auth = await register(uname);
   if (skinId) {
-    db.awardUserPoints(auth.user.id, 6000);
+    leaderboardApi().awardUserPoints(auth.user.id, 6000);
     await fetch(`${url}/api/economy/convert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
@@ -2220,7 +2229,7 @@ test('Fire Phoenix & Legendary Diamond menggabungkan seluruh skill, Diamond lebi
   const registerCombo = async (prefix, skinId) => {
     const uname = `${prefix}_${Date.now().toString(36).slice(-5)}_${Math.random().toString(36).slice(2, 5)}`;
     const auth = await register(uname);
-    db.awardUserPoints(auth.user.id, 10000);
+    leaderboardApi().awardUserPoints(auth.user.id, 10000);
     const convRes = await fetch(`${url}/api/economy/convert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },

@@ -11,7 +11,11 @@ process.env.NODE_ENV = 'test';
 
 const { io: ioClient } = require('socket.io-client');
 const { server, rooms, shutdown } = require('../../../index');
-const db = require('../../../db');
+const bootstrap = require('../../../bootstrap/state');
+bootstrap.initLocal();
+const usersApi = () => require('../../users');
+const leaderboardApi = () => require('../../leaderboard');
+const shopApi = () => require('..');
 const items = require('./index');
 
 let url;
@@ -95,7 +99,7 @@ test('Force Return yang dibeli bisa langsung dipakai tanpa harus menginjak lawan
   await wait(100);
   assert.equal(room.pawns[pb.id][0], 0, 'bidak lawan pulang ke markas');
   assert.equal(pa.items.forceReturn.owned, 0);
-  assert.equal(db.getUserItems(a.user.id).forceReturn || 0, 0, 'stok di database berkurang');
+  assert.equal(shopApi().getUserItems(a.user.id).forceReturn || 0, 0, 'stok di database berkurang');
   assert.equal(room.lastItemEvent.itemId, 'forceReturn');
   assert.deepEqual(room.lastItemEvent.fx, { color: pb.color, val: 12 }, 'posisi efek = petak sebelum dipulangkan');
   assert.equal(room.turn, 0, 'giliran tetap milik pemain yang memakai item');
@@ -129,7 +133,7 @@ test('item gratis dari pertandingan dipakai lebih dulu, item yang dibeli tetap t
   await wait(100);
   assert.equal(pa.items.forceReturn.earned, 0);
   assert.equal(pa.items.forceReturn.owned, 1);
-  assert.equal(db.getUserItems(a.user.id).forceReturn, 1);
+  assert.equal(shopApi().getUserItems(a.user.id).forceReturn, 1);
 });
 
 test('item aktif tidak bisa dipakai tanpa stok atau setelah melempar dadu', async () => {
@@ -193,7 +197,7 @@ test('Blackhole Shield otomatis mencegah bidak tersedot dan mengurangi stok', as
   await wait(3 * 220 + 500);
   assert.equal(room.pawns[pa.id][0], 5, 'bidak tidak tersedot');
   assert.equal(pa.items.blackholeShield.owned, 0);
-  assert.equal(db.getUserItems(a.user.id).blackholeShield || 0, 0);
+  assert.equal(shopApi().getUserItems(a.user.id).blackholeShield || 0, 0);
   assert.equal(room.lastItemEvent.itemId, 'blackholeShield');
   assert.deepEqual(room.lastItemEvent.fx, { color: pa.color, val: 5 }, 'efek perisai di petak Black Hole');
 });
@@ -205,7 +209,7 @@ test('poin tidak cukup menolak pembelian', async () => {
   const third = await buy(u.token, 'forceReturn');
   assert.equal(third.success, false);
   assert.match(third.error, /Poin tidak mencukupi/);
-  assert.equal(db.getUserItems(u.user.id).forceReturn, 2);
+  assert.equal(shopApi().getUserItems(u.user.id).forceReturn, 2);
 });
 
 test('poin tidak bisa ditambah lewat endpoint inject (sudah dihapus)', async () => {
@@ -356,7 +360,7 @@ test('admin menghapus item lewat endpoint: stok di room aktif ikut hilang tanpa 
     assert.equal(res.success, true);
     assert.equal(res.items.forceReturn, undefined, 'item terhapus dari akun');
     assert.equal(res.coins, 0);
-    assert.equal(db.getUserItems(a.user.id).forceReturn || 0, 0, 'cache server ikut berubah');
+    assert.equal(shopApi().getUserItems(a.user.id).forceReturn || 0, 0, 'cache server ikut berubah');
     assert.equal(pa.items.forceReturn.owned, 0, 'stok di room yang sedang berjalan ikut berubah');
 
     // Halaman pemain belum di-reload: mencoba memakai item tetap ditolak server
@@ -381,22 +385,22 @@ test('admin menghapus item lewat endpoint: stok di room aktif ikut hilang tanpa 
 
 test('batas pembelian item: maksimal 10 per item per bulan, pembelian ke-11 ditolak tanpa memotong Coins', async () => {
   const u = await register();
-  db.awardUserPoints(u.user.id, 5000);
-  for (let i = 1; i <= db.MONTHLY_ITEM_PURCHASE_LIMIT; i++) {
+  leaderboardApi().awardUserPoints(u.user.id, 5000);
+  for (let i = 1; i <= shopApi().MONTHLY_ITEM_PURCHASE_LIMIT; i++) {
     const res = await buy(u.token, 'blackholeShield');
     assert.equal(res.success, true, `pembelian ke-${i}: ${res.error}`);
     assert.equal(res.user.itemPurchasesThisMonth.blackholeShield, i);
   }
-  const coinsBefore = db.sanitizeUser(db.getUserById(u.user.id)).points;
+  const coinsBefore = usersApi().sanitizeUser(usersApi().findUserById(u.user.id)).points;
   const over = await buy(u.token, 'blackholeShield');
   assert.equal(over.success, false);
   assert.match(over.error, /Batas pembelian/);
-  assert.equal(db.sanitizeUser(db.getUserById(u.user.id)).points, coinsBefore, 'Coins tidak terpotong');
-  assert.equal(db.getUserItems(u.user.id).blackholeShield, db.MONTHLY_ITEM_PURCHASE_LIMIT, 'stok tidak bertambah');
+  assert.equal(usersApi().sanitizeUser(usersApi().findUserById(u.user.id)).points, coinsBefore, 'Coins tidak terpotong');
+  assert.equal(shopApi().getUserItems(u.user.id).blackholeShield, shopApi().MONTHLY_ITEM_PURCHASE_LIMIT, 'stok tidak bertambah');
 
   // Batas dihitung per item: item lain tetap bisa dibeli
   const other = await buy(u.token, 'forceReturn');
   assert.equal(other.success, true);
-  assert.equal(other.user.itemPurchaseLimit, db.MONTHLY_ITEM_PURCHASE_LIMIT);
+  assert.equal(other.user.itemPurchaseLimit, shopApi().MONTHLY_ITEM_PURCHASE_LIMIT);
 });
 

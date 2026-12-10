@@ -13,7 +13,9 @@ process.env.NODE_ENV = 'test';
 
 const { io: ioClient } = require('socket.io-client');
 const { server, rooms, shutdown } = require('../index');
-const db = require('../db');
+const bootstrap = require('../bootstrap/state');
+bootstrap.initLocal();
+const leaderboardApi = () => require('../modules/leaderboard');
 const storage = require('../core/lib/storage');
 const engine = require('../modules/ludo/engine');
 
@@ -262,8 +264,8 @@ test('match khusus grup hanya bisa diikuti anggota grup dan skor grup mengikuti 
   const inv = await apiFetch(p1.token, 'POST', `/api/groups/${group.id}/invites`, { username: p2.user.username });
   await apiFetch(p2.token, 'POST', `/api/group-invites/${inv.invite.id}/accept`);
 
-  const globalBeforeP1 = db.getLeaderboard().find(e => e.userId === p1.user.id).points;
-  const globalBeforeP2 = db.getLeaderboard().find(e => e.userId === p2.user.id).points;
+  const globalBeforeP1 = leaderboardApi().getLeaderboard().find(e => e.userId === p1.user.id).points;
+  const globalBeforeP2 = leaderboardApi().getLeaderboard().find(e => e.userId === p2.user.id).points;
 
   // Buat match khusus grup
   const s1 = await connect();
@@ -292,7 +294,7 @@ test('match khusus grup hanya bisa diikuti anggota grup dan skor grup mengikuti 
 
   // Poin sama dengan room biasa: P1 peringkat 1 dari 2 pemain (+30) dan P2 peringkat 2 (+5),
   // masing-masing ditambah bonus harian +5 karena ini pertandingan pertama mereka hari ini
-  const globalAfter = db.getLeaderboard();
+  const globalAfter = leaderboardApi().getLeaderboard();
   const p1Global = globalAfter.find(e => e.userId === p1.user.id);
   const p2Global = globalAfter.find(e => e.userId === p2.user.id);
   assert.equal(p1Global.wins, 1);

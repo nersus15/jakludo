@@ -3,7 +3,8 @@
 // evaluasi jawaban dan serangan (-10 HP), pencegahan event ganda, serta grace period disconnect 30 detik.
 const { canAwardPoints } = require('../modules/rewards');
 const crypto = require('crypto');
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const shop = require('../modules/shop');
 const leaderboard = require('../modules/leaderboard');
 const quizStore = require('./store');
@@ -390,7 +391,7 @@ function removeFromMatchmaking(userId) {
 function authenticateSocketUser(socket, payload = {}) {
   const token = payload?.token || payload?.authToken || socket?.data?.token || '';
   if (typeof token === 'string' && token) {
-    const user = db.getUserByToken(token);
+    const user = authApi().getUserByToken(token);
     if (user) {
       socket.data.userId = user.id;
       socket.data.token = token;
@@ -398,7 +399,7 @@ function authenticateSocketUser(socket, payload = {}) {
     }
   }
   if (socket?.data?.userId) {
-    return db.getUserById(socket.data.userId);
+    return usersApi().findUserById(socket.data.userId);
   }
   return null;
 }
@@ -670,7 +671,7 @@ function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
     clearMatchmakingTimer(otherUserId);
     clearMatchmakingTimer(user.id);
 
-    const otherUser = db.getUserById(otherUserId);
+    const otherUser = usersApi().findUserById(otherUserId);
     if (!otherUser) continue;
 
     const code = makeQuizRoomCode(existingLudoRooms);
@@ -1124,7 +1125,7 @@ function useHint(socket, payload = {}) {
 
   emitRoomState(room);
 
-  const updatedUser = db.sanitizeUser(db.getUserById(user.id));
+  const updatedUser = usersApi().sanitizeUser(usersApi().findUserById(user.id));
   return {
     ok: true,
     roundId: round.id,

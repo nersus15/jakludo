@@ -12,7 +12,10 @@ process.env.NODE_ENV = 'test';
 
 const { io: ioClient } = require('socket.io-client');
 const { server, shutdown } = require('../index');
-const db = require('../db');
+const bootstrap = require('../bootstrap/state');
+bootstrap.initLocal();
+const usersApi = () => require('../modules/users');
+const coreDb = require('../core/db');
 const snakesConfig = require('./config');
 const snakesRules = require('./rules');
 const snakesStore = require('./store');
@@ -283,7 +286,7 @@ test('3. Bot Identity & Behavior: transparent identity, user_id is null, no fake
     botActionDelayMaxMs: 90
   });
 
-  const usersCountBefore = db.getStatus().users;
+  const usersCountBefore = coreDb.getStatus().users;
 
   const botFallbackPromise = new Promise(resolve => {
     cBotTester.once('matchmaking.bot_fallback', data => resolve(data));
@@ -312,10 +315,10 @@ test('3. Bot Identity & Behavior: transparent identity, user_id is null, no fake
   assert.equal(botPlayer.avatar, null);
 
   // Verify no fake user was added to users store
-  const usersCountAfter = db.getStatus().users;
+  const usersCountAfter = coreDb.getStatus().users;
   assert.equal(usersCountAfter, usersCountBefore, 'Bot must NOT create a fake user account');
-  assert.equal(db.getUserById(botPlayer.id), null);
-  assert.equal(db.getUserById('default-bot'), null);
+  assert.equal(usersApi().findUserById(botPlayer.id), null);
+  assert.equal(usersApi().findUserById('default-bot'), null);
 
   // Wait for or trigger bot roll
   const botMovedPromise = new Promise((resolve, reject) => {

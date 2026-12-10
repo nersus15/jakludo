@@ -1,6 +1,9 @@
 // Route autentikasi: cek ketersediaan, daftar, masuk, verifikasi email, Google, dan sesi.
 
-const db = require('../../db');
+const users = require('../users');
+const accounts = require('./accounts');
+const emailVerification = require('./emailVerification');
+const sessions = require('./sessions');
 const economy = require('../../economy/store');
 const recaptcha = require('../../core/lib/recaptcha');
 const emailNotifications = require('../../email/notifications');
@@ -84,10 +87,10 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
     const payload = { success: true };
 
     if (hasUsername) {
-      const check = db.validateUsername(String(rawUsername));
+      const check = users.validateUsername(String(rawUsername));
       if (!check.valid) {
         payload.username = { valid: false, available: false, message: check.message };
-      } else if (db.findUserByUsername(check.cleanUsername)) {
+      } else if (users.findUserByUsername(check.cleanUsername)) {
         payload.username = { valid: true, available: false, message: 'Username sudah digunakan, silakan pilih username lain.' };
       } else {
         payload.username = { valid: true, available: true, message: 'Username tersedia.' };
@@ -95,10 +98,10 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
     }
 
     if (hasEmail) {
-      const check = db.validateEmail(String(rawEmail));
+      const check = users.validateEmail(String(rawEmail));
       if (!check.valid) {
         payload.email = { valid: false, available: false, message: check.message };
-      } else if (db.findUserByEmail(check.cleanEmail)) {
+      } else if (users.findUserByEmail(check.cleanEmail)) {
         payload.email = { valid: true, available: false, message: 'Email sudah terdaftar, silakan gunakan email lain.' };
       } else {
         payload.email = { valid: true, available: true, message: 'Email tersedia.' };
@@ -123,7 +126,7 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
       return res.status(400).json({ success: false, error: captchaRes.error });
     }
 
-    const result = await db.registerUser({ username, email, password, name, referralCode });
+    const result = await accounts.registerUser({ username, email, password, name, referralCode });
     if (result.error) return res.status(400).json({ success: false, error: result.error });
 
     if (result.requiresEmailVerification) {
@@ -136,7 +139,7 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
         success: true,
         requiresEmailVerification: true,
         email: result.user.email,
-        maskedEmail: db.maskEmail(result.user.email),
+        maskedEmail: emailVerification.maskEmail(result.user.email),
         message:
           'Akun berhasil dibuat! Kami telah mengirim tautan verifikasi ke email kamu. Silakan buka kotak masuk email untuk mengaktifkan akun PlayGo.',
         user: withKing(result.user)
@@ -166,7 +169,7 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
     }
 
     // Endpoint ini khusus untuk membuat akun admin; role selalu dipaksa 'admin'.
-    const created = await db.adminCreateUser({
+    const created = await users.adminCreateUser({
       username,
       password,
       name,
@@ -188,7 +191,7 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
       });
     }
 
-    const freshUser = db.sanitizeUser(db.findUserById(created.user.id));
+    const freshUser = users.sanitizeUser(users.findUserById(created.user.id));
 
     recordAdminAudit({
       adminUser: { id: null, username: `basic:${authInfo.authenticatedUser}` },
@@ -220,7 +223,7 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
       return res.status(400).json({ success: false, error: captchaRes.error });
     }
 
-    const result = await db.loginUser({ username, password });
+    const result = await accounts.loginUser({ username, password });
     if (result.error) {
       if (result.requiresEmailVerification) {
         return res.status(403).json({
@@ -252,7 +255,7 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
         return res.status(429).json({ success: false, error: 'Terlalu banyak percobaan verifikasi. Coba lagi sebentar.' });
       }
     }
-    const result = await db.verifyUserEmailByToken(req.body?.token);
+    const result = await emailVerification.verifyUserEmailByToken(req.body?.token);
     if (result.error) {
       return res.status(400).json({
         success: false,
@@ -279,7 +282,7 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
       }
     }
     const identifier = req.body?.email || req.body?.identifier || req.body?.username;
-    const result = await db.issueNewEmailVerificationToken(identifier);
+    const result = await emailVerification.issueNewEmailVerificationToken(identifier);
     if (result.error) {
       return res.status(400).json({ success: false, error: result.error });
     }
@@ -364,7 +367,7 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
       googleProfile = verified;
     }
 
-    const result = await db.loginOrRegisterGoogleUser({
+    const result = await accounts.loginOrRegisterGoogleUser({
       googleId: googleProfile.googleId,
       email: googleProfile.email,
       name: googleProfile.name,
@@ -385,14 +388,14 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
   }));
 
   api.post('/auth/logout', (req, res) => {
-    db.deleteSession(bearerToken(req));
+    sessions.deleteSession(bearerToken(req));
     res.json({ success: true });
   });
 
   api.get('/auth/me', (req, res) => {
     const user = requireUser(req, res, 'Unauthorized / Sesi telah kedaluwarsa.');
     if (!user) return;
-    res.json({ success: true, user: withKing(db.sanitizeUser(user)) });
+    res.json({ success: true, user: withKing(users.sanitizeUser(user)) });
   });
 }
 

@@ -12,7 +12,9 @@ process.env.JAKLUDO_DATA_DIR = dataDir;
 process.env.NODE_ENV = 'test';
 
 const { server, shutdown } = require('../index');
-const db = require('../db');
+const bootstrap = require('../bootstrap/state');
+bootstrap.initLocal();
+const usersApi = () => require('../modules/users');
 const coreDb = require('../core/db');
 
 let url = '';
@@ -42,7 +44,7 @@ async function registerUser(username, isAdmin = false) {
   const data = await res.json();
   assert.equal(res.status, 200, `Registrasi ${username} gagal: ${JSON.stringify(data)}`);
   if (isAdmin && data.user?.id) {
-    await db.setUserRole(data.user.id, 'admin');
+    await usersApi().setUserRole(data.user.id, 'admin');
   }
   return data;
 }

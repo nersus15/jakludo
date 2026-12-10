@@ -37,10 +37,7 @@ const coreDb = require('../core/db');
 const leaderboard = require('../modules/leaderboard');
 const shop = require('../modules/shop');
 
-function getDb() {
-  return require('../db');
-}
-
+const usersApi = () => require('../modules/users');
 function getPool() {
   return typeof coreDb.getPool === 'function' ? coreDb.getPool() : null;
 }
@@ -1670,8 +1667,7 @@ async function advanceWeeklyStreak({ user, campaign, config, cycle, progress, no
 }
 
 async function claimDailyRoulette({ userId, idempotencyKey = null, nowMs = Date.now(), rngIntFn = null }) {
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   const cleanKey = idempotencyKey ? `wr_spin:${userId}:${String(idempotencyKey).slice(0, 100)}` : null;
@@ -1685,7 +1681,7 @@ async function claimDailyRoulette({ userId, idempotencyKey = null, nowMs = Date.
         claim: existingClaim,
         streakClaims: [],
         status: getPlayerStatus(userId, { nowMs }),
-        user: db.sanitizeUser(db.findUserById(userId))
+        user: usersApi().sanitizeUser(usersApi().findUserById(userId))
       };
     }
 
@@ -1775,14 +1771,13 @@ async function claimDailyRoulette({ userId, idempotencyKey = null, nowMs = Date.
       claim,
       streakClaims,
       status: getPlayerStatus(userId, { nowMs }),
-      user: db.sanitizeUser(db.findUserById(userId))
+      user: usersApi().sanitizeUser(usersApi().findUserById(userId))
     };
   });
 }
 
 async function claimWeeklyStreakDay({ userId, idempotencyKey = null, nowMs = Date.now() }) {
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   const cleanKey = idempotencyKey ? `wr_streak:${userId}:${String(idempotencyKey).slice(0, 100)}` : null;
@@ -1794,7 +1789,7 @@ async function claimWeeklyStreakDay({ userId, idempotencyKey = null, nowMs = Dat
         idempotentReplay: true,
         claim: state.claimsByIdempotencyKey.get(cleanKey),
         status: getPlayerStatus(userId, { nowMs }),
-        user: db.sanitizeUser(db.findUserById(userId))
+        user: usersApi().sanitizeUser(usersApi().findUserById(userId))
       };
     }
 
@@ -1841,14 +1836,13 @@ async function claimWeeklyStreakDay({ userId, idempotencyKey = null, nowMs = Dat
       idempotentReplay: false,
       claims,
       status: getPlayerStatus(userId, { nowMs }),
-      user: db.sanitizeUser(db.findUserById(userId))
+      user: usersApi().sanitizeUser(usersApi().findUserById(userId))
     };
   });
 }
 
 async function openMysteryBox({ userId, boxId = 'weekly_mystery_box', idempotencyKey = null, nowMs = Date.now(), rngIntFn = null }) {
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   const cleanBoxId = String(boxId || 'weekly_mystery_box').trim();
@@ -1861,7 +1855,7 @@ async function openMysteryBox({ userId, boxId = 'weekly_mystery_box', idempotenc
         idempotentReplay: true,
         claim: state.claimsByIdempotencyKey.get(cleanKey),
         status: getPlayerStatus(userId, { nowMs }),
-        user: db.sanitizeUser(db.findUserById(userId))
+        user: usersApi().sanitizeUser(usersApi().findUserById(userId))
       };
     }
 
@@ -1953,7 +1947,7 @@ async function openMysteryBox({ userId, boxId = 'weekly_mystery_box', idempotenc
       boxId: box.id,
       claim,
       status: getPlayerStatus(userId, { nowMs }),
-      user: db.sanitizeUser(db.findUserById(userId))
+      user: usersApi().sanitizeUser(usersApi().findUserById(userId))
     };
   });
 }
@@ -1998,7 +1992,6 @@ function simulateCampaignMysteryBox({ campaignId, boxId = 'weekly_mystery_box', 
 }
 
 function getAnalytics({ campaignId = '', from = '', to = '', nowMs = Date.now() } = {}) {
-  const db = getDb();
   const fromMs = from ? Date.parse(from) : null;
   const toMs = to ? Date.parse(to) : null;
 
@@ -2012,7 +2005,7 @@ function getAnalytics({ campaignId = '', from = '', to = '', nowMs = Date.now() 
 
   const tz = state.settings.defaultTimezone || 'Asia/Jakarta';
   const todayKey = getEffectiveDateKey(nowMs, tz, '00:00');
-  const totalUsersCount = typeof db.listAllUsers === 'function' ? db.listAllUsers().length : 0;
+  const totalUsersCount = typeof usersApi().listAllUsers === 'function' ? usersApi().listAllUsers().length : 0;
 
   const participantIds = new Set();
   const dauIds = new Set();

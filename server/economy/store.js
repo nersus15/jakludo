@@ -189,10 +189,7 @@ const orderLocks = new Map();
 const leaderboard = require('../modules/leaderboard');
 const coreDb = require('../core/db');
 
-function getDb() {
-  return require('../db');
-}
-
+const usersApi = () => require('../modules/users');
 function getPool() {
   return coreDb.getPool();
 }
@@ -326,9 +323,8 @@ async function hydrateFromPostgres() {
 
   try {
     const userRoleRes = await pool.query('SELECT id, role FROM users');
-    const db = getDb();
     for (const r of userRoleRes.rows || []) {
-      db.syncUserRoleInState(r.id, r.role);
+      usersApi().syncUserRoleInState(r.id, r.role);
     }
 
     const settingsRes = await pool.query('SELECT * FROM economy_settings WHERE id = 1');
@@ -718,8 +714,7 @@ function listPaymentOrdersForUser(userId, { limit = 30 } = {}) {
 // ==========================================
 
 function validateConversionInput(userId, diamonds) {
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   const settings = state.settings;
@@ -746,11 +741,11 @@ function validateConversionInput(userId, diamonds) {
     );
   }
 
-  return { db, user, settings, parsedDiamonds };
+  return { user, settings, parsedDiamonds };
 }
 
 async function convertCoinsToDiamonds({ userId, diamonds, idempotencyKey = null }) {
-  const { db, user, settings, parsedDiamonds } = validateConversionInput(userId, diamonds);
+  const { user, settings, parsedDiamonds } = validateConversionInput(userId, diamonds);
   const cleanKey = idempotencyKey ? `conv:${userId}:${String(idempotencyKey).slice(0, 100)}` : null;
 
   return withUserLock(userId, async () => {
@@ -763,7 +758,7 @@ async function convertCoinsToDiamonds({ userId, diamonds, idempotencyKey = null 
         conversion: state.coinConversions.find(c => c.idempotencyKey === cleanKey) || null,
         transaction: existingTx,
         wallet: formatWalletResponse(userId),
-        user: db.sanitizeUser(db.findUserById(userId))
+        user: usersApi().sanitizeUser(usersApi().findUserById(userId))
       };
     }
 
@@ -900,13 +895,13 @@ async function convertCoinsToDiamonds({ userId, diamonds, idempotencyKey = null 
       conversion: convRecord,
       transaction: tx,
       wallet: formatWalletResponse(userId),
-      user: db.sanitizeUser(db.findUserById(userId))
+      user: usersApi().sanitizeUser(usersApi().findUserById(userId))
     };
   });
 }
 
 async function convertDiamondsToCoins({ userId, diamonds, idempotencyKey = null }) {
-  const { db, user, settings, parsedDiamonds } = validateConversionInput(userId, diamonds);
+  const { user, settings, parsedDiamonds } = validateConversionInput(userId, diamonds);
   const cleanKey = idempotencyKey ? `conv_d2c:${userId}:${String(idempotencyKey).slice(0, 100)}` : null;
 
   return withUserLock(userId, async () => {
@@ -919,7 +914,7 @@ async function convertDiamondsToCoins({ userId, diamonds, idempotencyKey = null 
         conversion: state.coinConversions.find(c => c.idempotencyKey === cleanKey) || null,
         transaction: existingTx,
         wallet: formatWalletResponse(userId),
-        user: db.sanitizeUser(db.findUserById(userId))
+        user: usersApi().sanitizeUser(usersApi().findUserById(userId))
       };
     }
 
@@ -1058,7 +1053,7 @@ async function convertDiamondsToCoins({ userId, diamonds, idempotencyKey = null 
       conversion: convRecord,
       transaction: tx,
       wallet: formatWalletResponse(userId),
-      user: db.sanitizeUser(db.findUserById(userId))
+      user: usersApi().sanitizeUser(usersApi().findUserById(userId))
     };
   });
 }
@@ -1078,8 +1073,7 @@ function listDiamondPackages({ includeInactive = false } = {}) {
 }
 
 async function createDiamondTopupOrder({ userId, packageId, paymentMethod = '', host = '' }) {
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   const pkg = state.packages.get(packageId);
@@ -1630,11 +1624,10 @@ async function handleDuitkuDiamondCallback(payload, headers = {}) {
 }
 
 async function getAndVerifyOrderStatus({ orderId, requesterUser }) {
-  const db = getDb();
   const order = state.paymentOrders.get(orderId);
   if (!order) throw makeError(404, 'Order top-up tidak ditemukan.');
 
-  const isAdmin = db.isUserAdmin(requesterUser);
+  const isAdmin = usersApi().isUserAdmin(requesterUser);
   if (!isAdmin && order.userId !== requesterUser.id) {
     throw makeError(403, 'Kamu tidak memiliki akses ke order pembayaran ini.');
   }
@@ -1769,8 +1762,7 @@ function isUserInActiveLudoMatch(userId) {
 }
 
 async function purchaseLudoSkin({ userId, skinId, idempotencyKey = null }) {
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   const skin = state.skins.get(skinId);
@@ -1789,7 +1781,7 @@ async function purchaseLudoSkin({ userId, skinId, idempotencyKey = null }) {
         transaction: state.idempotencyIndex.get(cleanKey),
         wallet: formatWalletResponse(userId),
         inventory: getUserSkinInventory(userId),
-        user: db.sanitizeUser(db.findUserById(userId))
+        user: usersApi().sanitizeUser(usersApi().findUserById(userId))
       };
     }
 
@@ -1914,14 +1906,13 @@ async function purchaseLudoSkin({ userId, skinId, idempotencyKey = null }) {
       transaction: tx,
       wallet: formatWalletResponse(userId),
       inventory: getUserSkinInventory(userId),
-      user: db.sanitizeUser(db.findUserById(userId))
+      user: usersApi().sanitizeUser(usersApi().findUserById(userId))
     };
   });
 }
 
 async function equipLudoSkin({ userId, skinId = null }) {
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   const targetId = !skinId || skinId === 'default' || skinId === 'none' ? null : String(skinId);
@@ -1964,7 +1955,7 @@ async function equipLudoSkin({ userId, skinId = null }) {
       equippedSkinId: targetId,
       equippedSkin: getEquippedSkinSync(userId),
       inventory: getUserSkinInventory(userId),
-      user: db.sanitizeUser(db.findUserById(userId))
+      user: usersApi().sanitizeUser(usersApi().findUserById(userId))
     };
   });
 }
@@ -2172,8 +2163,7 @@ async function upsertLudoSkin(input) {
 }
 
 async function adminAdjustDiamonds({ targetUserId, amount, reason, txType = 'ADMIN_ADJUSTMENT', adminUser }) {
-  const db = getDb();
-  const targetUser = db.findUserById(targetUserId) || db.findUserByUsername(targetUserId);
+  const targetUser = usersApi().findUserById(targetUserId) || usersApi().findUserByUsername(targetUserId);
   if (!targetUser) throw makeError(404, 'Pemain tujuan tidak ditemukan.');
 
   const delta = Number(amount);
@@ -2265,7 +2255,6 @@ async function adminAdjustDiamonds({ targetUserId, amount, reason, txType = 'ADM
 }
 
 function getAdminOverview({ limit = 50, txType = '' } = {}) {
-  const db = getDb();
   const safeLimit = Math.min(200, Math.max(1, Number(limit) || 50));
 
   const orders = Array.from(state.paymentOrders.values()).sort(
@@ -2284,7 +2273,7 @@ function getAdminOverview({ limit = 50, txType = '' } = {}) {
     .slice(-safeLimit)
     .reverse()
     .map(tx => {
-      const u = db.findUserById(tx.userId);
+      const u = usersApi().findUserById(tx.userId);
       return {
         ...tx,
         username: u?.username || tx.userId,
@@ -2294,7 +2283,7 @@ function getAdminOverview({ limit = 50, txType = '' } = {}) {
 
   const wallets = Array.from(state.wallets.values())
     .map(w => {
-      const u = db.findUserById(w.userId);
+      const u = usersApi().findUserById(w.userId);
       return {
         ...w,
         username: u?.username || w.userId,
@@ -2321,7 +2310,7 @@ function getAdminOverview({ limit = 50, txType = '' } = {}) {
     skinSkillCatalog: ludo.skillCatalog(),
     wallets,
     paymentOrders: orders.slice(0, safeLimit).map(o => {
-      const u = db.findUserById(o.userId);
+      const u = usersApi().findUserById(o.userId);
       return { ...o, username: u?.username || o.userId };
     }),
     transactions,
@@ -2429,8 +2418,7 @@ async function grantDiamondReward({
   metadata = {},
   nowMs = Date.now()
 }) {
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   const resolvedTxType = txType === 'ECHO_REWARD' ? 'ECHO_REWARD' : 'WEEKLY_REWARD';
@@ -2520,8 +2508,7 @@ async function spendDiamonds({
   metadata = {},
   nowMs = Date.now()
 }) {
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   const resolvedTxType = ALLOWED_TX_TYPES.includes(txType) ? txType : 'ECHO_PURCHASE';
@@ -2539,7 +2526,7 @@ async function spendDiamonds({
         idempotentReplay: true,
         transaction: state.idempotencyIndex.get(cleanKey),
         wallet: formatWalletResponse(userId),
-        user: db.sanitizeUser(db.findUserById(userId))
+        user: usersApi().sanitizeUser(usersApi().findUserById(userId))
       };
     }
 
@@ -2608,7 +2595,7 @@ async function spendDiamonds({
       idempotentReplay: false,
       transaction: tx,
       wallet: formatWalletResponse(userId),
-      user: db.sanitizeUser(db.findUserById(userId))
+      user: usersApi().sanitizeUser(usersApi().findUserById(userId))
     };
   });
 }
@@ -2622,8 +2609,7 @@ async function grantLudoSkinEntitlement({
   referenceId = null,
   nowMs = Date.now()
 }) {
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   const skin = state.skins.get(skinId);

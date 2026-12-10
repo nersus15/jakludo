@@ -1,6 +1,7 @@
 'use strict';
 
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const events = require('../core/events');
 const { recordAdminAudit } = require('./middleware');
 
@@ -147,8 +148,8 @@ function handleWatchJoin(socket, payload = {}, cb) {
   };
 
   const token = typeof payload?.token === 'string' ? payload.token.trim() : '';
-  const user = token ? db.getUserByToken(token) : null;
-  if (!user || !db.isUserAdmin(user)) {
+  const user = token ? authApi().getUserByToken(token) : null;
+  if (!user || !usersApi().isUserAdmin(user)) {
     return reply({ ok: false, error: 'Akses ditolak: khusus admin.' });
   }
 

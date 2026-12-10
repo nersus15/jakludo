@@ -3,7 +3,8 @@
 // Jam Catur Otoritatif Server (Bullet/Blitz/Rapid + Increment), Draw Offer, Resign, Rematch, dan Reconnect.
 const crypto = require('crypto');
 const { Chess } = require('chess.js');
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const shop = require('../modules/shop');
 const chessStore = require('./store');
 const {
@@ -77,7 +78,7 @@ function generateRoomCode(existingLudoRooms = null) {
 function resolveUser(socket, payload = {}) {
   const token = payload?.token || socket?.handshake?.auth?.token || socket?.data?.token || '';
   if (token) {
-    const u = db.getUserByToken(token);
+    const u = authApi().getUserByToken(token);
     if (u) {
       if (socket) {
         socket.data.userId = u.id;
@@ -87,7 +88,7 @@ function resolveUser(socket, payload = {}) {
     }
   }
   if (socket?.data?.userId) {
-    return db.getUserById(socket.data.userId);
+    return usersApi().findUserById(socket.data.userId);
   }
   return null;
 }
@@ -588,7 +589,7 @@ function matchUserWithBot(userId, timeControlId = '5+0', existingLudoRooms = nul
   // Pastikan user belum masuk ke room lain
   if (userActiveRoom.has(userId)) return null;
 
-  const user = db.getUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) return null;
 
   const sock = findPlayerSocket(userId);
@@ -847,7 +848,7 @@ function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
     matchmakingQueue.delete(bestCandidate.userId);
     matchmakingQueue.delete(user.id);
 
-    const otherUser = db.getUserById(bestCandidate.userId);
+    const otherUser = usersApi().findUserById(bestCandidate.userId);
     const otherSock = findPlayerSocket(bestCandidate.userId);
     const activeTc = chessStore.getTimeControl(bestCandidate.timeControl || tc.id);
 
@@ -1516,7 +1517,7 @@ async function useHint(socket, payload = {}) {
     return { ok: false, error: 'Kamu tidak memiliki item Hint Langkah. Beli dulu di Toko Item!' };
   }
 
-  const updatedUser = db.sanitizeUser(db.getUserById(user.id));
+  const updatedUser = usersApi().sanitizeUser(usersApi().findUserById(user.id));
   return {
     ok: true,
     hint: { from: best.from, to: best.to, promotion: best.promotion || null, san: best.san, moveVersion },
@@ -1823,7 +1824,7 @@ function handleDisconnect(socket) {
   // tetap berjalan saat pemain menutup tab atau koneksinya putus.
   if (!userId) {
     const token = socket?.data?.token || socket?.handshake?.auth?.token || '';
-    const tokenUser = token ? db.getUserByToken(token) : null;
+    const tokenUser = token ? authApi().getUserByToken(token) : null;
     if (tokenUser) userId = tokenUser.id;
   }
 

@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const db = require('../db');
+const authApi = () => require('../modules/auth');
 const { createLimiter } = require('../core/lib/limiter');
 const echoStore = require('./store');
 
@@ -14,7 +14,7 @@ function bearerToken(req) {
 
 function requireUser(req, res) {
   const token = bearerToken(req) || String(req.body?.token || '');
-  const user = token ? db.getUserByToken(token) : null;
+  const user = token ? authApi().getUserByToken(token) : null;
   if (!user) {
     res.status(401).json({ success: false, error: 'Silakan login terlebih dahulu untuk bermain ECHO.' });
     return null;

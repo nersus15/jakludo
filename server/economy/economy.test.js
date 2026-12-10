@@ -13,7 +13,10 @@ process.env.NODE_ENV = 'test';
 
 const { io: ioClient } = require('socket.io-client');
 const { server, rooms, shutdown } = require('../index');
-const db = require('../db');
+const bootstrap = require('../bootstrap/state');
+bootstrap.initLocal();
+const usersApi = () => require('../modules/users');
+const leaderboardApi = () => require('../modules/leaderboard');
 const doku = require('../modules/payments/doku');
 const duitku = require('../modules/payments/duitku');
 
@@ -78,7 +81,7 @@ test('Diamonds & Coins: konversi Diamonds ke Coins ditutup, saldo tidak berubah'
   const aliceToken = aliceAuth.token;
 
   // Beri Alice 50 Diamonds via konversi Coins -> Diamonds (5.000 Coins -> 50 Diamonds)
-  db.awardUserPoints(aliceId, 5000);
+  leaderboardApi().awardUserPoints(aliceId, 5000);
   const setupConv = await apiJson('/api/economy/convert', {
     method: 'POST',
     token: aliceToken,
@@ -645,7 +648,7 @@ test('JakLudo Skin Shop & Integrasi Bidak: beli skin, validasi kepemilikan, equi
   const token = playerAuth.token;
 
   // Konversi 20 Diamonds dari Coins (2.000 Coins -> 20 Diamonds)
-  db.awardUserPoints(playerAuth.user.id, 3000);
+  leaderboardApi().awardUserPoints(playerAuth.user.id, 3000);
   await apiJson('/api/economy/convert', {
     method: 'POST',
     token,
@@ -724,7 +727,7 @@ test('JakLudo Skin Shop & Integrasi Bidak: beli skin, validasi kepemilikan, equi
 test('Admin Economy Dashboard & Keamanan: RBAC, kurs dinamis, CRUD paket/skin, & audit adjustment', async () => {
   const regularAuth = await registerUser('econ_regular_user');
   const adminAuth = await registerUser('econ_admin_user');
-  await db.setUserRole(adminAuth.user.id, 'admin');
+  await usersApi().setUserRole(adminAuth.user.id, 'admin');
 
   // Non-admin dan unauthenticated wajib ditolak
   const unauthAdmin = await apiJson('/api/admin/economy/overview');

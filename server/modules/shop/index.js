@@ -13,7 +13,7 @@ module.exports = {
   catalog: items.catalog,
   protectorsOf: items.protectorsOf,
 
-  // Penyusunan (db.js): data user disuntik sekali dan potongan state didaftarkan ke core/db
+  // Penyusunan (bootstrap/state.js): data user disuntik sekali dan potongan state didaftarkan ke core/db
   bindUsers: repo.bindUsers,
   stateSlice: repo.stateSlice,
   MONTHLY_ITEM_PURCHASE_LIMIT: repo.MONTHLY_ITEM_PURCHASE_LIMIT,

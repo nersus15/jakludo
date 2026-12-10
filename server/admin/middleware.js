@@ -1,7 +1,8 @@
 'use strict';
 
 const crypto = require('crypto');
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const { createLimiter } = require('../core/lib/limiter');
 const { csvEscape } = require('../core/lib/csv');
 
@@ -20,7 +21,7 @@ const WEEKLY_REWARDS_PERMISSIONS = Object.freeze([
 ]);
 
 function hasAdminPermission(user, permission) {
-  if (!user || !db.isUserAdmin(user)) return false;
+  if (!user || !usersApi().isUserAdmin(user)) return false;
   if (!permission) return true;
   if (Array.isArray(user.adminPermissions)) {
     return user.adminPermissions.includes('*') || user.adminPermissions.includes(permission);
@@ -50,12 +51,12 @@ function bearerToken(req) {
 
 function requireAdmin(req, res) {
   const token = bearerToken(req);
-  const user = db.getUserByToken(token);
+  const user = authApi().getUserByToken(token);
   if (!user) {
     res.status(401).json({ success: false, error: 'Silakan login terlebih dahulu.' });
     return null;
   }
-  if (!db.isUserAdmin(user)) {
+  if (!usersApi().isUserAdmin(user)) {
     res.status(403).json({ success: false, error: 'Akses ditolak: khusus admin.' });
     return null;
   }
@@ -69,7 +70,7 @@ function adminMutationLimiter(req, res, next) {
     return next();
   }
   const token = bearerToken(req);
-  const user = db.getUserByToken(token);
+  const user = authApi().getUserByToken(token);
   const key = user?.id ? `admin:${user.id}` : `ip:${req.ip || 'anon'}`;
   if (!allowAdminMutation(key)) {
     return res.status(429).json({ success: false, error: 'Terlalu banyak aksi admin dalam waktu singkat. Coba lagi sebentar.' });

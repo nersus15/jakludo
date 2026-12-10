@@ -6,7 +6,7 @@ const gateway = require('./paymentGateway');
 const repo = require('./repository');
 
 module.exports = {
-  // Penyusunan (db.js): data user disuntik sekali dan potongan state didaftarkan ke core/db
+  // Penyusunan (bootstrap/state.js): data user disuntik sekali dan potongan state didaftarkan ke core/db
   bindUsers: repo.bindUsers,
   stateSlice: repo.stateSlice,
 

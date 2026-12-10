@@ -36,10 +36,7 @@ const LOCAL_ECHO_FILE = path.join(DATA_DIR, 'echo-state.json');
 const coreDb = require('../core/db');
 const leaderboard = require('../modules/leaderboard');
 
-function getDb() {
-  return require('../db');
-}
-
+const usersApi = () => require('../modules/users');
 function getPool() {
   return typeof coreDb.getPool === 'function' ? coreDb.getPool() : null;
 }
@@ -653,13 +650,12 @@ function assertEchoEnabled() {
 }
 
 function getWalletSummary(userId) {
-  const db = getDb();
   const eco = getEconomyStore();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   return {
     coins: leaderboard.getUserPoints(userId),
     diamonds: eco.getDiamondBalanceSync(userId),
-    user: user ? db.sanitizeUser(user) : null
+    user: user ? usersApi().sanitizeUser(user) : null
   };
 }
 
@@ -1113,8 +1109,7 @@ async function applyProgressAndMilestones({ userId, comp, rawXp = 0, rawAffectio
 
 function getProfile(userId, nowMs = Date.now()) {
   assertEchoEnabled();
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   const player = getOrCreatePlayerSync(userId, nowMs);
@@ -1140,8 +1135,7 @@ function getProfile(userId, nowMs = Date.now()) {
 
 async function completeOnboarding({ userId, speciesId = 'lumi', companionName = '', nowMs = Date.now() }) {
   assertEchoEnabled();
-  const db = getDb();
-  const user = db.findUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) throw makeError(404, 'Pengguna tidak ditemukan.');
 
   return withUserLock(userId, async () => {

@@ -6,7 +6,8 @@
 // - Bot Game Logic otomatis dengan jeda natural 1–2 detik & proteksi anti-hang
 // - Sinkronisasi Realtime Socket.IO, Reconnection, Chat Ruangan, dan Emoticon Reaction
 const crypto = require('crypto');
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const { EMOJIS, MAX_CHATS } = require('../core/config/chat');
 const snakesConfig = require('./config');
 const snakesRules = require('./rules');
@@ -92,7 +93,7 @@ function generateRoomCode(existingLudoRooms = null) {
 function resolveUser(socket, payload = {}) {
   const token = payload?.token || socket?.handshake?.auth?.token || socket?.data?.token || '';
   if (token) {
-    const u = db.getUserByToken(token);
+    const u = authApi().getUserByToken(token);
     if (u) {
       if (socket) {
         socket.data.userId = u.id;
@@ -102,7 +103,7 @@ function resolveUser(socket, payload = {}) {
     }
   }
   if (socket?.data?.userId) {
-    return db.getUserById(socket.data.userId);
+    return usersApi().findUserById(socket.data.userId);
   }
   return null;
 }
@@ -862,7 +863,7 @@ function triggerBotFallbackForUser(userId, existingLudoRooms = null) {
     return null;
   }
 
-  const user = db.getUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) {
     snakesStore.updateQueueEntryStatus(qEntry.id, 'cancelled');
     return null;
@@ -972,7 +973,7 @@ function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
   let candidateEntry = null;
   for (const [qUserId, entry] of matchmakingQueue.entries()) {
     if (qUserId === user.id) continue;
-    const candidateUser = db.getUserById(qUserId);
+    const candidateUser = usersApi().findUserById(qUserId);
     if (!candidateUser) {
       clearMatchmakingTimers(qUserId);
       matchmakingQueue.delete(qUserId);

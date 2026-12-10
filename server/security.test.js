@@ -12,7 +12,10 @@ process.env.NODE_ENV = 'test';
 
 const { io: ioClient } = require('socket.io-client');
 const { server, rooms, shutdown } = require('./index');
-const db = require('./db');
+const bootstrap = require('./bootstrap/state');
+bootstrap.initLocal();
+const leaderboardApi = () => require('./modules/leaderboard');
+const shopApi = () => require('./modules/shop');
 const duitku = require('./modules/payments/duitku');
 const { verifyGoogleIdToken } = require('./modules/auth/googleAuth');
 const chessEngine = require('./chess/engine');
@@ -127,23 +130,23 @@ test('Security 2: Callback legacy topup menolak nominal 0 atau negatif', async (
 test('Security 3: Race condition pembelian item Coins dicegah dengan per-user lock', async () => {
   const u = await register('race'); // starter points = 200; forceReturn price = 100
   const results = await Promise.all([
-    db.purchaseItem({ userId: u.user.id, itemId: 'forceReturn' }),
-    db.purchaseItem({ userId: u.user.id, itemId: 'forceReturn' }),
-    db.purchaseItem({ userId: u.user.id, itemId: 'forceReturn' })
+    shopApi().purchaseItem({ userId: u.user.id, itemId: 'forceReturn' }),
+    shopApi().purchaseItem({ userId: u.user.id, itemId: 'forceReturn' }),
+    shopApi().purchaseItem({ userId: u.user.id, itemId: 'forceReturn' })
   ]);
   const successes = results.filter(r => r.success);
   const failures = results.filter(r => r.error);
   assert.equal(successes.length, 2, 'Hanya 2 pembelian senilai 200 Coins yang boleh berhasil');
   assert.equal(failures.length, 1, 'Pembelian ke-3 wajib gagal karena saldo habis');
-  assert.equal(db.getUserPoints(u.user.id), 0);
-  assert.equal(db.getUserItems(u.user.id).forceReturn, 2);
+  assert.equal(leaderboardApi().getUserPoints(u.user.id), 0);
+  assert.equal(shopApi().getUserItems(u.user.id).forceReturn, 2);
 });
 
 test('Security 4: Chess Master memblokir farming Coins & Elo dari Bot maupun Resign 0-langkah', async () => {
   const p1 = await register('cw1');
   const p2 = await register('cw2');
-  const initialCoins1 = db.getUserPoints(p1.user.id);
-  const initialCoins2 = db.getUserPoints(p2.user.id);
+  const initialCoins1 = leaderboardApi().getUserPoints(p1.user.id);
+  const initialCoins2 = leaderboardApi().getUserPoints(p2.user.id);
 
   // A. Resign 0-langkah pada pertandingan manusia
   const c1 = await connect();
@@ -157,8 +160,8 @@ test('Security 4: Chess Master memblokir farming Coins & Elo dari Bot maupun Res
   const resignAck = await emitAck(c1, 'chess:resign', { token: p1.token, code: createAck.room.code });
   assert.equal(resignAck.ok, true);
   assert.equal(roomObj.match.rewardCoins, 0, 'Resign 0-langkah tidak boleh memberi Coins');
-  assert.equal(db.getUserPoints(p1.user.id), initialCoins1);
-  assert.equal(db.getUserPoints(p2.user.id), initialCoins2);
+  assert.equal(leaderboardApi().getUserPoints(p1.user.id), initialCoins1);
+  assert.equal(leaderboardApi().getUserPoints(p2.user.id), initialCoins2);
   assert.equal(chessStore.getPlayerProfile(p1.user.id).rating, 1200);
   assert.equal(chessStore.getPlayerProfile(p2.user.id).rating, 1200);
 
@@ -178,7 +181,7 @@ test('Security 4: Chess Master memblokir farming Coins & Elo dari Bot maupun Res
   });
   assert.equal(botMatchRec.rewardCoins, 0, 'Menang melawan bot tidak boleh memberi Coins');
   assert.equal(botMatchRec.whiteRatingChange, 0, 'Menang melawan bot tidak boleh menaikkan Elo');
-  assert.equal(db.getUserPoints(p1.user.id), initialCoins1);
+  assert.equal(leaderboardApi().getUserPoints(p1.user.id), initialCoins1);
   assert.equal(chessStore.getPlayerProfile(p1.user.id).rating, 1200);
 });
 
@@ -209,13 +212,13 @@ test('Security 5: JakLudo memblokir forfeit farming & reset timer via reconnect'
   assert.ok(room.turnClock.endsAt <= originalEndsAt + 100, 'Reconnect tidak boleh memperpanjang deadline timer giliran');
 
   // Uji anti-forfeit farming: pemain keluar sengaja -> tidak ada Coins yang diberikan ke kedua belah pihak
-  const before1 = db.getUserPoints(u1.user.id);
-  const before2 = db.getUserPoints(u2.user.id);
+  const before1 = leaderboardApi().getUserPoints(u1.user.id);
+  const before2 = leaderboardApi().getUserPoints(u2.user.id);
   c2.emit('room:leave', {});
   await wait(80);
   assert.ok(room.winner, 'Pemenang tetap diumumkan saat lawan keluar');
-  assert.equal(db.getUserPoints(u1.user.id), before1, 'Pemenang forfeit instan tidak mendapat Coins');
-  assert.equal(db.getUserPoints(u2.user.id), before2, 'Pemain yang menyerah/keluar tidak mendapat Coins');
+  assert.equal(leaderboardApi().getUserPoints(u1.user.id), before1, 'Pemenang forfeit instan tidak mendapat Coins');
+  assert.equal(leaderboardApi().getUserPoints(u2.user.id), before2, 'Pemain yang menyerah/keluar tidak mendapat Coins');
   assert.equal(j2.reconnected, false);
 });
 
@@ -231,10 +234,10 @@ test('Security 6: Snakes & Ladders memblokir farming Coins dari opponent_left in
   await emitAck(cl, 'snakes:room:join', { token: l.token, code: created.roomCode });
   await emitAck(cw, 'snakes:room:start', { token: w.token, roomCode: created.roomCode });
 
-  const beforeW = db.getUserPoints(w.user.id);
-  const beforeL = db.getUserPoints(l.user.id);
+  const beforeW = leaderboardApi().getUserPoints(w.user.id);
+  const beforeL = leaderboardApi().getUserPoints(l.user.id);
   await emitAck(cl, 'snakes:room:leave', { token: l.token, roomCode: created.roomCode });
 
-  assert.equal(db.getUserPoints(w.user.id), beforeW, 'Menang forfeit instan di giliran 1 tidak boleh memberi rewardCoins');
-  assert.equal(db.getUserPoints(l.user.id), beforeL);
+  assert.equal(leaderboardApi().getUserPoints(w.user.id), beforeW, 'Menang forfeit instan di giliran 1 tidak boleh memberi rewardCoins');
+  assert.equal(leaderboardApi().getUserPoints(l.user.id), beforeL);
 });

@@ -11,7 +11,10 @@ process.env.JAKLUDO_DATA_DIR = dataDir;
 process.env.NODE_ENV = 'test';
 
 const { server, shutdown } = require('../index');
-const db = require('../db');
+const bootstrap = require('../bootstrap/state');
+bootstrap.initLocal();
+const usersApi = () => require('../modules/users');
+const leaderboardApi = () => require('../modules/leaderboard');
 const economyStore = require('../economy/store');
 const echoStore = require('./store');
 
@@ -42,7 +45,7 @@ async function registerUser(username, isAdmin = false) {
   const data = await res.json();
   assert.equal(res.status, 200, `Registrasi ${username} gagal: ${JSON.stringify(data)}`);
   if (isAdmin && data.user?.id) {
-    await db.setUserRole(data.user.id, 'admin');
+    await usersApi().setUserRole(data.user.id, 'admin');
   }
   return data;
 }
@@ -70,8 +73,8 @@ test('ECHO Core: Autentikasi, Onboarding, Interaksi, Gift Coins, Progres & Memor
   const userId = p1.user.id;
 
   // Pastikan punya saldo Coins awal PlayGo
-  await db.adjustUserPoints(userId, 500);
-  const initialCoins = db.getUserPoints(userId);
+  await leaderboardApi().adjustUserPoints(userId, 500);
+  const initialCoins = leaderboardApi().getUserPoints(userId);
 
   // 2. Profil awal sebelum onboarding
   const profBefore = await apiJson('/api/echo/profile', { token });
@@ -132,7 +135,7 @@ test('ECHO Core: Autentikasi, Onboarding, Interaksi, Gift Coins, Progres & Memor
   assert.equal(talkSpam.status, 429);
 
   // 5. Kirim hadiah dengan Coins (100 Coins) memotong saldo PlayGo sebenarnya (dikurangi biaya gift, ditambah bonus level/milestone jika naik)
-  const coinsBeforeGift = db.getUserPoints(userId);
+  const coinsBeforeGift = leaderboardApi().getUserPoints(userId);
   const giftRes = await apiJson('/api/echo/companion/gift', {
     method: 'POST',
     token,
@@ -143,7 +146,7 @@ test('ECHO Core: Autentikasi, Onboarding, Interaksi, Gift Coins, Progres & Memor
   const bonusCoins =
     Number(giftRes.data.progress.levelRewardsCoins || 0) +
     (giftRes.data.progress.unlockedMilestones || []).reduce((s, m) => s + Number(m.rewardCoins || 0), 0);
-  assert.equal(db.getUserPoints(userId), coinsBeforeGift - 100 + bonusCoins);
+  assert.equal(leaderboardApi().getUserPoints(userId), coinsBeforeGift - 100 + bonusCoins);
 
   // 6. Cek Memory Album berisi "The First Meeting" & "A Quiet Afternoon Together"
   const memRes = await apiJson('/api/echo/memories', { token });
@@ -167,9 +170,9 @@ test('ECHO Exploration & Ownership: Potong Coins asli, Validasi Timer Server, Si
   });
 
   // Topup saldo Coins Alice ke tepat 100 Coins untuk uji insufisien & sukses
-  const curAliceCoins = db.getUserPoints(alice.user.id);
-  if (curAliceCoins > 100) await db.adjustUserPoints(alice.user.id, -(curAliceCoins - 100));
-  if (curAliceCoins < 100) await db.adjustUserPoints(alice.user.id, 100 - curAliceCoins);
+  const curAliceCoins = leaderboardApi().getUserPoints(alice.user.id);
+  if (curAliceCoins > 100) await leaderboardApi().adjustUserPoints(alice.user.id, -(curAliceCoins - 100));
+  if (curAliceCoins < 100) await leaderboardApi().adjustUserPoints(alice.user.id, 100 - curAliceCoins);
 
   // Mulai eksplorasi Whispering Forest (100 Coins)
   const startRes = await apiJson('/api/echo/exploration/start', {
@@ -179,7 +182,7 @@ test('ECHO Exploration & Ownership: Potong Coins asli, Validasi Timer Server, Si
   });
   assert.equal(startRes.status, 200);
   const expId = startRes.data.exploration.id;
-  assert.equal(db.getUserPoints(alice.user.id), 0);
+  assert.equal(leaderboardApi().getUserPoints(alice.user.id), 0);
 
   // Klaim sebelum durasi selesai -> ditolak 400 (validasi server timestamp)
   const earlyClaim = await apiJson('/api/echo/exploration/claim', {
@@ -207,7 +210,7 @@ test('ECHO Exploration & Ownership: Potong Coins asli, Validasi Timer Server, Si
   });
   assert.equal(claimRes.idempotentReplay, false);
   assert.ok(claimRes.rewards.coinsAwarded >= 70);
-  assert.equal(db.getUserPoints(alice.user.id), claimRes.rewards.coinsAwarded);
+  assert.equal(leaderboardApi().getUserPoints(alice.user.id), claimRes.rewards.coinsAwarded);
 
   // Klaim ulang eksplorasi yang sama -> idempotent replay jika key sama, 409 jika key baru (anti-duplicate reward)
   const replaySameKey = await apiJson('/api/echo/exploration/claim', {
@@ -217,7 +220,7 @@ test('ECHO Exploration & Ownership: Potong Coins asli, Validasi Timer Server, Si
   });
   assert.equal(replaySameKey.status, 200);
   assert.equal(replaySameKey.data.idempotentReplay, true);
-  assert.equal(db.getUserPoints(alice.user.id), claimRes.rewards.coinsAwarded);
+  assert.equal(leaderboardApi().getUserPoints(alice.user.id), claimRes.rewards.coinsAwarded);
 
   const duplicateNewKey = await apiJson('/api/echo/exploration/claim', {
     method: 'POST',
@@ -246,7 +249,7 @@ test('ECHO Crafting, Shop (Coins & Diamonds), Habitat Customization & Rewards', 
   });
 
   // Beri modal Coins & Diamonds asli di dompet PlayGo
-  await db.adjustUserPoints(userId, 600);
+  await leaderboardApi().adjustUserPoints(userId, 600);
   await economyStore.grantDiamondReward({
     userId,
     amount: 40,
@@ -254,7 +257,7 @@ test('ECHO Crafting, Shop (Coins & Diamonds), Habitat Customization & Rewards', 
     idempotencyKey: 'test_seed_d_1',
     description: 'Modal uji ECHO Diamonds'
   });
-  const coinsStart = db.getUserPoints(userId);
+  const coinsStart = leaderboardApi().getUserPoints(userId);
   const diamondsStart = economyStore.getDiamondBalanceSync(userId);
   assert.equal(diamondsStart, 40);
 
@@ -304,14 +307,14 @@ test('ECHO Crafting, Shop (Coins & Diamonds), Habitat Customization & Rewards', 
   assert.ok(okCraft.data.unlocks.includes('crafted_forest_arch'));
 
   // 2. Belanja Coins (Meadow Ribbon Scarf = 180 Coins) + Idempotency + Duplicate guard
-  const coinsBeforeShop = db.getUserPoints(userId);
+  const coinsBeforeShop = leaderboardApi().getUserPoints(userId);
   const buyCoinItem = await apiJson('/api/echo/shop/purchase', {
     method: 'POST',
     token,
     body: { shopItemId: 'outfit_meadow_scarf', idempotencyKey: 'buy_scarf_1' }
   });
   assert.equal(buyCoinItem.status, 200);
-  assert.equal(db.getUserPoints(userId), coinsBeforeShop - 180);
+  assert.equal(leaderboardApi().getUserPoints(userId), coinsBeforeShop - 180);
 
   // Replay dengan idempotencyKey yang sama mengembalikan sukses tanpa potong saldo dua kali
   const buyScarfReplay = await apiJson('/api/echo/shop/purchase', {
@@ -321,7 +324,7 @@ test('ECHO Crafting, Shop (Coins & Diamonds), Habitat Customization & Rewards', 
   });
   assert.equal(buyScarfReplay.status, 200);
   assert.equal(buyScarfReplay.data.idempotentReplay, true);
-  assert.equal(db.getUserPoints(userId), coinsBeforeShop - 180);
+  assert.equal(leaderboardApi().getUserPoints(userId), coinsBeforeShop - 180);
 
   // 3. Belanja Diamonds (Starry Outfit = 25 Diamonds) memotong PlayGo diamond_wallets & mencatat diamond_transactions
   const buyDiamondItem = await apiJson('/api/echo/shop/purchase', {
@@ -490,14 +493,14 @@ test('ECHO Growth & Evolution: Tubuh membesar dan berevolusi bulan demi bulan hi
   assert.equal(previewM1.canEvolve, true);
   assert.equal(previewM1.eligibleEvolutionStage, 2);
 
-  const coinsBeforeM1 = db.getUserPoints(userId);
+  const coinsBeforeM1 = leaderboardApi().getUserPoints(userId);
   const evo2 = await echoStore.evolveCompanion({ userId, nowMs: m1Ms });
   assert.equal(evo2.evolvedTo.stage, 2);
   assert.equal(evo2.evolvedTo.name, 'Tunas Kecil');
   assert.equal(evo2.rewardCoins, 100);
   assert.ok(evo2.progress.xpGained > 0);
   assert.ok(evo2.companion.growthScale > scaleStage1);
-  assert.ok(db.getUserPoints(userId) >= coinsBeforeM1 + 100);
+  assert.ok(leaderboardApi().getUserPoints(userId) >= coinsBeforeM1 + 100);
   assert.ok(evo2.unlockedMemories.some(m => m.templateId === 'mem_first_evolution'));
 
   // Bulan ke-2 (+62 hari) -> Tahap 3 (Remaja Cahaya)

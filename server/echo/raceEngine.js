@@ -1,6 +1,7 @@
 'use strict';
 
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 
 const TRACK_LENGTH = 2000;
 const TICK_MS = 33;
@@ -36,7 +37,7 @@ function init(ioInstance) {
 function resolveUser(socket, token) {
   const cleanToken = typeof token === 'string' ? token.trim() : '';
   if (cleanToken) {
-    const u = db.getUserByToken(cleanToken);
+    const u = authApi().getUserByToken(cleanToken);
     if (u) {
       if (socket && socket.data) socket.data.userId = u.id;
       return u;
@@ -44,7 +45,7 @@ function resolveUser(socket, token) {
   }
   const uid = socket?.data?.userId;
   if (uid) {
-    return db.findUserById(uid) || null;
+    return usersApi().findUserById(uid) || null;
   }
   return null;
 }

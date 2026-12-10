@@ -1,7 +1,7 @@
 // Event socket Ludo (room:* dan game:*). Dipasang lewat modules/ludo/index.js (registerSocket).
 // Disconnect tidak dipasang di sini: realtime/socket.js memanggil handleDeparture secara eksplisit.
 // Berkas internal dipanggil lewat objeknya (store.x, lobby.x, engine.x) agar pembungkus tetap terpanggil.
-const db = require('../../db');
+const authApi = () => require('../auth');
 const social = require('../../social/store');
 const events = require('../../core/events');
 const { on } = require('../../core/realtime/handlers');
@@ -37,7 +37,7 @@ function register(io, socket) {
   on(socket, 'room:sync_profile', ({ token }) => {
     const r = currentRoom();
     if (!r) return;
-    const user = typeof token === 'string' ? db.getUserByToken(token) : null;
+    const user = typeof token === 'string' ? authApi().getUserByToken(token) : null;
     if (!user) return;
     const player = r.players.find(p => !p.isBot && p.userId === user.id);
     if (!player) return;
@@ -52,7 +52,7 @@ function register(io, socket) {
     const r = code ? store.rooms.get(String(code).toUpperCase()) : null;
     if (!r) return callback({ active: false });
 
-    const user = typeof token === 'string' ? db.getUserByToken(token) : null;
+    const user = typeof token === 'string' ? authApi().getUserByToken(token) : null;
     const player = r.players.find(p =>
       !p.isBot && ((typeof sessionId === 'string' && sessionId && p.sessionId === sessionId) || (user && p.userId === user.id))
     );

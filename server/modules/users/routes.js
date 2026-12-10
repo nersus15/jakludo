@@ -1,7 +1,6 @@
 // Route referral, profil pemain, dan avatar.
 
-const db = require('../../db');
-const ludo = require('../ludo');
+const repo = require('./repository');
 const { asyncRoute } = require('../../core/http/routeHelpers');
 const { requireUser, withKing } = require('./session');
 
@@ -10,7 +9,7 @@ function registerUsersRoutes(api) {
   api.get('/referral/check/:code', (req, res) => {
     const code = String(req.params.code || '').trim().toUpperCase();
     if (!code) return res.status(400).json({ success: false, valid: false, error: 'Kode referral kosong.' });
-    const referrer = db.findUserByReferralCode(code);
+    const referrer = repo.findUserByReferralCode(code);
     if (!referrer) {
       return res.json({ success: false, valid: false, error: 'Kode referral tidak ditemukan.' });
     }
@@ -29,7 +28,7 @@ function registerUsersRoutes(api) {
   api.get('/referral/info', (req, res) => {
     const user = requireUser(req, res, 'Silakan login terlebih dahulu.');
     if (!user) return;
-    const info = db.getReferralInfo(user.id);
+    const info = repo.getReferralInfo(user.id);
     if (!info) return res.status(404).json({ success: false, error: 'Data referral tidak ditemukan.' });
     res.json({ success: true, ...info });
   });
@@ -39,7 +38,7 @@ function registerUsersRoutes(api) {
     const user = requireUser(req, res, 'Silakan login terlebih dahulu untuk mengklaim kode referral.');
     if (!user) return;
     const { referralCode } = req.body || {};
-    const result = await db.claimReferral({ userId: user.id, referralCode });
+    const result = await repo.claimReferral({ userId: user.id, referralCode });
     if (result.error) {
       return res.status(400).json({ success: false, error: result.error });
     }
@@ -55,14 +54,11 @@ function registerUsersRoutes(api) {
     const user = requireUser(req, res);
     if (!user) return;
     const { name, username, email, currentPassword, newPassword } = req.body || {};
-    const result = await db.updateUserProfile(user.id, { name, username, email, currentPassword, newPassword });
+    const result = await repo.updateUserProfile(user.id, { name, username, email, currentPassword, newPassword });
     if (result.error) return res.status(400).json({ success: false, error: result.error });
 
     if (result.user?.name) {
-      for (const room of ludo.rooms.values()) {
-        const player = room.players.find(p => p.userId === user.id);
-        if (player) player.name = result.user.name;
-      }
+      repo.renameInRooms(user.id, result.user.name);
     }
 
     res.json({ success: true, user: withKing(result.user) });
@@ -81,7 +77,7 @@ function registerUsersRoutes(api) {
     res.set('Content-Type', 'image/svg+xml; charset=utf-8');
     res.set('Cache-Control', 'public, max-age=86400, immutable');
     res.set('X-Content-Type-Options', 'nosniff');
-    res.send(ludo.renderOrganicAvatarSvg(raw));
+    res.send(repo.renderAvatarSvg(raw));
   });
 }
 

@@ -4,13 +4,15 @@
 //   server/realtime/socket.js event Socket.IO
 //   server/modules/ludo/      JakLudo: state room, engine permainan, aturan, inventaris item (lewat index.js)
 //   server/modules/shop/items/ definisi item toko (tambah item baru di sini)
-//   server/db.js              database PostgreSQL (cadangan file lokal untuk dev/test)
+//   server/bootstrap/state.js penyusun state: state lokal (dev/test) dan init PostgreSQL, dipanggil eksplisit di sini
 const http = require('http');
 const path = require('path');
 const { loadDotEnv } = require('./core/config/env');
 loadDotEnv();
-const db = require('./db');
+const bootstrap = require('./bootstrap/state');
 const coreDb = require('./core/db');
+// Muat state lokal (seed dan jakludo-state.json) sekali per proses. Init PostgreSQL menyusul di bawah.
+bootstrap.initLocal();
 const ludo = require('./modules/ludo');
 const quizEngine = require('./quiz/engine');
 const chessEngine = require('./chess/engine');
@@ -93,7 +95,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 
 const PORT = process.env.PORT || 5172;
 if (require.main === module) {
-  db.init()
+  bootstrap.init()
     .then(async () => {
       ludo.restoreRooms({ onResume: ludo.triggerTurn });
       await emailNotifications.backfillPendingFriendRequests({ triggeredBy: 'startup' }).catch(err => {

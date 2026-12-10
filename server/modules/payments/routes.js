@@ -2,7 +2,7 @@
 // requireUser dan withKing diterima dari http/routes.js (argumen `users`), supaya modul ini tidak
 // mengimpor modules/users dan tidak masuk siklus impor.
 
-const db = require('../../db');
+const usersApi = () => require('../users');
 const repo = require('./repository');
 const economy = require('../../economy/store');
 const paymentGateway = require('./paymentGateway');
@@ -213,7 +213,7 @@ function registerPaymentsRoutes(api, { users }) {
     }
 
     if (order.status === 'success') {
-      const freshUser = db.sanitizeUser(db.getUserById(user.id));
+      const freshUser = usersApi().sanitizeUser(usersApi().findUserById(user.id));
       return res.json({ success: true, status: 'success', user: withKing(freshUser), diamonds: order.diamonds, coins: order.diamonds });
     }
     if (order.status !== 'pending') {

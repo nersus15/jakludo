@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const db = require('../db');
+const usersApi = () => require('../modules/users');
 const coreDb = require('../core/db');
 const { MONSTERS, BOT_PROFILES, listMonsters, getMonster } = require('./monsters');
 const { SEED_QUESTIONS, validateQuestionInput, relatedQuestionIds } = require('./questions');
@@ -672,7 +672,7 @@ function recordMatchFinished({
 // ==========================================
 
 function enrichUser(userId) {
-  const u = db.getUserById(userId);
+  const u = usersApi().findUserById(userId);
   return {
     userId,
     username: u?.username || 'pemain',
@@ -747,8 +747,8 @@ function getQuizLeaderboard(limit = 50) {
   const rows = [];
   for (const s of state.stats.values()) {
     if (s.matchesPlayed <= 0) continue;
-    const rawUser = db.getUserById(s.userId);
-    if (rawUser && db.isUserAdmin(rawUser)) continue;
+    const rawUser = usersApi().findUserById(s.userId);
+    if (rawUser && usersApi().isUserAdmin(rawUser)) continue;
     const user = enrichUser(s.userId);
     const winRate = Math.round((s.wins / s.matchesPlayed) * 100);
     rows.push({

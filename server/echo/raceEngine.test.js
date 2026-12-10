@@ -8,7 +8,11 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'playgo-echo-race-test-'))
 process.env.JAKLUDO_DATA_DIR = dataDir;
 process.env.NODE_ENV = 'test';
 
-const db = require('../db');
+const bootstrap = require('../bootstrap/state');
+bootstrap.initLocal();
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
+const coreDb = require('../core/db');
 const raceEngine = require('./raceEngine');
 
 function createMockIo() {
@@ -41,14 +45,14 @@ function createMockSocket(id) {
 }
 
 async function createTestPlayer(username) {
-  const created = await db.adminCreateUser({
+  const created = await usersApi().adminCreateUser({
     username,
     password: 'Password#123',
     name: username,
     email: `${username}@playgo.test`
   });
   assert.ok(created.user?.id, `User ${username} harus berhasil dibuat`);
-  const loginRes = await db.loginUser({ username, password: 'Password#123' });
+  const loginRes = await authApi().loginUser({ username, password: 'Password#123' });
   assert.ok(loginRes.token, `Login ${username} harus menghasilkan token`);
   const socket = createMockSocket(`sock_${username}`);
   return { user: created.user, token: loginRes.token, socket };
@@ -56,7 +60,7 @@ async function createTestPlayer(username) {
 
 test.after(() => {
   raceEngine.stopAllTimers();
-  db.close();
+  coreDb.close();
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 

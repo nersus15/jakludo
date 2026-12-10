@@ -1,10 +1,11 @@
-// Tes karakterisasi db.js terhadap PostgreSQL sungguhan (persiapan rencana Jalur A langkah 6).
+// Tes karakterisasi fungsi pemilik data (pengganti db.js lama) terhadap PostgreSQL sungguhan (persiapan rencana Jalur A langkah 6).
 //
 // Hanya jalan bila JAKLUDO_TEST_DATABASE_URL ada. Tanpa itu semua tes di-skip, jadi npm test tetap
 // lewat. Jalankan lewat skrip yang menyalakan container sementara:
 //   npm run test:pg   (server/run-pg-tests.cjs)
 //
-// Tes hanya memakai API publik (fasad db.js dan economy/store.js). Isi tabel diperiksa lewat SQL,
+// Tes hanya memakai API publik: objek gabungan loadApi() dari db.pg.reader.test.js (yang memanggil modul pemilik)
+// dan economy/store.js. Isi tabel diperiksa lewat SQL,
 // dan setiap bagian diuji ulang di proses baru (hidrasi dari PostgreSQL) lalu hasil bacanya dibandingkan.
 //
 // Tes ini MENGUNCI PERILAKU SEKARANG. Bila ada yang tampak keliru, perilakunya dikunci dan ditandai BUG
@@ -45,7 +46,7 @@ function assertSafeTestUrl(raw) {
   }
 }
 
-// Env diset sebelum db.js di-require, karena db.js membaca JAKLUDO_DATA_DIR saat dimuat.
+// Env diset sebelum modul dimuat, karena core/db membaca JAKLUDO_DATA_DIR saat dimuat.
 let db = null;
 let economy = null;
 let migrate = null;
@@ -68,7 +69,7 @@ if (PG_URL) {
     throw new Error(`JAKLUDO_DATA_DIR harus berada di folder temp: ${rootDir}`);
   }
   process.env.JAKLUDO_DATA_DIR = rootDir;
-  db = require('./db');
+  db = require('./db.pg.reader.test').loadApi();
   economy = require('./economy/store');
   migrate = require('./migrate');
   ({ collectReads } = require('./db.pg.reader.test'));

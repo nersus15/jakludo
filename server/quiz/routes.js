@@ -4,7 +4,8 @@
 // - Statistik & riwayat pertandingan pemain (/api/quiz/stats, /api/quiz/history)
 // - Cek room aktif (/api/quiz/active-room)
 // - Manajemen bank soal (/api/quiz/questions) yang siap dihubungkan ke Admin Panel
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const quizStore = require('./store');
 const quizEngine = require('./engine');
 const { createLimiter } = require('../core/lib/limiter');
@@ -16,7 +17,7 @@ function bearerToken(req) {
 }
 
 function requireUser(req, res, message = 'Silakan login terlebih dahulu.') {
-  const user = db.getUserByToken(bearerToken(req) || String(req.body?.token || ''));
+  const user = authApi().getUserByToken(bearerToken(req) || String(req.body?.token || ''));
   if (!user) res.status(401).json({ success: false, error: message });
   return user;
 }
@@ -67,7 +68,7 @@ function registerQuizRoutes(api) {
       : null;
 
     if (targetUserId) {
-      const targetUser = db.getUserById(targetUserId);
+      const targetUser = usersApi().findUserById(targetUserId);
       if (!targetUser) {
         return res.status(404).json({ success: false, error: 'Pemain tidak ditemukan.' });
       }

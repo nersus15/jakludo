@@ -1,16 +1,9 @@
 'use strict';
 
-// Seeder & CLI resmi kampanye Weekly Rewards periode 2 Desember 2026 – 9 Desember 2026 (WIB)
-// serta pemicu Email Blast ke seluruh pemain terdaftar.
-//
-// Penggunaan CLI:
-//   node server/weeklyRewards/seeder.js                     # Seed/aktifkan kampanye 2–9 Des 2026 saja
-//   node server/weeklyRewards/seeder.js --dry-run           # Pratinjau email blast & jumlah penerima
-//   node server/weeklyRewards/seeder.js --test-email=a@b.c  # Kirim 1 email uji coba
-//   node server/weeklyRewards/seeder.js --blast             # Seed + kirim email blast ke semua pemain
+// Seeder resmi kampanye Weekly Rewards periode 2 Desember 2026 – 9 Desember 2026 (WIB).
+// CLI-nya ada di server/scripts/weeklyRewardsSeeder.js (tidak mengimpor bootstrap, supaya tidak ada siklus).
 
 const { loadDotEnv } = require('../core/config/env');
-const coreDb = require('../core/db');
 // Muat .env sebelum modul mana pun membaca process.env (DATA_DIR dihitung saat require).
 loadDotEnv();
 const { createDefaultCampaignConfig } = require('./defaults');
@@ -78,53 +71,6 @@ async function seedWeeklyRewardsDec2026Campaign({
   }
 
   return { created: true, campaign: pub.campaign, version: pub.version };
-}
-
-async function runCli() {
-  if (process.env.NODE_ENV !== 'test') {
-    loadDotEnv();
-  }
-  const args = process.argv.slice(2);
-  const dryRun = args.includes('--dry-run');
-  const shouldBlast = args.includes('--blast');
-  const testArg = args.find(a => a.startsWith('--test-email='));
-  const testEmail = testArg ? testArg.slice('--test-email='.length).trim() : '';
-
-  const db = require('../db');
-  const emailQueue = require('../email/queue');
-  const emailNotifications = require('../email/notifications');
-
-  await db.init(process.env.NODE_ENV === 'test' ? { env: {} } : {});
-
-  const seeded = await seedWeeklyRewardsDec2026Campaign();
-  console.log(
-    `[SEEDER] Kampanye ${seeded.campaign.id} (${seeded.created ? 'dibuat & dipublikasikan' : 'sudah ada'}) | status efektif: ${seeded.campaign.effectiveStatus} | periode: ${DEC_2026_START_AT} s/d ${DEC_2026_END_AT}`
-  );
-
-  if (dryRun || testEmail || shouldBlast) {
-    const blastRes = await emailNotifications.enqueueWeeklyRewardsBlast({
-      campaign: seeded.campaign,
-      triggeredBy: 'cli_seeder',
-      dryRun,
-      testEmail
-    });
-    console.log('[EMAIL BLAST]', JSON.stringify({ ...blastRes, preview: blastRes.preview ? { subject: blastRes.preview.subject } : undefined }, null, 2));
-
-    if (!dryRun && (blastRes.enqueued || 0) > 0) {
-      emailQueue.startWorker();
-      await emailQueue.processDue();
-      await new Promise(resolve => setTimeout(resolve, 1200));
-    }
-  }
-
-  await coreDb.close();
-}
-
-if (require.main === module) {
-  runCli().catch(err => {
-    console.error('[SEEDER FATAL]', err);
-    process.exit(1);
-  });
 }
 
 module.exports = {

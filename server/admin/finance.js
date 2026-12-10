@@ -1,6 +1,6 @@
 'use strict';
 
-const db = require('../db');
+const usersApi = () => require('../modules/users');
 const payments = require('../modules/payments');
 const leaderboard = require('../modules/leaderboard');
 const economy = require('../economy/store');
@@ -25,7 +25,7 @@ function toWibDateKey(isoOrMs) {
 
 function buildUnifiedOrders() {
   const diamondOrders = economy.listAllPaymentOrders().map(o => {
-    const u = db.findUserById(o.userId);
+    const u = usersApi().findUserById(o.userId);
     const totalDiamonds = Number(o.totalDiamonds || Number(o.diamonds || 0) + Number(o.bonusDiamonds || 0));
     return {
       kind: 'diamond',
@@ -158,7 +158,7 @@ function computeFinanceSummary(orders = buildUnifiedOrders()) {
     }
   }
 
-  const users = db.listAllUsers();
+  const users = usersApi().listAllUsers();
   const totalCoinsCirculating = users.reduce((sum, u) => sum + Number(u.points || 0), 0);
   const econOverview = economy.getAdminOverview({ limit: 1 });
   const allTxs = economy.listAllDiamondTransactions();
@@ -496,7 +496,7 @@ function registerAdminFinanceRoutes(router) {
     const enriched = economy
       .listAllDiamondTransactions()
       .map(tx => {
-        const u = db.findUserById(tx.userId);
+        const u = usersApi().findUserById(tx.userId);
         return {
           ...tx,
           username: u?.username || tx.userId,
@@ -580,7 +580,7 @@ function registerAdminFinanceRoutes(router) {
     if (!lookupKey) {
       return res.status(400).json({ success: false, error: 'Target user (ID atau username) wajib diisi.' });
     }
-    const target = db.findUserById(lookupKey) || db.findUserByUsername(lookupKey);
+    const target = usersApi().findUserById(lookupKey) || usersApi().findUserByUsername(lookupKey);
     if (!target) {
       return res.status(404).json({ success: false, error: `Pengguna "${lookupKey}" tidak ditemukan.` });
     }
@@ -612,7 +612,7 @@ function registerAdminFinanceRoutes(router) {
         currency: 'diamonds',
         transaction: result.transaction,
         wallet: result.wallet,
-        user: db.sanitizeUser(db.findUserById(target.id))
+        user: usersApi().sanitizeUser(usersApi().findUserById(target.id))
       });
     }
 
@@ -639,7 +639,7 @@ function registerAdminFinanceRoutes(router) {
           currency: 'coins',
           previousCoins: prevCoins,
           currentCoins: parsedAmt,
-          user: db.sanitizeUser(db.findUserById(target.id))
+          user: usersApi().sanitizeUser(usersApi().findUserById(target.id))
         });
       }
 

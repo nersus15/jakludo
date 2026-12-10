@@ -1,6 +1,7 @@
 // Event socket admin: pantau live room (admin:watch:*) dan stream feedback (admin:feedback:*).
 // Dipasang oleh realtime/socket.js.
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const adminSpectator = require('./spectator');
 const feedbackStore = require('../feedback/store');
 const { on } = require('../core/realtime/handlers');
@@ -25,8 +26,8 @@ function register(_io, socket) {
   // Subscribe realtime stream Rating & Saran/Kritik khusus Admin CMS
   on(socket, 'admin:feedback:subscribe', async (payload, cb) => {
     const token = String(payload?.token || socket.handshake?.auth?.token || '').trim();
-    const user = token ? db.getUserByToken(token) : null;
-    if (!user || !db.isUserAdmin(user)) {
+    const user = token ? authApi().getUserByToken(token) : null;
+    if (!user || !usersApi().isUserAdmin(user)) {
       if (typeof cb === 'function') cb({ ok: false, error: 'Akses ditolak: khusus admin.' });
       return;
     }

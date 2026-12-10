@@ -1,6 +1,7 @@
 // REST API Dual Currency (Coins + Diamonds), Konversi, Multi-Gateway Top-Up (DOKU/Duitku), Ludo Skin Shop & Admin Economy.
 const express = require('express');
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const economy = require('./store');
 const paymentGateway = require('../modules/payments');
 const { createLimiter } = require('../core/lib/limiter');
@@ -15,7 +16,7 @@ function bearerToken(req) {
 function resolveUser(req) {
   const token = bearerToken(req) || String(req.body?.token || '');
   if (!token) return null;
-  return db.getUserByToken(token);
+  return authApi().getUserByToken(token);
 }
 
 function requireUser(req, res, message = 'Silakan login terlebih dahulu.') {
@@ -30,7 +31,7 @@ function requireUser(req, res, message = 'Silakan login terlebih dahulu.') {
 function requireAdmin(req, res) {
   const user = requireUser(req, res);
   if (!user) return null;
-  if (!db.isUserAdmin(user)) {
+  if (!usersApi().isUserAdmin(user)) {
     res.status(403).json({ success: false, error: 'Akses ditolak. Hanya admin yang dapat mengakses fitur ini.' });
     return null;
   }
@@ -90,7 +91,7 @@ function registerEconomyRoutes(api) {
     res.json({
       success: true,
       wallet: economy.formatWalletResponse(user.id),
-      user: db.sanitizeUser(user)
+      user: usersApi().sanitizeUser(user)
     });
   }));
 

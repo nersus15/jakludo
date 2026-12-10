@@ -1,6 +1,6 @@
 // Masuk/keluar room: membuat room, join & reconnect, bot, dan pemain yang keluar/terputus.
 const crypto = require('crypto');
-const db = require('../../db');
+const authApi = () => require('../auth');
 const leaderboard = require('../leaderboard');
 const inventory = require('./inventory');
 const store = require('./store');
@@ -26,7 +26,7 @@ function createRoom(socket, payload) {
   const groupId = typeof payload?.groupId === 'string' && payload.groupId.trim() ? payload.groupId.trim() : null;
   let creatorUser = null;
   if (groupId) {
-    creatorUser = typeof payload?.token === 'string' ? db.getUserByToken(payload.token) : null;
+    creatorUser = typeof payload?.token === 'string' ? authApi().getUserByToken(payload.token) : null;
     if (!creatorUser || !social.isGroupMember(groupId, creatorUser.id)) {
       return socket.emit('room:error', 'Kamu harus menjadi anggota grup untuk membuat match grup.');
     }
@@ -83,7 +83,7 @@ function joinRoom(socket, code, payload) {
     delete socket.data.room;
   }
 
-  const user = typeof payload.token === 'string' ? db.getUserByToken(payload.token) : null;
+  const user = typeof payload.token === 'string' ? authApi().getUserByToken(payload.token) : null;
   if (user && payload.token) social.identifySocket(socket, payload.token);
   const sessionId = typeof payload.sessionId === 'string' && payload.sessionId ? payload.sessionId : null;
 

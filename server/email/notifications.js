@@ -4,7 +4,7 @@
 // Kegagalan di sini tidak boleh memblokir operasi utama pertemanan di aplikasi.
 
 const crypto = require('crypto');
-const db = require('../db');
+const usersApi = () => require('../modules/users');
 const emailQueue = require('./queue');
 const templates = require('./templates');
 const unsubscribe = require('./unsubscribe');
@@ -20,8 +20,8 @@ function notifyFriendRequest({
   source = 'realtime'
 }) {
   try {
-    const requester = db.findUserById(requesterId);
-    const target = db.findUserById(targetUserId);
+    const requester = usersApi().findUserById(requesterId);
+    const target = usersApi().findUserById(targetUserId);
     if (!requester || !target || !target.email) {
       return { skipped: true, reason: !target?.email ? 'target_no_email' : 'user_not_found' };
     }
@@ -57,8 +57,8 @@ function notifyFriendRequest({
 
 function notifyFriendAccepted({ accepterId, requesterId }) {
   try {
-    const accepter = db.findUserById(accepterId);
-    const requester = db.findUserById(requesterId);
+    const accepter = usersApi().findUserById(accepterId);
+    const requester = usersApi().findUserById(requesterId);
     if (!accepter || !requester || !requester.email) {
       return { skipped: true, reason: !requester?.email ? 'requester_no_email' : 'user_not_found' };
     }
@@ -246,7 +246,7 @@ async function enqueueWeeklyRewardsBlast({
     };
   }
 
-  const allUsers = typeof db.listAllUsers === 'function' ? db.listAllUsers() : [];
+  const allUsers = typeof usersApi().listAllUsers === 'function' ? usersApi().listAllUsers() : [];
   const existingKeys = await emailQueue.loadExistingDedupeKeys('weekly_rewards_campaign');
 
   const seenEmails = new Set();
@@ -466,7 +466,7 @@ async function enqueueEchoLaunchBlast({
     };
   }
 
-  const allUsers = typeof db.listAllUsers === 'function' ? db.listAllUsers() : [];
+  const allUsers = typeof usersApi().listAllUsers === 'function' ? usersApi().listAllUsers() : [];
   const existingKeys = await emailQueue.loadExistingDedupeKeys('echo_launch_campaign');
 
   const seenEmails = new Set();
@@ -653,7 +653,7 @@ async function enqueueFeedbackRequestBlast({
     };
   }
 
-  const allUsers = typeof db.listAllUsers === 'function' ? db.listAllUsers() : [];
+  const allUsers = typeof usersApi().listAllUsers === 'function' ? usersApi().listAllUsers() : [];
   const existingKeys = await emailQueue.loadExistingDedupeKeys('feedback_request_campaign');
 
   const seenEmails = new Set();

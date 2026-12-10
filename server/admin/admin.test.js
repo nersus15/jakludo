@@ -15,7 +15,10 @@ process.env.MIDTRANS_SERVER_KEY = 'SB-Mid-server-test-key-123';
 process.env.MIDTRANS_CLIENT_KEY = 'SB-Mid-client-test-key-123';
 
 const { server, shutdown } = require('../index');
-const db = require('../db');
+const bootstrap = require('../bootstrap/state');
+bootstrap.initLocal();
+const usersApi = () => require('../modules/users');
+const leaderboardApi = () => require('../modules/leaderboard');
 const store = require('../modules/ludo/store');
 const quizEngine = require('../quiz/engine');
 const quizStore = require('../quiz/store');
@@ -91,7 +94,7 @@ test('Admin CMS entry routes (/admin and /admin/users) serve built admin.html wi
 
 test('Admin CMS RBAC, User CRUD, Active Room Monitoring, and Financial Transactions', async () => {
   const adminAuth = await registerPlayer('cms_superadmin');
-  await db.setUserRole(adminAuth.user.id, 'admin');
+  await usersApi().setUserRole(adminAuth.user.id, 'admin');
   const playerAuth = await registerPlayer('cms_regular_player');
 
   // 1. RBAC guards
@@ -469,23 +472,23 @@ test('Akun role admin (db role & ADMIN_USERNAMES) tidak ditampilkan di seluruh l
   try {
     const regularAuth = await registerPlayer('lb_regular');
     const adminRoleAuth = await registerPlayer('lb_admin_role');
-    await db.setUserRole(adminRoleAuth.user.id, 'admin');
+    await usersApi().setUserRole(adminRoleAuth.user.id, 'admin');
 
     const envAdminAuth = await registerPlayer('lb_env_admin');
     process.env.ADMIN_USERNAMES = `${prevAdminUsernames || 'admin'},${envAdminAuth.user.username}`;
 
     // 1. JakLudo: beri poin & kemenangan lebih tinggi untuk kedua admin dibanding pemain biasa
-    await db.setUserPoints(adminRoleAuth.user.id, 99999);
-    await db.setUserPoints(envAdminAuth.user.id, 88888);
+    await leaderboardApi().setUserPoints(adminRoleAuth.user.id, 99999);
+    await leaderboardApi().setUserPoints(envAdminAuth.user.id, 88888);
 
-    const awards1 = db.recordMatchResult({
+    const awards1 = leaderboardApi().recordMatchResult({
       winnerPlayerId: 'p_admin',
       players: [
         { id: 'p_admin', userId: adminRoleAuth.user.id, isBot: false },
         { id: 'p_reg', userId: regularAuth.user.id, isBot: false }
       ]
     });
-    db.recordMatchResult({
+    leaderboardApi().recordMatchResult({
       winnerPlayerId: 'p_reg',
       players: [
         { id: 'p_reg', userId: regularAuth.user.id, isBot: false },
@@ -500,13 +503,13 @@ test('Akun role admin (db role & ADMIN_USERNAMES) tidak ditampilkan di seluruh l
 
     const regularLudoRow = ludoLbRes.data.leaderboard.find(e => e.userId === regularAuth.user.id);
     assert.ok(regularLudoRow, 'Pemain biasa harus muncul di leaderboard JakLudo');
-    assert.equal(db.checkIsLudoKing(adminRoleAuth.user.id), false);
-    assert.equal(db.checkIsLudoKing(envAdminAuth.user.id), false);
-    assert.equal(db.checkIsLudoKing(regularAuth.user.id), ludoLbRes.data.leaderboard[0]?.userId === regularAuth.user.id);
+    assert.equal(leaderboardApi().checkIsLudoKing(adminRoleAuth.user.id), false);
+    assert.equal(leaderboardApi().checkIsLudoKing(envAdminAuth.user.id), false);
+    assert.equal(leaderboardApi().checkIsLudoKing(regularAuth.user.id), ludoLbRes.data.leaderboard[0]?.userId === regularAuth.user.id);
 
     // Pastikan saldo Coins & profil publik admin tetap terjaga meski disembunyikan dari leaderboard
     const expectedAdminPoints = 99999 + Number(awards1?.p_admin?.points || 0) + Number(awards1?.p_admin?.dailyBonus || 0);
-    assert.equal(db.getUserPoints(adminRoleAuth.user.id), expectedAdminPoints);
+    assert.equal(leaderboardApi().getUserPoints(adminRoleAuth.user.id), expectedAdminPoints);
     const adminPubRes = await apiJson(`/api/users/${adminRoleAuth.user.username}/profile`);
     assert.equal(adminPubRes.status, 200);
     assert.equal(adminPubRes.data.profile.points, expectedAdminPoints);
@@ -650,7 +653,7 @@ test('Admin stealth live room spectator memantau 4 game realtime tanpa diketahui
 
   try {
     const adminAuth = await registerPlayer('stealth_admin');
-    await db.setUserRole(adminAuth.user.id, 'admin');
+    await usersApi().setUserRole(adminAuth.user.id, 'admin');
     const p1 = await registerPlayer('stealth_p1');
     const p2 = await registerPlayer('stealth_p2');
 
@@ -884,7 +887,7 @@ test('Email Queue Friend Notifications & Admin CMS Manual Resend Flow', async ()
   emailQueue.startWorker();
 
   const adminAuth = await registerPlayer('email_cms_admin');
-  await db.setUserRole(adminAuth.user.id, 'admin');
+  await usersApi().setUserRole(adminAuth.user.id, 'admin');
   const alice = await registerPlayer('email_alice');
   const bob = await registerPlayer('email_bob');
 

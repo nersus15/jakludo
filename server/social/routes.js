@@ -1,7 +1,7 @@
 // REST API sosial: pertemanan, grup, undangan grup, chat & media grup (MinIO), dan leaderboard grup.
 const express = require('express');
 const multer = require('multer');
-const db = require('../db');
+const authApi = () => require('../modules/auth');
 const leaderboard = require('../modules/leaderboard');
 const social = require('./store');
 const { MAX_IMAGE_INPUT_BYTES } = require('../core/lib/media');
@@ -19,7 +19,7 @@ function bearerToken(req) {
 }
 
 function requireUser(req, res) {
-  const user = db.getUserByToken(bearerToken(req) || String(req.body?.token || ''));
+  const user = authApi().getUserByToken(bearerToken(req) || String(req.body?.token || ''));
   if (!user) res.status(401).json({ success: false, error: 'Silakan login terlebih dahulu.' });
   return user;
 }
@@ -96,7 +96,7 @@ function registerSocialRoutes(api) {
   }));
 
   api.get('/users/:userId/profile', (req, res) => {
-    const viewer = db.getUserByToken(bearerToken(req));
+    const viewer = authApi().getUserByToken(bearerToken(req));
     const result = social.getUserPublicProfile(req.params.userId, viewer?.id || null);
     if (result.error) return res.status(result.status || 404).json({ success: false, error: result.error });
     res.json({ success: true, ...result });

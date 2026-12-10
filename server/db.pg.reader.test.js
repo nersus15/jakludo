@@ -1,4 +1,6 @@
 // Pembaca state untuk tes karakterisasi PostgreSQL (server/db.pg.test.js).
+// loadApi() menyusun objek API gabungan dari modul pemilik. Nama lama dipertahankan supaya isi tes tidak
+// berubah, tetapi setiap nama memanggil fungsi pemilik barunya (pemetaan lengkap ada di laporan Jalur A langkah 6).
 // collectReads dipakai dua kali: di proses tes (sebelum "restart") dan di proses baru yang memuat
 // ulang db.js dari PostgreSQL. Hasil keduanya harus identik. Jalankan langsung sebagai proses baru:
 //   JAKLUDO_PG_READ_OUT=<file-output> node server/db.pg.reader.test.js   (ctx JSON lewat stdin)
@@ -70,13 +72,110 @@ async function collectReads(db, economy, ctx) {
   };
 }
 
-module.exports = { collectReads };
+// Objek API gabungan untuk tes PostgreSQL. Hanya dipakai tes ini; bukan fasad produksi.
+function loadApi() {
+  const bootstrap = require('./bootstrap/state');
+  const coreDb = require('./core/db');
+  const rooms = require('./core/rooms/snapshot');
+  const users = require('./modules/users');
+  const auth = require('./modules/auth');
+  const leaderboard = require('./modules/leaderboard');
+  const shop = require('./modules/shop');
+  const payments = require('./modules/payments');
+  bootstrap.initLocal();
+  return {
+    DATA_DIR: coreDb.DATA_DIR,
+    DB_FILE: coreDb.DB_FILE,
+    MONTHLY_ITEM_PURCHASE_LIMIT: shop.MONTHLY_ITEM_PURCHASE_LIMIT,
+    REFERRAL_REWARD_COINS: users.REFERRAL_REWARD_COINS,
+    adjustUserPoints: leaderboard.adjustUserPoints,
+    adjustUserPointsInState: leaderboard.adjustUserPointsInState,
+    adminCancelTopupOrder: payments.adminCancelTopupOrder,
+    adminCreateUser: users.adminCreateUser,
+    adminDeleteUser: users.adminDeleteUser,
+    adminUpdateUser: users.adminUpdateUser,
+    awardUserPoints: leaderboard.awardUserPoints,
+    cancelTopupOrder: payments.cancelTopupOrder,
+    checkIsLudoKing: leaderboard.checkIsLudoKing,
+    claimReferral: users.claimReferral,
+    close: coreDb.close,
+    completeTopupOrder: payments.completeTopupOrder,
+    consumeUserItem: shop.consumeUserItem,
+    countUserSessions: auth.countUserSessions,
+    createTopupOrder: payments.createTopupOrder,
+    deductUserPoints: leaderboard.deductUserPoints,
+    deleteRoom: rooms.deleteRoom,
+    deleteSession: auth.deleteSession,
+    ensureGlobalLeaderboardRow: leaderboard.ensureGlobalLeaderboardRow,
+    execPg: coreDb.execPg,
+    execPgTransaction: coreDb.execPgTransaction,
+    findUserByEmail: users.findUserByEmail,
+    findUserByGoogleId: users.findUserByGoogleId,
+    findUserById: users.findUserById,
+    findUserByReferralCode: users.findUserByReferralCode,
+    findUserByUsername: users.findUserByUsername,
+    flush: coreDb.flush,
+    getCoinPackageById: payments.getDiamondPackageById,
+    getDiamondPackageById: payments.getDiamondPackageById,
+    getLeaderboard: leaderboard.getLeaderboard,
+    getMonthlyPurchases: shop.getMonthlyPurchases,
+    getPool: coreDb.getPool,
+    getReferralInfo: users.getReferralInfo,
+    getShopItemById: shop.getShopItemById,
+    getStatus: coreDb.getStatus,
+    getTopupOrder: payments.getTopupOrder,
+    getUserById: users.findUserById,
+    getUserByToken: auth.getUserByToken,
+    getUserByUsername: users.findUserByUsername,
+    getUserItems: shop.getUserItems,
+    getUserPoints: leaderboard.getUserPoints,
+    hashPassword: auth.hashPassword,
+    init: bootstrap.init,
+    isEmailVerificationRequired: auth.isEmailVerificationRequired,
+    isUserAdmin: users.isUserAdmin,
+    issueNewEmailVerificationToken: auth.issueNewEmailVerificationToken,
+    listAllTopupOrders: payments.listAllTopupOrders,
+    listAllUsers: users.listAllUsers,
+    listUserTopupOrders: payments.listUserTopupOrders,
+    loadRooms: rooms.loadRooms,
+    loginOrRegisterGoogleUser: auth.loginOrRegisterGoogleUser,
+    loginUser: auth.loginUser,
+    maskEmail: auth.maskEmail,
+    pruneExpiredSessions: auth.pruneExpiredSessions,
+    purchaseItem: shop.purchaseItem,
+    queryCoinPackages: payments.queryDiamondPackages,
+    queryDiamondPackages: payments.queryDiamondPackages,
+    queryGlobalLeaderboard: leaderboard.queryGlobalLeaderboard,
+    queryShopItems: shop.queryShopItems,
+    rankPoints: leaderboard.rankPoints,
+    recordMatchResult: leaderboard.recordMatchResult,
+    registerUser: auth.registerUser,
+    revokeUserSessions: auth.revokeUserSessions,
+    sanitizeUser: users.sanitizeUser,
+    saveRoom: rooms.saveRoom,
+    setAdminPermissionsInState: users.setAdminPermissionsInState,
+    setUserItemQuantities: shop.setUserItemQuantities,
+    setUserPoints: leaderboard.setUserPoints,
+    setUserRole: users.setUserRole,
+    syncUserRoleInState: users.syncUserRoleInState,
+    updateUserAvatar: users.updateUserAvatar,
+    updateUserEmail: users.updateUserEmail,
+    updateUserProfile: users.updateUserProfile,
+    validateEmail: users.validateEmail,
+    validatePassword: auth.validatePassword,
+    validateUsername: users.validateUsername,
+    verifyPassword: auth.verifyPassword,
+    verifyUserEmailByToken: auth.verifyUserEmailByToken
+  };
+}
+
+module.exports = { collectReads, loadApi };
 
 if (require.main === module && process.env.JAKLUDO_PG_READ_OUT) {
   const outFile = process.env.JAKLUDO_PG_READ_OUT;
   const ctx = JSON.parse(fs.readFileSync(0, 'utf8'));
   (async () => {
-    const db = require('./db');
+    const db = loadApi();
     const economy = require('./economy/store');
     await db.init({ env: { DATABASE_URL: process.env.JAKLUDO_TEST_DATABASE_URL } });
     const reads = await collectReads(db, economy, ctx);

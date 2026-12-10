@@ -38,6 +38,12 @@ http.createServer = function (...args) {
 };
 const { io: ioClient } = require('socket.io-client');
 const { server, io, shutdown } = require('./index');
+// Fungsi pemilik data (pengganti fasad db.js); index.js sudah memuat state lokal.
+const usersApi = () => require('./modules/users');
+const authApi = () => require('./modules/auth');
+const leaderboardApi = () => require('./modules/leaderboard');
+const shopApi = () => require('./modules/shop');
+const coreDb = require('./core/db');
 http.createServer = realCreateServer;
 
 const adminSpectator = require('./admin/spectator');
@@ -677,8 +683,7 @@ test('pembanding kontrak menangkap key hilang dan tipe berubah, tetapi memaafkan
 // Tanpa PostgreSQL, db.js menyimpan state ke jakludo-state.json. Bentuk file dan hasil baca setelah
 // proses dimuat ulang harus tetap. Bentuk file dikunci di snapshot local-state.json.
 test('mode fallback lokal: bentuk jakludo-state.json dan hasil baca setelah restart sesuai snapshot', async () => {
-  const db = require('./db');
-  const reg = await db.registerUser({
+  const reg = await authApi().registerUser({
     username: 'local_snap',
     email: 'local_snap@playgo.test',
     password: 'Rahasia#123',
@@ -687,9 +692,9 @@ test('mode fallback lokal: bentuk jakludo-state.json dan hasil baca setelah rest
   });
   assert.equal(reg.error, undefined, 'registrasi lokal harus berhasil');
   const userId = reg.user.id;
-  db.awardUserPoints(userId, 25);
-  await db.setUserItemQuantities(userId, { blackholeShield: 2 });
-  await db.flush();
+  leaderboardApi().awardUserPoints(userId, 25);
+  await shopApi().setUserItemQuantities(userId, { blackholeShield: 2 });
+  await coreDb.flush();
 
   const dump = JSON.parse(fs.readFileSync(path.join(dataDir, 'jakludo-state.json'), 'utf8'));
   checkSnapshot('local-state.json', shapeOf(dump), (expected, actual) => {
@@ -700,26 +705,31 @@ test('mode fallback lokal: bentuk jakludo-state.json dan hasil baca setelah rest
 
   // Baca yang sama di proses baru: file dimuat ulang saat modul db.js dimuat.
   const readBack = () => {
-    const user = db.getUserById(userId);
+    const user = usersApi().findUserById(userId);
     return {
       username: user.username,
       email: user.email,
-      points: db.getLeaderboard().find(e => e.userId === userId).points,
-      items: db.getUserItems(userId),
-      tokenValid: Boolean(db.getUserByToken(reg.token))
+      points: leaderboardApi().getLeaderboard().find(e => e.userId === userId).points,
+      items: shopApi().getUserItems(userId),
+      tokenValid: Boolean(authApi().getUserByToken(reg.token))
     };
   };
   const before = readBack();
-  const script = `const db = require(${JSON.stringify(path.join(__dirname, 'db.js'))});
+  const script = `const bootstrap = require(${JSON.stringify(path.join(__dirname, 'bootstrap', 'state.js'))});
+    bootstrap.initLocal();
+    const users = require(${JSON.stringify(path.join(__dirname, 'modules', 'users'))});
+    const auth = require(${JSON.stringify(path.join(__dirname, 'modules', 'auth'))});
+    const leaderboard = require(${JSON.stringify(path.join(__dirname, 'modules', 'leaderboard'))});
+    const shop = require(${JSON.stringify(path.join(__dirname, 'modules', 'shop'))});
     const id = ${JSON.stringify(userId)};
     const token = ${JSON.stringify(reg.token)};
-    const user = db.getUserById(id);
+    const user = users.findUserById(id);
     console.log('@@' + JSON.stringify({
       username: user.username,
       email: user.email,
-      points: db.getLeaderboard().find(e => e.userId === id).points,
-      items: db.getUserItems(id),
-      tokenValid: Boolean(db.getUserByToken(token))
+      points: leaderboard.getLeaderboard().find(e => e.userId === id).points,
+      items: shop.getUserItems(id),
+      tokenValid: Boolean(auth.getUserByToken(token))
     }));`;
   const child = spawnSync(process.execPath, ['-e', script], { env: process.env, encoding: 'utf8' });
   assert.equal(child.status, 0, `proses baru gagal: ${child.stderr}`);
@@ -746,8 +756,7 @@ test('bentuk respons HTTP top-up, toko, ekonomi, sosial, referral, weekly reward
     delete process.env[key];
   }
   try {
-    const db = require('./db');
-    const call = async (label, method, urlPath, token, body) => {
+      const call = async (label, method, urlPath, token, body) => {
       const init = { method, headers: {} };
       if (token) init.headers.Authorization = `Bearer ${token}`;
       if (body !== undefined) {
@@ -763,7 +772,7 @@ test('bentuk respons HTTP top-up, toko, ekonomi, sosial, referral, weekly reward
     const player = await registerUser('ext_player');
     const friend = await registerUser('ext_friend');
     const admin = await registerUser('ext_admin');
-    await db.setUserRole(admin.user.id, 'admin');
+    await usersApi().setUserRole(admin.user.id, 'admin');
     const pt = player.token;
     const actual = {};
     const record = (label, json) => {
@@ -791,7 +800,7 @@ test('bentuk respons HTTP top-up, toko, ekonomi, sosial, referral, weekly reward
     record('POST /api/shop/buy', await call('shop/buy', 'POST', '/api/shop/buy', pt, { itemId: 'blackholeShield' }));
 
     // Ekonomi: konversi Coins ke Diamonds (arah Diamonds ke Coins ditutup, jadi tidak diuji di sini)
-    db.setUserPoints(player.user.id, 5000);
+    leaderboardApi().setUserPoints(player.user.id, 5000);
     record('GET /api/economy/wallet', await call('wallet', 'GET', '/api/economy/wallet', pt));
     record('GET /api/economy/skins', await call('skins', 'GET', '/api/economy/skins', pt));
     record('GET /api/economy/skins/inventory', await call('inventory', 'GET', '/api/economy/skins/inventory', pt));

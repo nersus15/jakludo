@@ -4,7 +4,8 @@
 // - Riwayat Pertandingan (/api/chess/matches)
 // - Matchmaking & Private Room (/api/chess/matchmaking, /api/chess/rooms, /api/chess/rooms/join)
 // - Aksi Pertandingan (/api/chess/matches/:id/moves, resign, draw, rematch, history, pgn)
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const ludo = require('../modules/ludo');
 const chessStore = require('./store');
 const chessEngine = require('./engine');
@@ -18,7 +19,7 @@ function bearerToken(req) {
 
 function optionalUser(req) {
   const token = bearerToken(req) || String(req.body?.token || req.query?.token || '');
-  return token ? db.getUserByToken(token) : null;
+  return token ? authApi().getUserByToken(token) : null;
 }
 
 function requireUser(req, res, message = 'Silakan login terlebih dahulu.') {
@@ -43,7 +44,7 @@ function registerChessRoutes(api) {
       : null;
 
     if (targetUserId) {
-      const targetUser = db.getUserById(targetUserId);
+      const targetUser = usersApi().findUserById(targetUserId);
       if (!targetUser) {
         return res.status(404).json({ success: false, error: 'Pemain tidak ditemukan.' });
       }

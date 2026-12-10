@@ -1,6 +1,7 @@
 'use strict';
 
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const shop = require('../modules/shop');
 const items = require('../modules/shop');
 const ludo = require('../modules/ludo');
@@ -10,7 +11,7 @@ const { requireAdmin, adminMutationLimiter, asyncRoute, recordAdminAudit } = req
 const { findActiveRoomForUser } = require('./rooms');
 const { buildUnifiedOrders } = require('./finance');
 
-function computeUsersSummary(usersList = db.listAllUsers()) {
+function computeUsersSummary(usersList = usersApi().listAllUsers()) {
   let adminCount = 0;
   let playerCount = 0;
   let googleCount = 0;
@@ -50,7 +51,7 @@ function registerAdminUserRoutes(router) {
     const admin = requireAdmin(req, res);
     if (!admin) return;
 
-    const allUsers = db.listAllUsers();
+    const allUsers = usersApi().listAllUsers();
     const summary = computeUsersSummary(allUsers);
 
     const q = String(req.query?.q || '').trim().toLowerCase();
@@ -114,12 +115,12 @@ function registerAdminUserRoutes(router) {
     if (!admin) return;
 
     const lookup = String(req.params.id || '').trim();
-    const target = db.findUserById(lookup) || db.findUserByUsername(lookup.replace(/^@/, ''));
+    const target = usersApi().findUserById(lookup) || usersApi().findUserByUsername(lookup.replace(/^@/, ''));
     if (!target) {
       return res.status(404).json({ success: false, error: 'Pengguna tidak ditemukan.' });
     }
 
-    const detailed = db.listAllUsers().find(u => u.id === target.id) || db.sanitizeUser(target);
+    const detailed = usersApi().listAllUsers().find(u => u.id === target.id) || usersApi().sanitizeUser(target);
     const recentOrders = buildUnifiedOrders()
       .filter(o => o.userId === target.id)
       .slice(0, 20);
@@ -130,7 +131,7 @@ function registerAdminUserRoutes(router) {
       user: detailed,
       inventory: shop.getUserItems(target.id),
       itemCatalog: items.catalog ? items.catalog() : [],
-      referralInfo: db.getReferralInfo(target.id),
+      referralInfo: usersApi().getReferralInfo(target.id),
       activeRoom: findActiveRoomForUser(target.id),
       recentOrders,
       recentTransactions: txHistory.transactions || [],
@@ -151,7 +152,7 @@ function registerAdminUserRoutes(router) {
       return res.status(400).json({ success: false, error: 'Saldo Diamonds awal harus bilangan bulat >= 0.' });
     }
 
-    const created = await db.adminCreateUser({
+    const created = await usersApi().adminCreateUser({
       username,
       name,
       password,
@@ -173,7 +174,7 @@ function registerAdminUserRoutes(router) {
       });
     }
 
-    const freshUser = db.listAllUsers().find(u => u.id === created.user.id) || db.sanitizeUser(db.findUserById(created.user.id));
+    const freshUser = usersApi().listAllUsers().find(u => u.id === created.user.id) || usersApi().sanitizeUser(usersApi().findUserById(created.user.id));
 
     recordAdminAudit({
       adminUser: admin,
@@ -191,7 +192,7 @@ function registerAdminUserRoutes(router) {
     if (!admin) return;
 
     const lookup = String(req.params.id || '').trim();
-    const target = db.findUserById(lookup) || db.findUserByUsername(lookup.replace(/^@/, ''));
+    const target = usersApi().findUserById(lookup) || usersApi().findUserByUsername(lookup.replace(/^@/, ''));
     if (!target) {
       return res.status(404).json({ success: false, error: 'Pengguna tidak ditemukan.' });
     }
@@ -215,8 +216,8 @@ function registerAdminUserRoutes(router) {
       return res.status(400).json({ success: false, error: 'Tidak dapat menurunkan role akun admin Anda sendiri.' });
     }
 
-    if (db.isUserAdmin(target) && role === 'player') {
-      const adminCount = db.listAllUsers().filter(u => u.isAdmin).length;
+    if (usersApi().isUserAdmin(target) && role === 'player') {
+      const adminCount = usersApi().listAllUsers().filter(u => u.isAdmin).length;
       if (adminCount <= 1) {
         return res.status(400).json({ success: false, error: 'Minimal harus tersisa 1 akun admin aktif.' });
       }
@@ -244,7 +245,7 @@ function registerAdminUserRoutes(router) {
     }
 
     const nextCoins = points !== undefined ? points : coins;
-    const updated = await db.adminUpdateUser(target.id, {
+    const updated = await usersApi().adminUpdateUser(target.id, {
       name,
       username,
       email,
@@ -280,7 +281,7 @@ function registerAdminUserRoutes(router) {
       syncUserNameToLiveGames(target.id, updated.user.name);
     }
 
-    const freshUser = db.listAllUsers().find(u => u.id === target.id) || db.sanitizeUser(db.findUserById(target.id));
+    const freshUser = usersApi().listAllUsers().find(u => u.id === target.id) || usersApi().sanitizeUser(usersApi().findUserById(target.id));
 
     recordAdminAudit({
       adminUser: admin,
@@ -302,7 +303,7 @@ function registerAdminUserRoutes(router) {
     if (!admin) return;
 
     const lookup = String(req.params.id || '').trim();
-    const target = db.findUserById(lookup) || db.findUserByUsername(lookup.replace(/^@/, ''));
+    const target = usersApi().findUserById(lookup) || usersApi().findUserByUsername(lookup.replace(/^@/, ''));
     if (!target) {
       return res.status(404).json({ success: false, error: 'Pengguna tidak ditemukan.' });
     }
@@ -311,14 +312,14 @@ function registerAdminUserRoutes(router) {
       return res.status(400).json({ success: false, error: 'Tidak dapat menghapus akun admin Anda sendiri yang sedang login.' });
     }
 
-    if (db.isUserAdmin(target)) {
-      const adminCount = db.listAllUsers().filter(u => u.isAdmin).length;
+    if (usersApi().isUserAdmin(target)) {
+      const adminCount = usersApi().listAllUsers().filter(u => u.isAdmin).length;
       if (adminCount <= 1) {
         return res.status(400).json({ success: false, error: 'Minimal harus tersisa 1 akun admin aktif.' });
       }
     }
 
-    const deleted = await db.adminDeleteUser(target.id);
+    const deleted = await usersApi().adminDeleteUser(target.id);
     if (deleted.error) {
       return res.status(deleted.status || 400).json({ success: false, error: deleted.error });
     }
@@ -340,12 +341,12 @@ function registerAdminUserRoutes(router) {
     if (!admin) return;
 
     const lookup = String(req.params.id || '').trim();
-    const target = db.findUserById(lookup) || db.findUserByUsername(lookup.replace(/^@/, ''));
+    const target = usersApi().findUserById(lookup) || usersApi().findUserByUsername(lookup.replace(/^@/, ''));
     if (!target) {
       return res.status(404).json({ success: false, error: 'Pengguna tidak ditemukan.' });
     }
 
-    const result = await db.revokeUserSessions(target.id);
+    const result = await authApi().revokeUserSessions(target.id);
     recordAdminAudit({
       adminUser: admin,
       action: 'USER_REVOKE_SESSIONS',

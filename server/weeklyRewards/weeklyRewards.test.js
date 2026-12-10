@@ -11,7 +11,11 @@ process.env.JAKLUDO_DATA_DIR = dataDir;
 process.env.NODE_ENV = 'test';
 
 const { server, shutdown } = require('../index');
-const db = require('../db');
+const bootstrap = require('../bootstrap/state');
+bootstrap.initLocal();
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
+const leaderboardApi = () => require('../modules/leaderboard');
 const economyStore = require('../economy/store');
 const adminMiddleware = require('../admin/middleware');
 const quizEngine = require('../quiz/engine');
@@ -62,7 +66,7 @@ let userCounter = 0;
 async function createTestUser(prefix = 'wr_user', { admin = false, permissions = null } = {}) {
   userCounter++;
   const username = `${prefix}_${userCounter}`;
-  const res = await db.registerUser({
+  const res = await authApi().registerUser({
     username,
     email: `${username}@playgo.test`,
     password: 'Password#123',
@@ -70,13 +74,13 @@ async function createTestUser(prefix = 'wr_user', { admin = false, permissions =
   });
   assert.ok(res.user, 'Registrasi user test gagal');
   if (admin) {
-    await db.setUserRole(res.user.id, 'admin');
+    await usersApi().setUserRole(res.user.id, 'admin');
     if (permissions) {
-      db.setAdminPermissionsInState(res.user.id, permissions);
+      usersApi().setAdminPermissionsInState(res.user.id, permissions);
     }
   }
   return {
-    user: db.getUserById(res.user.id),
+    user: usersApi().findUserById(res.user.id),
     token: res.token
   };
 }
@@ -158,14 +162,14 @@ test('3, 4 & 5. Campaign scheduled activation, automatic expiration, dan pause/r
   // Sesudah startAt -> active otomatis & pemain dapat klaim
   const afterStart = Date.parse('2026-12-05T10:05:00+07:00');
   assert.equal(wrStore.getPlayerStatus(player.id, { nowMs: afterStart }).eventState, 'active');
-  const beforeCoins = db.getUserPoints(player.id);
+  const beforeCoins = leaderboardApi().getUserPoints(player.id);
   const spinRes = await wrStore.claimDailyRoulette({
     userId: player.id,
     nowMs: afterStart,
     rngIntFn: () => 0
   });
   assert.equal(spinRes.success, true);
-  const coinsAfterFirstClaim = db.getUserPoints(player.id);
+  const coinsAfterFirstClaim = leaderboardApi().getUserPoints(player.id);
   assert.ok(coinsAfterFirstClaim >= beforeCoins);
 
   // Pause event -> blokir spin baru pada hari berikutnya, tapi hadiah lama utuh
@@ -176,7 +180,7 @@ test('3, 4 & 5. Campaign scheduled activation, automatic expiration, dan pause/r
     () => wrStore.claimDailyRoulette({ userId: player.id, nowMs: day2 }),
     err => err.status === 409
   );
-  assert.equal(db.getUserPoints(player.id), coinsAfterFirstClaim, 'Saldo lama tidak boleh ditarik saat pause');
+  assert.equal(leaderboardApi().getUserPoints(player.id), coinsAfterFirstClaim, 'Saldo lama tidak boleh ditarik saat pause');
 
   // Resume event -> dapat spin lagi pada hari ke-2
   await wrStore.setCampaignManualStatus(camp.id, 'active', admin, day2);
@@ -469,7 +473,7 @@ test('15 & 16. Proteksi race condition (concurrent spin & box open) dan pencegah
   const { user: admin } = await createTestUser('race_admin', { admin: true });
   const { user: player } = await createTestUser('race_player');
   const nowMs = Date.parse('2026-11-30T14:00:00+07:00');
-  const beforeCoins = db.getUserPoints(player.id);
+  const beforeCoins = leaderboardApi().getUserPoints(player.id);
 
   // Kirim 6 request spin paralel secara bersamaan untuk user yang sama
   const parallelSpins = await Promise.allSettled(
@@ -497,7 +501,7 @@ test('15 & 16. Proteksi race condition (concurrent spin & box open) dan pencegah
   assert.equal(replay.claim.id, succeeded[0].value.claim.id);
   const claimsCountForUser = wrStore.listClaims({ player: player.id, source: 'daily_roulette' }).total;
   assert.equal(claimsCountForUser, 1);
-  assert.ok(db.getUserPoints(player.id) >= beforeCoins);
+  assert.ok(leaderboardApi().getUserPoints(player.id) >= beforeCoins);
 
   // Kampanye baru diaktifkan pada tanggal yang sama -> cross-campaign overlap protection menolak klaim ganda
   const camp2 = await wrStore.createCampaign({ name: 'Kampanye Overlap' }, admin);

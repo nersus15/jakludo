@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const db = require('../db');
+const authApi = () => require('../modules/auth');
 const { createLimiter } = require('../core/lib/limiter');
 const weeklyRewardsStore = require('./store');
 const { readUploadedRouletteAsset } = require('./assets');
@@ -15,11 +15,11 @@ function bearerToken(req) {
 function getOptionalUser(req) {
   const token = bearerToken(req);
   if (!token) return null;
-  return db.getUserByToken(token) || null;
+  return authApi().getUserByToken(token) || null;
 }
 
 function requireUser(req, res) {
-  const user = db.getUserByToken(bearerToken(req) || String(req.body?.token || ''));
+  const user = authApi().getUserByToken(bearerToken(req) || String(req.body?.token || ''));
   if (!user) {
     res.status(401).json({ success: false, error: 'Silakan login terlebih dahulu untuk mengakses Weekly Rewards.' });
     return null;

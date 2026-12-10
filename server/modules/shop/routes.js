@@ -2,7 +2,7 @@
 // requireUser, requireAdmin, dan withKing diterima dari http/routes.js (argumen `users`), supaya
 // modul ini tidak mengimpor modules/users dan tidak masuk siklus impor.
 
-const db = require('../../db');
+const usersApi = () => require('../users');
 const repo = require('./repository');
 const leaderboard = require('../leaderboard');
 const ludo = require('../ludo');
@@ -61,13 +61,13 @@ function registerShopRoutes(api, { users }) {
   // ==========================================
 
   const findTargetUser = (req, res) => {
-    const target = db.getUserByUsername(String(req.params.username || '').replace(/^@/, ''));
+    const target = usersApi().findUserByUsername(String(req.params.username || '').replace(/^@/, ''));
     if (!target) res.status(404).json({ success: false, error: 'Pemain tidak ditemukan.' });
     return target;
   };
   const itemsAndCoins = target => ({
     username: target.username,
-    coins: db.sanitizeUser(target).points ?? 0,
+    coins: usersApi().sanitizeUser(target).points ?? 0,
     items: repo.getUserItems(target.id)
   });
 

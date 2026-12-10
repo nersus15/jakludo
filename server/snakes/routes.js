@@ -1,6 +1,7 @@
 // REST API untuk Snakes and Ladders / Ular Tangga (PlayGo):
 // Mendukung prefix standar /api/games/snakes-and-ladders/* dan alias pendek /api/snakes/*
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const ludo = require('../modules/ludo');
 const snakesConfig = require('./config');
 const snakesStore = require('./store');
@@ -16,7 +17,7 @@ function bearerToken(req) {
 
 function optionalUser(req) {
   const token = bearerToken(req) || String(req.body?.token || req.query?.token || '');
-  return token ? db.getUserByToken(token) : null;
+  return token ? authApi().getUserByToken(token) : null;
 }
 
 function requireUser(req, res, message = 'Silakan login terlebih dahulu.') {
@@ -51,7 +52,7 @@ function registerSnakesRoutes(api) {
         : null;
 
       if (targetUserId) {
-        const targetUser = db.getUserById(targetUserId);
+        const targetUser = usersApi().findUserById(targetUserId);
         if (!targetUser) {
           return res.status(404).json({ success: false, error: 'Pemain tidak ditemukan.' });
         }

@@ -1,6 +1,6 @@
 // Repository pembayaran: paket Coins (diamond_packages) dan order top-up (topup_orders).
 // Tabel topup_orders dan diamond_packages dimiliki modul ini. Coins dikreditkan lewat modules/leaderboard.
-// Data user (findUserById, sanitizeUser) disuntik sekali lewat bindUsers oleh db.js.
+// Data user (findUserById, sanitizeUser) disuntik sekali lewat bindUsers oleh bootstrap/state.js.
 'use strict';
 
 const { execPg, persistLocalFallback, getPool } = require('../../core/db');
@@ -98,13 +98,13 @@ const topupOrders = new Map();     // orderId -> { orderId, userId, packageId, d
 
 let userLookup = null;
 
-// Dipanggil sekali oleh db.js saat penyusunan
+// Dipanggil sekali oleh bootstrap/state.js saat penyusunan
 function bindUsers(deps) {
   userLookup = deps;
 }
 
 function users() {
-  if (!userLookup) throw new Error('modules/payments: bindUsers belum dipanggil (muat db.js lebih dulu)');
+  if (!userLookup) throw new Error('modules/payments: bindUsers belum dipanggil (muat bootstrap/state.js lebih dulu)');
   return userLookup;
 }
 

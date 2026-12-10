@@ -3,7 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const db = require('../db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
 const coreDb = require('../core/db');
 const leaderboard = require('../modules/leaderboard');
 const storage = require('../core/lib/storage');
@@ -210,7 +211,7 @@ function isUserOnline(userId) {
 
 function userSummary(userId) {
   if (!userId) return null;
-  const u = db.getUserById(userId);
+  const u = usersApi().findUserById(userId);
   if (!u) return null;
   return {
     userId: u.id,
@@ -286,7 +287,7 @@ function notifyAcceptedFriendsPresence(userId) {
 }
 
 function identifySocket(socket, token) {
-  const user = typeof token === 'string' ? db.getUserByToken(token) : null;
+  const user = typeof token === 'string' ? authApi().getUserByToken(token) : null;
   if (!user) return null;
 
   if (socket.data.userId && socket.data.userId !== user.id) {
@@ -388,7 +389,7 @@ function requestFriend(userId, rawUsername) {
   const clean = String(rawUsername || '').trim().replace(/^@/, '');
   if (!clean) return { error: 'Username teman wajib diisi.' };
 
-  const target = db.getUserByUsername(clean);
+  const target = usersApi().findUserByUsername(clean);
   if (!target) return { error: `Pengguna @${clean} tidak ditemukan.` };
   if (target.id === userId) return { error: 'Tidak bisa menambahkan diri sendiri sebagai teman.' };
 
@@ -728,7 +729,7 @@ async function createGroup(userId, { name }) {
   const valid = validateGroupName(name);
   if (!valid.valid) return { error: valid.error };
 
-  const creator = db.getUserById(userId);
+  const creator = usersApi().findUserById(userId);
   if (!creator) return { error: 'Pengguna tidak ditemukan.' };
 
   const id = 'grp_' + crypto.randomUUID();
@@ -778,7 +779,7 @@ async function renameGroup(groupId, actorId, { name }) {
   persistLocalSocial();
   coreDb.execPg('UPDATE groups SET name = $1 WHERE id = $2', [valid.cleanName, groupId]);
 
-  const actor = db.getUserById(actorId);
+  const actor = usersApi().findUserById(actorId);
   const sysMsg = appendRawGroupMessage({
     groupId,
     senderId: actorId,
@@ -842,7 +843,7 @@ function inviteToGroup(groupId, inviterId, { username }) {
 
   const clean = String(username || '').trim().replace(/^@/, '');
   if (!clean) return { error: 'Username wajib diisi.' };
-  const invitee = db.getUserByUsername(clean);
+  const invitee = usersApi().findUserByUsername(clean);
   if (!invitee) return { error: `Pengguna @${clean} tidak ditemukan.` };
 
   if (isGroupMember(groupId, invitee.id)) {
@@ -940,7 +941,7 @@ async function acceptGroupInvite(inviteId, userId) {
   });
 
   joinUserSocketsToGroup(userId, g.id);
-  const user = db.getUserById(userId);
+  const user = usersApi().findUserById(userId);
   const sysMsg = appendRawGroupMessage({
     groupId: g.id,
     senderId: userId,
@@ -992,7 +993,7 @@ async function setMemberRole(groupId, actorId, targetUserId, { role }) {
     [role, groupId, targetUserId]
   );
 
-  const targetUser = db.getUserById(targetUserId);
+  const targetUser = usersApi().findUserById(targetUserId);
   const sysMsg = appendRawGroupMessage({
     groupId,
     senderId: actorId,
@@ -1039,7 +1040,7 @@ async function removeGroupMember(groupId, actorId, targetUserId) {
   emitToUser(targetUserId, 'group:removed', { groupId });
   emitToUser(targetUserId, 'groups:changed');
 
-  const targetUser = db.getUserById(targetUserId);
+  const targetUser = usersApi().findUserById(targetUserId);
   const sysMsg = appendRawGroupMessage({
     groupId,
     senderId: actorId,
@@ -1188,7 +1189,7 @@ async function getGroupMessageAudio(groupId, messageId, userId) {
 
 async function postGroupMatchMessage(groupId, creatorUserId, roomCode, gameType = 'ludo') {
   if (!state.groups.has(groupId)) return null;
-  const creator = db.getUserById(creatorUserId);
+  const creator = usersApi().findUserById(creatorUserId);
   const cleanGame = gameType === 'quiz' ? 'quiz' : gameType === 'snakes' ? 'snakes' : 'ludo';
   const gameName =
     cleanGame === 'quiz'
@@ -1248,7 +1249,7 @@ async function getGroupLeaderboard(groupId, userId) {
       [groupId]
     );
     for (const r of pgRows) {
-      if (db.isUserAdmin({ role: r.role, username: r.username })) continue;
+      if (usersApi().isUserAdmin({ role: r.role, username: r.username })) continue;
       const wins = Number(r.wins || 0);
       const matchesPlayed = Number(r.matches_played || 0);
       const points = Number(r.points || 0);
@@ -1270,8 +1271,8 @@ async function getGroupLeaderboard(groupId, userId) {
     const globalById = new Map(leaderboard.getLeaderboard().map(e => [e.userId, e]));
 
     for (const uid of membersMap.keys()) {
-      const u = db.getUserById(uid);
-      if (!u || db.isUserAdmin(u)) continue;
+      const u = usersApi().findUserById(uid);
+      if (!u || usersApi().isUserAdmin(u)) continue;
       const gEntry = globalById.get(uid);
       const wins = gEntry ? gEntry.wins : 0;
       const matchesPlayed = gEntry ? gEntry.matchesPlayed : 0;
@@ -1570,7 +1571,7 @@ function extractAvatarKey(avatarUrl) {
 }
 
 async function uploadUserAvatar(userId, buffer) {
-  const user = db.getUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) return { error: 'Pengguna tidak ditemukan.', status: 404 };
   if (!storage.isMediaEnabled()) {
     return { error: 'Penyimpanan objek MinIO S3 belum dikonfigurasi di server.', status: 503 };
@@ -1610,7 +1611,7 @@ async function uploadUserAvatar(userId, buffer) {
   avatarBufferCache.set(uploaded.key, { buffer: processed.buffer, mime: processed.mime });
 
   const avatarUrl = `/api/users/${encodeURIComponent(userId)}/avatar?key=${encodeURIComponent(uploaded.key)}`;
-  const updatedUser = db.updateUserAvatar(userId, avatarUrl);
+  const updatedUser = usersApi().updateUserAvatar(userId, avatarUrl);
 
   // Beritahu teman dan grup agar tampilan avatar langsung diperbarui secara realtime
   notifyAcceptedFriendsPresence(userId);
@@ -1624,7 +1625,7 @@ async function uploadUserAvatar(userId, buffer) {
 }
 
 async function getUserAvatarBuffer(userId, requestedKey = '') {
-  const user = db.getUserById(userId);
+  const user = usersApi().findUserById(userId);
   if (!user) return { error: 'Pengguna tidak ditemukan.', status: 404 };
 
   const key = String(requestedKey || extractAvatarKey(user.avatar) || '').trim();
@@ -1710,7 +1711,7 @@ async function uploadGroupAvatar(groupId, actorId, buffer) {
   persistLocalSocial();
   coreDb.execPg('UPDATE groups SET avatar = $1 WHERE id = $2', [avatarUrl, groupId]);
 
-  const actor = db.getUserById(actorId);
+  const actor = usersApi().findUserById(actorId);
   const sysMsg = appendRawGroupMessage({
     groupId,
     senderId: actorId,
@@ -1765,9 +1766,9 @@ function getUserPublicProfile(targetIdOrUsername, viewerUserId = null) {
   const clean = String(targetIdOrUsername || '').trim();
   if (!clean) return { error: 'Pemain tidak ditemukan.', status: 404 };
 
-  let target = db.getUserById(clean);
+  let target = usersApi().findUserById(clean);
   if (!target) {
-    target = db.getUserByUsername(clean.replace(/^@/, ''));
+    target = usersApi().findUserByUsername(clean.replace(/^@/, ''));
   }
   if (!target) return { error: 'Pemain tidak ditemukan.', status: 404 };
 

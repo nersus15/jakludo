@@ -205,7 +205,7 @@ server/
     events.js         bus event di dalam proses
     config/chat.js    batas chat dan daftar reaksi emoji (dipakai lintas game)
     lib/              storage S3, media, limiter, recaptcha, csv
-  db.js               fasad: user, sesi, dan penyusun state; re-export ke core/db dan repository modul
+  bootstrap/state.js  composition root: menyusun slice state, DI antar modul, initLocal() dan init() (dipanggil eksplisit)
   core/db/            pool PostgreSQL, antrean query, registri state write-through, dump/load file lokal
   core/rooms/         snapshot room (tabel rooms)
   modules/leaderboard/repository.js, modules/shop/repository.js, modules/payments/repository.js  tabel masing-masing

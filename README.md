@@ -4,7 +4,7 @@ Game Ludo multiplayer realtime dengan React/Vite di sisi klien dan Node/Express/
 
 ## Menjalankan secara lokal
 
-Butuh Node.js 20+ dan PostgreSQL (opsional untuk test lokal, wajib untuk produksi lewat `DATABASE_URL`).
+Butuh Node.js 20+ dan PostgreSQL (opsional untuk test lokal, wajib untuk produksi lewat `DATABASE_URL`). Gunakan Node.js 24 untuk menyamai Docker dan CI.
 
 ```bash
 npm ci
@@ -22,7 +22,7 @@ Buka http://localhost:5173. Untuk mencoba multiplayer, buka URL yang sama di beb
 npm test
 ```
 
-Test memakai `node:test`: aturan main di `server/rules.test.js` dan integration test socket/HTTP di `server/server.test.js`. Test memakai folder data sementara, sehingga data di `server/data` tidak tersentuh.
+`npm test` menjalankan semua suite yang ditemukan oleh `node:test`, termasuk aturan main di `server/game/rules.test.js` dan integrasi socket/HTTP di `server/server.test.js`. Runner mengabaikan konfigurasi aplikasi dari shell dan `.env` lokal. Tes integrasi memakai folder data sementara. GitHub Actions menjalankan tes dan build pada pull request serta push ke `main`.
 
 ## Production
 

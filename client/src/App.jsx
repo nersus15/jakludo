@@ -36,71 +36,13 @@ import { useItemCatalog } from './features/shop/items';
 import { sound } from './shared/audio/sound';
 import { applySeo, gameModeUrl, getInitialGameModeFromUrl } from './seo';
 import { runBackHandler } from './backHandlers';
+import { createNavigateTo, attachHistorySync } from './app/navigation';
+import { preloadDialogs } from './app/lazyScreens';
+import AppScreens from './app/AppScreens';
+import GlobalModals from './app/GlobalModals';
+import VerifyEmailModal from './app/VerifyEmailModal';
 
-// Dialog yang jarang dibuka dimuat terpisah agar bundle awal lebih kecil.
-// Diunduh di belakang layar saat browser senggang, jadi tetap langsung muncul saat dibuka.
-function lazyWithRetry(loader) {
-  return lazy(() =>
-    loader().catch(err =>
-      new Promise(resolve => setTimeout(resolve, 300))
-        .then(() => loader())
-        .catch(retryErr => {
-          const msg = String(retryErr?.message || err?.message || '');
-          const isChunkError =
-            /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError/i.test(msg);
-          if (isChunkError && typeof window !== 'undefined') {
-            try {
-              const last = Number(window.sessionStorage.getItem('playgo_chunk_reload_at') || 0);
-              if (Date.now() - last > 15000) {
-                window.sessionStorage.setItem('playgo_chunk_reload_at', String(Date.now()));
-                window.location.reload();
-                return new Promise(() => {});
-              }
-            } catch {}
-          }
-          throw retryErr;
-        })
-    )
-  );
-}
 
-const loadAuth = () => import('./features/auth/AuthModal');
-const loadLeaderboard = () => import('./features/leaderboard/LeaderboardModal');
-const loadShop = () => import('./features/shop/ShopModal');
-const loadFriends = () => import('./features/social/components/FriendsModal');
-const loadGroups = () => import('./features/social/screens/GroupsScreen');
-const loadWeeklyRewards = () => import('./features/weekly-rewards/components/WeeklyRewardsModal');
-const AuthModal = lazyWithRetry(loadAuth);
-const LeaderboardModal = lazyWithRetry(loadLeaderboard);
-const ShopModal = lazyWithRetry(loadShop);
-const FriendsModal = lazyWithRetry(loadFriends);
-const GroupsScreen = lazyWithRetry(loadGroups);
-const WeeklyRewardsModal = lazyWithRetry(loadWeeklyRewards);
-
-// Layar game selain Ludo (beserta chess.js) juga dipisah dari bundle awal
-const loadQuiz = () => import('./features/quiz/screens/MonsterQuizScreen');
-const loadChess = () => import('./features/chess/screens/ChessMasterScreen');
-const loadSnakes = () => import('./features/snakes/screens/SnakesLaddersScreen');
-const loadEcho = () => import('./features/echo/screens/EchoScreen');
-const MonsterQuizScreen = lazyWithRetry(loadQuiz);
-const ChessMasterScreen = lazyWithRetry(loadChess);
-const SnakesLaddersScreen = lazyWithRetry(loadSnakes);
-const EchoScreen = lazyWithRetry(loadEcho);
-
-const gameScreenFallback = (
-  <main className="loading-screen" id="main" role="status">
-    <span className="spinner" aria-hidden="true" /> Memuat game...
-  </main>
-);
-
-function preloadDialogs() {
-  const run = () =>
-    [loadAuth, loadLeaderboard, loadShop, loadFriends, loadGroups, loadQuiz, loadChess, loadSnakes, loadEcho].forEach(load =>
-      load().catch(() => {})
-    );
-  if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 4000 });
-  else setTimeout(run, 2000);
-}
 
 export default function App() {
   const [modal, setModal] = useState(null); // 'auth' | 'shop' | 'audio' | 'leaderboard' | 'friends' | 'groups' | null
@@ -138,25 +80,7 @@ export default function App() {
     navCur.current = { mode: gameMode, modal };
   }, [gameMode, modal]);
 
-  const navigateTo = useCallback(({ mode = navCur.current.mode, modal: nextModal = null }) => {
-    const cur = navCur.current;
-    if (cur.mode === mode && cur.modal === nextModal) return;
-    navCur.current = { mode, modal: nextModal };
-    setGameMode(mode);
-    setModal(nextModal);
-    const st = window.history.state?.playgo ? window.history.state : null;
-    const back = st?.back;
-    if (back && back.mode === mode && (back.modal || null) === nextModal) {
-      expectingPop.current = true;
-      window.history.back();
-      return;
-    }
-    // Selama di room URL ?room= dipertahankan; dialog tidak menambah entri di atas dialog lain
-    const url = roomRef.current.inRoom ? window.location.pathname + window.location.search : gameModeUrl(mode);
-    const entry = { playgo: true, mode, modal: nextModal, back: cur.modal ? back || null : cur };
-    if (cur.modal) window.history.replaceState(entry, '', url);
-    else window.history.pushState(entry, '', url);
-  }, []);
+  const navigateTo = useCallback(createNavigateTo({ navCur, roomRef, expectingPop, setGameMode, setModal }), []);
 
   const auth = useAuth();
   useEffect(() => {
@@ -489,61 +413,10 @@ export default function App() {
     storage.remove('pending_referral');
   }, [auth]);
 
-  useEffect(() => {
-    const st = window.history.state?.playgo ? window.history.state : {};
-    window.history.replaceState({ ...st, playgo: true, mode: navCur.current.mode, modal: null }, '');
-
-    const apply = st => {
-      navCur.current = { mode: st.mode || 'hub', modal: st.modal || null };
-      setGameMode(st.mode || 'hub');
-      setModal(st.modal || null);
-      if (st.modal !== 'friends') setInitialChatFriendId('');
-    };
-    const onPopState = e => {
-      const st = e.state?.playgo ? e.state : { mode: getInitialGameModeFromUrl(), modal: null };
-      if (expectingPop.current) {
-        expectingPop.current = false;
-        apply(st);
-        return;
-      }
-      const r = roomRef.current;
-      const cur = navCur.current;
-      // Back ditahan: kembalikan entri yang baru saja dilewati
-      const restore = url =>
-        window.history.pushState({ playgo: true, mode: cur.mode, modal: cur.modal, back: st }, '', url);
-      if (r.profileOpen) {
-        r.closeProfile();
-        restore(r.currentUrl);
-        return;
-      }
-      // Layar bertingkat di dalam halaman (chat teman, detail grup) kembali ke daftarnya dulu
-      if (runBackHandler()) {
-        restore(r.currentUrl);
-        return;
-      }
-      if (cur.modal) {
-        apply(st);
-        return;
-      }
-      if (r.inGame || r.inQuizBattle || r.inChessBattle || r.inSnakesBattle) {
-        restore(r.currentUrl);
-        if (r.inGame) setLeaveRequest(n => n + 1);
-        return;
-      }
-      if (r.inLobby || r.inQuizRoom || r.inChessRoom || r.inSnakesRoom) {
-        // Back dari lobby = keluar room, tetap di halaman game yang sama
-        if (r.inLobby) r.leaveLudo();
-        else if (r.inQuizRoom) r.leaveQuiz();
-        else if (r.inChessRoom) r.leaveChess();
-        else r.leaveSnakes();
-        restore(gameModeUrl(cur.mode));
-        return;
-      }
-      apply(st);
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  useEffect(
+    () => attachHistorySync({ navCur, roomRef, expectingPop, setGameMode, setModal, setInitialChatFriendId, setLeaveRequest }),
+    []
+  );
 
   // Status chat terbuka dipakai untuk menghitung pesan belum dibaca
   const changeSheet = name => {
@@ -833,195 +706,42 @@ export default function App() {
         }}
       />
 
-      {modal === 'shop' ? (
-        <Suspense
-          fallback={
-            <main className="loading-screen" id="main" role="status">
-              <span className="spinner" aria-hidden="true" /> Memuat PlayGo Marketplace...
-            </main>
-          }
-        >
-          <ShopModal
-            isOpen
-            asPage
-            onClose={close}
-            currentUser={auth.currentUser}
-            onUpdateUser={auth.setCurrentUser}
-            authToken={auth.authToken}
-            initialGame={gameMode === 'quiz' || gameMode === 'chess' ? gameMode : 'all'}
-            initialTab={shopFocus?.tab || null}
-            initialSkinId={shopFocus?.skinId || null}
-            activeRoomGame={activeRoomGame}
-            inActiveLudoMatch={inActiveLudoMatch}
-            onOpenAuth={open('auth')}
-          />
-        </Suspense>
-      ) : inGame ? (
-        <GameScreen game={game} itemCatalog={itemCatalog} sheet={sheet} onSheetChange={changeSheet} onOpenShop={open('shop')} />
-      ) : isMobileFeaturePage ? (
-        <Suspense
-          fallback={
-            <main className="loading-screen" id="main" role="status">
-              <span className="spinner" aria-hidden="true" /> Memuat halaman...
-            </main>
-          }
-        >
-          {modal === 'friends' && (
-            <FriendsModal
-              isOpen
-              asPage
-              onClose={close}
-              currentUser={auth.currentUser}
-              social={social}
-              initialChatFriendId={initialChatFriendId}
-              onViewProfile={openProfile}
-              onOpenAuth={open('auth')}
-            />
-          )}
-          {modal === 'groups' && (
-            <GroupsScreen
-              isOpen
-              asPage
-              onClose={close}
-              currentUser={auth.currentUser}
-              social={social}
-              gameActions={game.actions}
-              quizActions={quiz.actions}
-              snakesActions={snakes.actions}
-              onSelectGameMode={mode => navigateTo({ mode })}
-              onViewProfile={openProfile}
-              onOpenAuth={open('auth')}
-            />
-          )}
-        </Suspense>
-      ) : inLobby ? (
-        <LobbyScreen
-          room={game.room}
-          me={game.me}
-          playerId={game.playerId}
-          currentUser={auth.currentUser}
-          error={game.error}
-          actions={game.actions}
-          social={social}
-          onOpenFriends={open('friends')}
-          onOpenShop={open('shop')}
-          onViewProfile={openProfile}
-        />
-      ) : game.screen === 'room' ? (
-        <main className="loading-screen" id="main" role="status">
-          <span className="spinner" aria-hidden="true" /> Masuk ke room...
-        </main>
-      ) : gameMode === 'quiz' ? (
-        <Suspense fallback={gameScreenFallback}>
-        <MonsterQuizScreen
-          quiz={quiz}
-          currentUser={auth.currentUser}
-          onBackToMenu={() => {
-            sound.playClick();
-            navigateTo({ mode: 'hub' });
-          }}
-          onOpenAuth={open('auth')}
-          onOpenShop={open('shop')}
-          onOpenAudio={openAudio}
-          onViewProfile={openProfile}
-        />
-        </Suspense>
-      ) : gameMode === 'chess' ? (
-        <Suspense fallback={gameScreenFallback}>
-        <ChessMasterScreen
-          chess={chess}
-          currentUser={auth.currentUser}
-          onBackToMenu={() => {
-            sound.playClick();
-            navigateTo({ mode: 'hub' });
-          }}
-          onOpenAuth={open('auth')}
-          onOpenShop={open('shop')}
-          onOpenAudio={openAudio}
-          onViewProfile={openProfile}
-        />
-        </Suspense>
-      ) : gameMode === 'snakes' ? (
-        <Suspense fallback={gameScreenFallback}>
-        <SnakesLaddersScreen
-          snakes={snakes}
-          currentUser={auth.currentUser}
-          onBackToMenu={() => {
-            sound.playClick();
-            navigateTo({ mode: 'hub' });
-          }}
-          onOpenAuth={open('auth')}
-          onOpenLeaderboard={open('leaderboard')}
-          onOpenAudio={openAudio}
-          onViewProfile={openProfile}
-        />
-        </Suspense>
-      ) : gameMode === 'echo' ? (
-        <Suspense fallback={gameScreenFallback}>
-          <EchoScreen
-            currentUser={auth.currentUser}
-            authToken={auth.authToken}
-            socket={game.socket}
-            friends={social.friends}
-            onInviteFriend={social.actions.inviteToRoom}
-            pendingRaceCode={pendingEchoRaceCode}
-            onClearPendingRaceCode={() => setPendingEchoRaceCode('')}
-            onUpdateUser={auth.setCurrentUser}
-            onBackToMenu={() => {
-              sound.playClick();
-              navigateTo({ mode: 'hub' });
-            }}
-            onOpenAuth={open('auth')}
-            onOpenShop={tab => openShopWithFocus({ tab })}
-            onGameFinished={triggerPostGameFeedbackOnce}
-          />
-        </Suspense>
-      ) : (
-        <HomeScreen
-          user={auth.currentUser}
-          authToken={auth.authToken}
-          wrSummary={wrSummary}
-          weeklyRewardsRevision={weeklyRewardsRevision}
-          checkingAuth={auth.checking}
-          gameMode={gameMode}
-          code={game.code}
-          error={game.error}
-          activeRooms={activeRooms}
-          activeQuizRoom={quiz.room}
-          activeChessRoom={chess.room}
-          activeSnakesRoom={snakes.room}
-          isInstalled={pwa.isInstalled}
-          actions={game.actions}
-          friendBadgeCount={social.friendBadgeCount}
-          groupBadgeCount={social.groupBadgeCount}
-          onSelectGame={mode => {
-            sound.playClick();
-            navigateTo({ mode });
-          }}
-          onBackToHub={() => {
-            sound.playClick();
-            navigateTo({ mode: 'hub' });
-          }}
-          onOpenFriends={open('friends')}
-          onOpenGroups={open('groups')}
-          onOpenAuth={open('auth')}
-          onOpenLeaderboard={open('leaderboard')}
-          onOpenWeeklyRewards={() => {
-            markWeeklyPromoSeen();
-            setShowWeeklyPromo(false);
-            open('weekly-rewards')();
-          }}
-          onOpenMonsterQuiz={() => {
-            sound.playClick();
-            navigateTo({ mode: 'quiz' });
-          }}
-          onOpenFeedback={() => {
-            sound.playClick();
-            setFeedbackModalState({ defaultGameType: 'general', source: 'home_button' });
-          }}
-          onInstall={pwa.install}
-        />
-      )}
+      <AppScreens
+        modal={modal}
+        isMobileFeaturePage={isMobileFeaturePage}
+        inGame={inGame}
+        inLobby={inLobby}
+        game={game}
+        itemCatalog={itemCatalog}
+        sheet={sheet}
+        changeSheet={changeSheet}
+        open={open}
+        close={close}
+        gameMode={gameMode}
+        shopFocus={shopFocus}
+        activeRoomGame={activeRoomGame}
+        inActiveLudoMatch={inActiveLudoMatch}
+        initialChatFriendId={initialChatFriendId}
+        openProfile={openProfile}
+        auth={auth}
+        social={social}
+        navigateTo={navigateTo}
+        quiz={quiz}
+        chess={chess}
+        snakes={snakes}
+        openAudio={openAudio}
+        openShopWithFocus={openShopWithFocus}
+        pendingEchoRaceCode={pendingEchoRaceCode}
+        setPendingEchoRaceCode={setPendingEchoRaceCode}
+        triggerPostGameFeedbackOnce={triggerPostGameFeedbackOnce}
+        wrSummary={wrSummary}
+        weeklyRewardsRevision={weeklyRewardsRevision}
+        activeRooms={activeRooms}
+        pwa={pwa}
+        markWeeklyPromoSeen={markWeeklyPromoSeen}
+        setShowWeeklyPromo={setShowWeeklyPromo}
+        setFeedbackModalState={setFeedbackModalState}
+      />
 
       {!inGame && !isMobileFeaturePage && !(gameMode === 'echo' && !modal) && (
         <footer className="app-footer">
@@ -1045,69 +765,23 @@ export default function App() {
         />
       )}
 
-      <Suspense fallback={null}>
-        {modal === 'auth' && (
-          <AuthModal
-            isOpen
-            onClose={close}
-            onLoginSuccess={(user, token) => {
-              auth.loginSuccess(user, token);
-              close();
-              if (!user?.referredBy && !storage.get(`ref_prompt_seen_${user?.id}`)) {
-                setShowReferralPrompt(true);
-              }
-            }}
-          />
-        )}
-        {modal === 'leaderboard' && (
-          <LeaderboardModal
-            isOpen
-            onClose={close}
-            currentUser={auth.currentUser}
-            socket={game.socket}
-            onViewProfile={openProfile}
-            initialTab={gameMode === 'quiz' ? 'quiz' : gameMode === 'chess' ? 'chess' : gameMode === 'snakes' ? 'snakes' : 'ludo'}
-          />
-        )}
-        {modal === 'weekly-rewards' && (
-          <WeeklyRewardsModal
-            isOpen
-            onClose={close}
-            currentUser={auth.currentUser}
-            authToken={auth.authToken}
-            onOpenAuth={open('auth')}
-            onRewardClaimed={updatedUser => {
-              if (updatedUser) auth.setCurrentUser(updatedUser);
-              setWeeklyRewardsRevision(r => r + 1);
-            }}
-          />
-        )}
-        {!isMobileFeaturePage && modal === 'friends' && (
-          <FriendsModal
-            isOpen
-            onClose={close}
-            currentUser={auth.currentUser}
-            social={social}
-            initialChatFriendId={initialChatFriendId}
-            onViewProfile={openProfile}
-            onOpenAuth={open('auth')}
-          />
-        )}
-        {!isMobileFeaturePage && modal === 'groups' && (
-          <GroupsScreen
-            isOpen
-            onClose={close}
-            currentUser={auth.currentUser}
-            social={social}
-            gameActions={game.actions}
-            quizActions={quiz.actions}
-            snakesActions={snakes.actions}
-            onSelectGameMode={mode => navigateTo({ mode })}
-            onViewProfile={openProfile}
-            onOpenAuth={open('auth')}
-          />
-        )}
-      </Suspense>
+      <GlobalModals
+        modal={modal}
+        isMobileFeaturePage={isMobileFeaturePage}
+        close={close}
+        open={open}
+        auth={auth}
+        gameMode={gameMode}
+        game={game}
+        quiz={quiz}
+        snakes={snakes}
+        social={social}
+        navigateTo={navigateTo}
+        openProfile={openProfile}
+        initialChatFriendId={initialChatFriendId}
+        setShowReferralPrompt={setShowReferralPrompt}
+        setWeeklyRewardsRevision={setWeeklyRewardsRevision}
+      />
       <PlayerProfileModal
         userId={profileUserId}
         isOpen={!!profileUserId}
@@ -1224,74 +898,12 @@ export default function App() {
           } catch {}
         }}
       />
-      <Modal
-        isOpen={Boolean(verifyEmailModal)}
+      <VerifyEmailModal
+        verifyEmailModal={verifyEmailModal}
         onClose={() => setVerifyEmailModal(null)}
-        size="sm"
-        icon={verifyEmailModal?.status === 'success' ? 'check' : 'mail'}
-        title={
-          verifyEmailModal?.status === 'success'
-            ? 'Email Terverifikasi'
-            : verifyEmailModal?.status === 'error'
-              ? 'Verifikasi Email Gagal'
-              : 'Memverifikasi Email...'
-        }
-      >
-        {verifyEmailModal && (
-          <div className="auth-verify-card" role="status">
-            <div className="auth-verify-card__icon" aria-hidden="true">
-              {verifyEmailModal.status === 'loading' ? (
-                <span className="spinner" />
-              ) : (
-                <Icon name={verifyEmailModal.status === 'success' ? 'check' : 'mail'} size={28} />
-              )}
-            </div>
-            <p className="auth-verify-card__desc">{verifyEmailModal.message}</p>
-            {verifyEmailModal.maskedEmail && verifyEmailModal.status !== 'loading' && (
-              <div className="auth-verify-card__email">{verifyEmailModal.maskedEmail}</div>
-            )}
-            {verifyEmailModal.resendNotice && (
-              <p className="alert alert--info" role="status">{verifyEmailModal.resendNotice}</p>
-            )}
-            <div className="auth-verify-card__actions">
-              {verifyEmailModal.status === 'error' && verifyEmailModal.email && (
-                <button
-                  type="button"
-                  className="btn btn--primary btn--block"
-                  disabled={verifyEmailModal.resendLoading}
-                  onClick={handleResendFromVerifyModal}
-                >
-                  {verifyEmailModal.resendLoading ? 'Mengirim Ulang...' : 'Kirim Ulang Email Verifikasi'}
-                </button>
-              )}
-              {verifyEmailModal.status === 'error' && (
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--block"
-                  onClick={() => {
-                    setVerifyEmailModal(null);
-                    navigateTo({ modal: 'auth' });
-                  }}
-                >
-                  Buka Halaman Masuk
-                </button>
-              )}
-              {verifyEmailModal.status === 'success' && (
-                <button
-                  type="button"
-                  className="btn btn--primary btn--block"
-                  onClick={() => {
-                    sound.playClick();
-                    setVerifyEmailModal(null);
-                  }}
-                >
-                  Mulai Bermain di PlayGo
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </Modal>
+        onResend={handleResendFromVerifyModal}
+        onOpenAuthPage={() => navigateTo({ modal: 'auth' })}
+      />
     </div>
   );
 }

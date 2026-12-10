@@ -458,4 +458,16 @@ Langkah 8–10 (klien) boleh berjalan paralel dengan langkah 4–7. Pemecahan `e
 2. **Jam catur:** dijeda selama server mati.
 3. **Stok item lawan:** tidak boleh terlihat oleh pemain lain.
 
-Yang masih terbuka (batas umur room, nilai Coins baru, kebutuhan cache LRU) tidak menghalangi jalur A.
+### Keputusan default, menunggu review Fathur
+
+Dipilih memakai rekomendasi supaya pekerjaan tidak berhenti. Belum direview.
+
+| PR | Default yang dipakai | Cara mengubahnya nanti |
+| --- | --- | --- |
+| B5, B6 | Room dengan snapshot lebih tua dari 30 menit ditutup, tidak dipulihkan. Angka ini perkiraan, bukan hasil ukur | Satu konstanta/env |
+| B9 | Nilai Coins di database diisi persis seperti nilai sekarang. Hanya admin dengan izin keuangan yang boleh mengubah, dan setiap perubahan masuk audit log | Lewat panel/API admin |
+| B10 | Tidak dikerjakan kecuali hasil ukur setelah B1 menunjukkan data user dan sesi memang membebani memori atau waktu start | Keputusan dari angka metrik |
+
+### Verifikasi akhir
+
+Setelah semua langkah selesai, versi akhir dibandingkan dengan commit `9bb3fb6` (sebelum implementasi): gameplay semua game, API, tampilan klien, serta performa (waktu start, memori, latensi, ukuran payload, ukuran bundle). Perbedaan yang memang disengaja di jalur B dicatat terpisah dari regresi.

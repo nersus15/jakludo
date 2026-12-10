@@ -226,6 +226,8 @@ server/
       lobby.js        buat room, join/reconnect, bot, pemain keluar/terputus
       engine.js       giliran, dadu, langkah bidak, pemakaian item, keputusan perisai
       inventory.js    stok item per pemain (milik akun vs gratis dari pertandingan)
+      skins/          skin bidak: katalog, kepemilikan (permanen & trial), pasang, beli, dan admin skin
+                      (index.js API publik; store.js state & logika; routes.js rute /economy/skins/* dan /admin/economy/skins*)
     auth/             login, daftar, verifikasi email, Google, dan sesi (index.js + routes.js)
     users/            profil, referral, avatar, dan pemeriksaan pemain/admin (requireUser)
     leaderboard/      leaderboard global dan grup, event leaderboard:get
@@ -235,6 +237,8 @@ server/
     rewards/          aturan hadiah Coins (index.js)
   email/routes.js     route berhenti berlangganan email
 ```
+
+Impor antar-modul hanya boleh menuju lapisan yang sama atau lebih bawah: platform > admin > weeklyRewards > game (ludo, quiz, chess, snakes, echo) > shop > payments > economy > social > feedback > email > auth > users > leaderboard > rewards > core. Siklus impor tidak diizinkan; `server/architecture/layers.js` dan `server/architecture.test.js` menjaganya. Ekonomi tidak mengenal Ludo: skin dipasang oleh `modules/ludo/skins` lewat slice dan gateway yang disuntikkan di `bootstrap/state.js`.
 
 Server mengirim daftar bidak yang boleh jalan (`room.movable`) dan katalog item (`/api/shop/items`) ke klien, jadi aturan dan item hanya didefinisikan di satu tempat.
 

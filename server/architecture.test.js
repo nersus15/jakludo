@@ -1,7 +1,7 @@
 // Tes arsitektur: menegakkan batas modul yang dirancang di docs/RANCANGAN-MONOLITH-MODULAR.md.
-// Baseline di server/architecture/baseline.json merekam kopling yang masih ada. Siklus hanya
-// boleh mengecil, sedangkan jumlah pasangan impor boleh naik bila file dipecah. Setiap fase wajib memperbarui baseline pada commit yang sama, dan tes gagal
-// bila ada pelanggaran baru atau bila baseline tidak lagi mencerminkan kode.
+// Siklus antar-modul dilarang sama sekali (baseline.cycles harus kosong). Impor lintas modul dicatat
+// di server/architecture/baseline.json; tes gagal bila ada impor baru yang belum tercatat.
+// Urutan lapisan (architecture/layers.js) juga dijaga: impor hanya boleh turun atau sejajar.
 'use strict';
 
 const test = require('node:test');
@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { buildModuleGraph, findDomainLayerViolations, findCoreBoundaryViolations, moduleOf } = require('./architecture/graph');
+const { tierOf, findLayerViolations } = require('./architecture/layers');
 
 const BASELINE_PATH = path.join(__dirname, 'architecture', 'baseline.json');
 const BASELINE_NAME = path.relative(process.cwd(), BASELINE_PATH);
@@ -52,9 +53,35 @@ test('tidak ada require/import dengan argumen dinamis', () => {
   );
 });
 
-test('tidak ada siklus modul baru di luar baseline', () => {
-  const expected = baseline.cycles.map(component => component.join(' -> '));
-  assertSameSet(cycleLabels, expected, 'Komponen siklik');
+test('tidak ada siklus modul sama sekali', () => {
+  assert.deepEqual(
+    cycleLabels,
+    [],
+    `Siklus impor antar-modul dilarang. Putus dengan injeksi dependensi atau event: ${cycleLabels.join(' | ')}`
+  );
+});
+
+test('urutan lapisan: impor hanya turun atau sejajar, dan setiap modul punya lapisan', () => {
+  assert.deepEqual(
+    findLayerViolations(graph.edges),
+    [],
+    'Impor naik lapisan atau modul baru belum didaftarkan di architecture/layers.js'
+  );
+});
+
+test('aturan urutan lapisan menangkap impor naik dan modul yang belum terdaftar', () => {
+  const edges = new Map([
+    ['economy', new Set(['modules/ludo', 'core'])],
+    ['modules/ludo', new Set(['modules/shop'])],
+    ['modules/baru', new Set(['core'])],
+    ['core', new Set()]
+  ]);
+  const violations = findLayerViolations(edges);
+  assert.ok(violations.some(v => v.from === 'economy' && v.to === 'modules/ludo' && v.reason === 'impor naik lapisan'));
+  assert.ok(violations.some(v => v.from === 'modules/baru' && v.reason === 'modul belum punya lapisan'));
+  assert.ok(!violations.some(v => v.from === 'modules/ludo' && v.to === 'modules/shop'), 'impor turun harus lolos');
+  assert.ok(!violations.some(v => v.from === 'economy' && v.to === 'core'), 'impor turun harus lolos');
+  assert.equal(tierOf('modules/ludo'), tierOf('quiz'), 'ludo dan quiz sejajar');
 });
 
 test('tidak ada impor lintas modul baru di luar baseline', () => {
@@ -77,6 +104,7 @@ test('baseline arsitektur terbaca dan berbentuk benar', () => {
   for (const key of ['cycles', 'crossModuleImports', 'internalImports', 'opsInboundFromDomains']) {
     assert.ok(Array.isArray(baseline[key]), `baseline.${key} harus array`);
   }
+  assert.deepEqual(baseline.cycles, [], 'baseline.cycles harus kosong: siklus tidak diizinkan');
   for (const component of baseline.cycles) {
     assert.ok(Array.isArray(component) && component.length > 1, 'setiap siklus baseline berisi minimal 2 modul');
     assert.deepEqual(component, [...component].sort(), 'anggota siklus baseline harus terurut');

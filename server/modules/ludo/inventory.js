@@ -4,6 +4,7 @@
 //   state  : data bebas milik item (disimpan per pertandingan)
 const shop = require('../shop');
 const items = require('../shop');
+const { isSkinInvisibleActive } = require('./skinSkills');
 
 function slot(player, itemId) {
   if (!player.items) player.items = {};
@@ -59,7 +60,7 @@ function publicItems(player, room) {
       count: s.owned + s.earned,
       owned: s.owned,
       earned: s.earned,
-      blocked: room?.started && item.canUse ? item.canUse({ room, player, item }) : null
+      blocked: room?.started && item.canUse ? item.canUse({ room, player, item, isInvisible: isSkinInvisibleActive }) : null
     };
   }
   return out;

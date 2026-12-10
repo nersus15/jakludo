@@ -1,7 +1,6 @@
 // Force Return: pulangkan 1 bidak lawan di lintasan langsung ke markas.
 // Hanya bisa didapat dengan membeli di toko. Lawan yang punya perisai untuk event 'forceReturn'
 // (mis. Universal Shield) boleh memilih menahannya.
-const ludo = require('../../ludo');
 
 module.exports = {
   id: 'forceReturn',
@@ -17,14 +16,18 @@ module.exports = {
   highlight: 'Dipakai di giliranmu sebelum melempar dadu',
   description: 'Pulangkan 1 bidak lawan di lintasan langsung ke markas. Dipakai di giliranmu sebelum melempar dadu, dan hanya jika minimal 1 bidakmu sudah keluar dari markas. Lawan yang punya Universal Shield bisa memilih menahannya.',
 
-  canUse({ room, player }) {
+  canUse({ room, player, isInvisible }) {
+    // isInvisible dikirim engine Ludo lewat ctx, supaya item ini tidak mengimpor modul Ludo
+    if (typeof isInvisible !== 'function') {
+      throw new Error('force-return: ctx.isInvisible wajib dikirim oleh engine Ludo');
+    }
     // 44 = finish: bidak yang sudah finish tidak dihitung sebagai bidak di papan
     if (!(room.pawns[player.id] || []).some(v => v >= 1 && v < 44)) return 'keluarkan dulu minimal 1 bidakmu dari markas.';
     const onTrackOpponents = room.players.filter(
       p => p.id !== player.id && (room.pawns[p.id] || []).some(v => v >= 1 && v <= 39)
     );
     if (onTrackOpponents.length === 0) return 'tidak ada bidak lawan di luar markas.';
-    if (!onTrackOpponents.some(p => !ludo.isSkinInvisibleActive(p))) {
+    if (!onTrackOpponents.some(p => !isInvisible(p))) {
       return 'semua bidak lawan di lintasan sedang tidak terlihat (Invisible).';
     }
     return null;

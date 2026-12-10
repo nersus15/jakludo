@@ -42,7 +42,7 @@ function registerSocketHandlers(io) {
     socialSocket.register(io, socket);
     roomInviteSocket.register(io, socket);
     leaderboardSocket.registerSocket(io, socket);
-    quizSocket.register(io, socket);
+    quizSocket.register(io, socket, { getLudoRooms: () => ludo.rooms });
     chessSocket.register(io, socket);
     snakesSocket.register(io, socket);
     echoSocket.register(io, socket);

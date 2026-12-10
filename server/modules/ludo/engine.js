@@ -595,6 +595,8 @@ function itemContext(room, player, item, data = {}) {
     state: inventory.state(player, item.id),
     consume: () => inventory.consume(player, item.id),
     grant: (amount = 1) => inventory.grant(player, item.id, amount),
+    // Cek skin Invisible pemain lain. Dipakai item (mis. Force Return) tanpa mengimpor modul Ludo.
+    isInvisible: target => isSkinInvisibleActive(target),
     game: gameApi(room, player, item)
   };
 }

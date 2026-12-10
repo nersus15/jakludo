@@ -30,6 +30,7 @@
 //
 // ctx yang diterima use/canUse/hooks:
 //   room, player, item, target              target hanya ada untuk use
+//   isInvisible(player) -> boolean          cek skin Invisible pemain lain (hanya dari engine Ludo)
 //   count                                   stok item yang dimiliki pemain saat ini
 //   state                                   objek progres item milik pemain (bebas diisi item)
 //   consume() -> boolean                    kurangi 1 stok (item hasil pertandingan dipakai lebih dulu)

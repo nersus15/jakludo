@@ -1,10 +1,10 @@
 // API publik modul shop: katalog dan definisi item (dipakai ludo dan admin), stok dan pembelian item,
 // serta route toko. Satu-satunya pintu bagi kode di luar modules/shop/.
-// Modul ini ada di siklus impor dengan ludo lewat items, jadi route dimuat saat dipanggil.
 'use strict';
 
 const items = require('./items');
 const repo = require('./repository');
+const routes = require('./routes');
 
 module.exports = {
   // Katalog dan definisi item
@@ -29,5 +29,5 @@ module.exports = {
   setUserItemQuantities: repo.setUserItemQuantities,
   forgetUser: repo.forgetUser,
 
-  registerShopRoutes: (api, deps) => require('./routes').registerShopRoutes(api, deps)
+  registerShopRoutes: routes.registerShopRoutes
 };

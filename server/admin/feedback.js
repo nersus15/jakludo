@@ -2,7 +2,7 @@
 
 const { requireAdmin, adminMutationLimiter, asyncRoute, recordAdminAudit } = require('./middleware');
 const feedbackStore = require('../feedback/store');
-const emailNotifications = require('../email/notifications');
+const feedbackBlast = require('../feedback/blast');
 
 function registerAdminFeedbackRoutes(router) {
   // Daftar rating & masukan + ringkasan KPI untuk Admin CMS
@@ -98,7 +98,7 @@ function registerAdminFeedbackRoutes(router) {
       paceMs
     } = req.body || {};
 
-    const result = await emailNotifications.enqueueFeedbackRequestBlast({
+    const result = await feedbackBlast.enqueueFeedbackRequestBlast({
       campaignKey,
       customSubject,
       customIntro,

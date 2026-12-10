@@ -20,6 +20,8 @@ const templates = require('./templates');
 const transport = require('./transport');
 const emailQueue = require('./queue');
 const emailNotifications = require('./notifications');
+const { backfillPendingFriendRequests } = require('../social/emailBackfill');
+const { enqueueFeedbackRequestBlast } = require('../feedback/blast');
 const emailUnsubscribe = require('./unsubscribe');
 const wrSeeder = require('../weeklyRewards/seeder');
 const feedbackStore = require('../feedback/store');
@@ -286,7 +288,7 @@ test('backfillPendingFriendRequests mengantrekan request lama yang pending saja 
   emailQueue.resetForTests();
 
   // Panggil backfill -> hanya uA -> uB (status pending) yang masuk antrean; uA -> uC (accepted) diabaikan
-  const res1 = await emailNotifications.backfillPendingFriendRequests({ triggeredBy: 'test_startup' });
+  const res1 = await backfillPendingFriendRequests({ triggeredBy: 'test_startup' });
   assert.equal(res1.enqueued, 1);
   assert.equal(res1.totalPending >= 1, true);
 
@@ -296,7 +298,7 @@ test('backfillPendingFriendRequests mengantrekan request lama yang pending saja 
   assert.equal(transport.memoryOutbox[0].to, 'bf_target@playgo.test');
 
   // Restart / panggil backfill lagi -> idempoten, tidak boleh kirim ulang walaupun > 60 detik atau job failed/cancelled
-  const res2 = await emailNotifications.backfillPendingFriendRequests({ triggeredBy: 'test_restart' });
+  const res2 = await backfillPendingFriendRequests({ triggeredBy: 'test_restart' });
   assert.equal(res2.enqueued, 0);
   assert.ok(res2.alreadyQueued >= 1);
   assert.equal(transport.memoryOutbox.length, 1);
@@ -316,14 +318,14 @@ test('backfillPendingFriendRequests mengantrekan request lama yang pending saja 
     err.permanent = true;
     throw err;
   });
-  const resFailed = await emailNotifications.backfillPendingFriendRequests({ triggeredBy: 'test_failed_1' });
+  const resFailed = await backfillPendingFriendRequests({ triggeredBy: 'test_failed_1' });
   assert.equal(resFailed.enqueued, 1);
   emailQueue.startWorker();
   await emailQueue.waitUntilIdle(1500);
   assert.equal(emailQueue.getJob(resFailed.ids[0]).status, 'failed');
 
   transport.setMemoryBehavior(null);
-  const resAfterFail = await emailNotifications.backfillPendingFriendRequests({ triggeredBy: 'test_failed_2' });
+  const resAfterFail = await backfillPendingFriendRequests({ triggeredBy: 'test_failed_2' });
   assert.equal(resAfterFail.enqueued, 0, 'request yang job-nya failed tidak boleh diduplikasi backfill');
 });
 
@@ -588,7 +590,7 @@ test('template feedback_request_campaign dan enqueueFeedbackRequestBlast menduku
   });
 
   // 1. Dry run blast dengan excludeSubmitted
-  const dry = await emailNotifications.enqueueFeedbackRequestBlast({
+  const dry = await enqueueFeedbackRequestBlast({
     campaignKey: 'fb_v1',
     excludeSubmitted: true,
     dryRun: true
@@ -598,7 +600,7 @@ test('template feedback_request_campaign dan enqueueFeedbackRequestBlast menduku
   assert.ok(dry.preview.html.includes('?feedback=1'));
 
   // 2. Test email tidak membawa Precedence: bulk maupun List-Unsubscribe agar masuk Primary Inbox
-  const testSend = await emailNotifications.enqueueFeedbackRequestBlast({
+  const testSend = await enqueueFeedbackRequestBlast({
     campaignKey: 'fb_v1',
     testEmail: 'qa_fb@playgo.test',
     dryRun: false
@@ -614,7 +616,7 @@ test('template feedback_request_campaign dan enqueueFeedbackRequestBlast menduku
   assert.equal(qaMail.headers['List-Unsubscribe'], undefined);
 
   // 3. Blast ke semua user dengan excludeSubmitted: true lalu pastikan dedupe pada pemanggilan kedua
-  const blast1 = await emailNotifications.enqueueFeedbackRequestBlast({
+  const blast1 = await enqueueFeedbackRequestBlast({
     campaignKey: 'fb_v1',
     excludeSubmitted: true,
     dryRun: false,
@@ -623,7 +625,7 @@ test('template feedback_request_campaign dan enqueueFeedbackRequestBlast menduku
   assert.ok(blast1.enqueued >= 1);
   assert.ok(blast1.skippedAlreadySubmitted >= 1);
 
-  const blast2 = await emailNotifications.enqueueFeedbackRequestBlast({
+  const blast2 = await enqueueFeedbackRequestBlast({
     campaignKey: 'fb_v1',
     excludeSubmitted: true,
     dryRun: false,

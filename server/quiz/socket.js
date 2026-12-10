@@ -1,7 +1,6 @@
 // Event socket Monster Quiz Battle (quiz:*). Dipasang oleh realtime/socket.js.
 const quizEngine = require('./engine');
 const quizStore = require('./store');
-const ludo = require('../modules/ludo');
 const { on, allowAction } = require('../core/realtime/handlers');
 const { chatLimiter, reactionLimiter } = require('../core/realtime/limiters');
 const { createLimiter } = require('../core/lib/limiter');
@@ -11,14 +10,18 @@ const quizActionLimiter = createLimiter({ windowMs: 3000, max: 12 });
 // 15 detik; batas ini cukup longgar untuk itu tapi memotong spam event dari klien nakal.
 const quizPlayLimiter = createLimiter({ windowMs: 3000, max: 15 });
 
-function register(_io, socket) {
+// getLudoRooms dikirim realtime/socket.js (map room Ludo, dipakai untuk cek kode room yang bentrok)
+function register(_io, socket, { getLudoRooms } = {}) {
+  if (typeof getLudoRooms !== 'function') {
+    throw new Error('quiz/socket: getLudoRooms wajib dikirim oleh realtime/socket.js');
+  }
   // ==========================================
   // MONSTER QUIZ BATTLE SOCKET EVENTS
   // ==========================================
 
   on(socket, 'quiz:room:create', (payload, cb) => {
     if (!allowAction(quizActionLimiter, socket, cb)) return;
-    const res = quizEngine.createRoom(socket, payload, ludo.rooms);
+    const res = quizEngine.createRoom(socket, payload, getLudoRooms());
     if (cb) cb(res);
   });
 
@@ -30,7 +33,7 @@ function register(_io, socket) {
 
   on(socket, 'quiz:matchmaking:join', (payload, cb) => {
     if (!allowAction(quizActionLimiter, socket, cb)) return;
-    const res = quizEngine.joinMatchmaking(socket, payload, ludo.rooms);
+    const res = quizEngine.joinMatchmaking(socket, payload, getLudoRooms());
     if (cb) cb(res);
   });
 

@@ -5,7 +5,7 @@
 
 const emailQueue = require('../email/queue');
 const emailTransport = require('../email/transport');
-const emailNotifications = require('../email/notifications');
+const socialEmailBackfill = require('../social/emailBackfill');
 const { requireAdmin, adminMutationLimiter, asyncRoute, recordAdminAudit } = require('./middleware');
 
 function registerAdminEmailQueueRoutes(router) {
@@ -125,7 +125,7 @@ function registerAdminEmailQueueRoutes(router) {
     const admin = requireAdmin(req, res);
     if (!admin) return;
 
-    const result = await emailNotifications.backfillPendingFriendRequests({
+    const result = await socialEmailBackfill.backfillPendingFriendRequests({
       triggeredBy: `admin:@${admin.username}`
     });
 

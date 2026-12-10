@@ -19,7 +19,8 @@ const chessEngine = require('./chess/engine');
 const snakesEngine = require('./snakes/engine');
 const adminSpectator = require('./admin/spectator');
 const emailQueue = require('./email/queue');
-const emailNotifications = require('./email/notifications');
+const social = require('./social/store');
+const socialEmailBackfill = require('./social/emailBackfill');
 const { createApiRouter } = require('./http/routes');
 const { registerSocketHandlers } = require('./realtime/socket');
 const { createApp, parseCorsOrigin, attachErrorHandler, mountStaticRoutes } = require('./core/http/app');
@@ -33,6 +34,7 @@ const server = http.createServer(app);
 const io = createIo(server, { corsOrigin });
 
 ludo.init(io);
+social.init(io);
 quizEngine.init(io);
 chessEngine.init(io);
 snakesEngine.init(io);
@@ -98,7 +100,7 @@ if (require.main === module) {
   bootstrap.init()
     .then(async () => {
       ludo.restoreRooms({ onResume: ludo.triggerTurn });
-      await emailNotifications.backfillPendingFriendRequests({ triggeredBy: 'startup' }).catch(err => {
+      await socialEmailBackfill.backfillPendingFriendRequests({ triggeredBy: 'startup' }).catch(err => {
         console.error('[EMAIL BACKFILL]', err);
       });
       emailQueue.startWorker();

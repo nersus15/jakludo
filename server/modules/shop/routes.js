@@ -1,29 +1,16 @@
 // Route toko item dan koreksi stok/Coins pemain oleh admin.
-// requireUser, requireAdmin, dan withKing diterima dari http/routes.js (argumen `users`), supaya
-// modul ini tidak mengimpor modules/users dan tidak masuk siklus impor.
+// Modul users, dan sinkron stok ke room game (onUserItemsChanged), diterima dari http/routes.js lewat argumen.
+// Dengan begitu modul ini tidak mengimpor modul game atau users, dan tidak masuk siklus impor.
 
-const usersApi = () => require('../users');
 const repo = require('./repository');
 const leaderboard = require('../leaderboard');
-const ludo = require('../ludo');
-const quizEngine = require('../../quiz/engine');
 const items = require('./items');
 const { asyncRoute } = require('../../core/http/routeHelpers');
 
-// Stok item pemain di cache server berubah: samakan juga ke room Ludo & kuis yang sedang berjalan
-function syncUserItemsToRooms(userId) {
-  const owned = repo.getUserItems(userId);
-  for (const r of ludo.rooms.values()) {
-    const playerInRoom = r.players.find(p => p.userId === userId);
-    if (playerInRoom) {
-      ludo.loadOwned(playerInRoom, owned);
-      ludo.emitRoom(r);
-    }
+function registerShopRoutes(api, { users, onUserItemsChanged }) {
+  if (typeof onUserItemsChanged !== 'function') {
+    throw new Error('registerShopRoutes: onUserItemsChanged wajib dikirim http/routes.js');
   }
-  quizEngine.syncUserInventory(userId);
-}
-
-function registerShopRoutes(api, { users }) {
   const { requireUser, requireAdmin, withKing } = users;
 
   // Katalog toko dibaca dari database (shop_items)
@@ -44,7 +31,7 @@ function registerShopRoutes(api, { users }) {
     if (result.error) return res.status(400).json({ success: false, error: result.error });
 
     // Sinkronkan stok jika user sedang berada di room aktif
-    syncUserItemsToRooms(user.id);
+    onUserItemsChanged(user.id);
 
     res.json({
       success: true,
@@ -61,13 +48,13 @@ function registerShopRoutes(api, { users }) {
   // ==========================================
 
   const findTargetUser = (req, res) => {
-    const target = usersApi().findUserByUsername(String(req.params.username || '').replace(/^@/, ''));
+    const target = users.findUserByUsername(String(req.params.username || '').replace(/^@/, ''));
     if (!target) res.status(404).json({ success: false, error: 'Pemain tidak ditemukan.' });
     return target;
   };
   const itemsAndCoins = target => ({
     username: target.username,
-    coins: usersApi().sanitizeUser(target).points ?? 0,
+    coins: users.sanitizeUser(target).points ?? 0,
     items: repo.getUserItems(target.id)
   });
 
@@ -102,7 +89,7 @@ function registerShopRoutes(api, { users }) {
 
     if (Object.keys(quantities).length) {
       await repo.setUserItemQuantities(target.id, quantities);
-      syncUserItemsToRooms(target.id);
+      onUserItemsChanged(target.id);
     }
     if (body.coins !== undefined) await leaderboard.setUserPoints(target.id, body.coins);
 

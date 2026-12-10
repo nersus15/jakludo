@@ -199,9 +199,16 @@ async function hydrateFromPostgres() {
 // KEHADIRAN ONLINE & ROOM SOCKET.IO
 // ==========================================
 
+// Socket.IO server dipasang dari server/index.js lewat init(io), bersamaan dengan ludo.init(io).
+// Sebelum itu null, sama seperti io Ludo sebelum init.
+let socketServer = null;
+
+function init(io) {
+  socketServer = io;
+}
+
 function getIo() {
-  const ludo = require('../modules/ludo');
-  return ludo.getIo();
+  return socketServer;
 }
 
 function isUserOnline(userId) {
@@ -1851,6 +1858,7 @@ function getUserPublicProfile(targetIdOrUsername, viewerUserId = null) {
 }
 
 module.exports = {
+  init,
   hydrateFromPostgres,
   identifySocket,
   detachSocket,

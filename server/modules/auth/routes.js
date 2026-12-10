@@ -4,9 +4,7 @@ const users = require('../users');
 const accounts = require('./accounts');
 const emailVerification = require('./emailVerification');
 const sessions = require('./sessions');
-const economy = require('../../economy/store');
 const recaptcha = require('../../core/lib/recaptcha');
-const emailNotifications = require('../../email/notifications');
 const { loadDotEnv, reloadDotEnvIfChanged } = require('../../core/config/env');
 const { createLimiter } = require('../../core/lib/limiter');
 const { verifyGoogleIdToken, exchangeGoogleAuthCode } = require('./googleAuth');
@@ -66,7 +64,11 @@ function verifyBasicAuthRegister(req, res) {
   return { authenticatedUser: expectedUser };
 }
 
-function registerAuthRoutes(api, { recordAdminAudit }) {
+// sendAccountVerificationEmail dan adjustDiamonds dikirim http/routes.js (modul auth tidak mengimpor economy & email).
+function registerAuthRoutes(api, { recordAdminAudit, sendAccountVerificationEmail, adjustDiamonds }) {
+  if (typeof sendAccountVerificationEmail !== 'function' || typeof adjustDiamonds !== 'function') {
+    throw new Error('registerAuthRoutes: sendAccountVerificationEmail dan adjustDiamonds wajib dikirim');
+  }
   // Cek ketersediaan username dan/atau email sebelum registrasi manual (real-time + pra-submit)
   api.get('/auth/check-availability', (req, res) => {
     if (!(process.env.NODE_ENV === 'test' && process.env.ENABLE_RATE_LIMIT_IN_TEST !== '1')) {
@@ -130,7 +132,7 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
     if (result.error) return res.status(400).json({ success: false, error: result.error });
 
     if (result.requiresEmailVerification) {
-      emailNotifications.sendAccountVerificationEmail({
+      sendAccountVerificationEmail({
         user: result.user,
         verificationToken: result.verificationToken,
         platformUrl: resolvePublicUrl(req)
@@ -182,7 +184,7 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
     }
 
     if (initialDiamonds > 0) {
-      await economy.adminAdjustDiamonds({
+      await adjustDiamonds({
         targetUserId: created.user.id,
         amount: initialDiamonds,
         reason: 'Saldo awal akun admin via Basic Auth Register API (Postman)',
@@ -307,7 +309,7 @@ function registerAuthRoutes(api, { recordAdminAudit }) {
       });
     }
 
-    emailNotifications.sendAccountVerificationEmail({
+    sendAccountVerificationEmail({
       user: result.user,
       verificationToken: result.verificationToken,
       platformUrl: resolvePublicUrl(req)

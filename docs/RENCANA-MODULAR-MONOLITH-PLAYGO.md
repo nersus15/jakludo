@@ -388,7 +388,7 @@ Satu giliran memicu beberapa update (lempar dadu, hasil dadu, mulai jalan, seles
   - memori (RSS dan heap) dan lama waktu start.
 - Simpan ringkasan per menit untuk 24 jam terakhir di memori (ring buffer), lalu tampilkan sebagai grafik di overview panel admin. Tidak perlu layanan monitoring tambahan.
 - Uptime check dari luar ke `/health` tetap dipakai untuk tahu server mati.
-- Dikerjakan **paling awal**, karena hasilnya menentukan seberapa mendesak poin 3 dan 4.
+- Dikerjakan sebelum B1, B8, dan B10, karena hasilnya menentukan seberapa mendesak poin 3 dan 4.
 
 ## Urutan eksekusi dan aturan PR
 
@@ -416,15 +416,15 @@ Jumlah pasangan impor tidak diberi target karena memecah satu file menjadi beber
 
 ### Sudah dikerjakan
 
-Semua file test ikut `npm test`, workflow CI, tes arsitektur dengan baseline, bus event, dan pemutusan impor domain ke `admin`. Semuanya masih di working tree dan **perlu di-commit dan di-merge dulu** sebelum langkah 1.
+Semua file test ikut `npm test`, workflow CI, tes arsitektur dengan baseline, bus event, dan pemutusan impor domain ke `admin`. Semuanya sudah di-commit di branch `fathur`.
 
 ### Jalur A: restruktur tanpa mengubah perilaku
 
-1. **Tes kontrak dan pengukuran.** Prasyarat untuk semua langkah berikutnya.
+1. **Tes kontrak** (selesai: `server/contract.test.js`). Prasyarat untuk semua langkah berikutnya.
    - Socket: snapshot nama 81 event yang diterima server (79 lewat `on()`, ditambah `network:ping` dan `disconnect`), serta bentuk ack dan payload untuk alur utama tiap game.
    - HTTP: snapshot daftar method + path, termasuk urutan middleware, dan bentuk respons route utama.
    - Urutan penanganan `disconnect`. Sekarang penonton admin dan `social.detachSocket` dijalankan sebelum engine game; urutan ini harus tetap eksplisit setelah dipecah.
-   - `core/metrics.js` (temuan 5) untuk angka pembanding.
+   - `core/metrics.js` (temuan 5) tidak dibutuhkan untuk memindah kode, jadi dikerjakan setelah jalur A server dan sebelum B1, B8, dan B10.
 2. **Kerangka `core/`**: `events`, `lib`, `config`, dan penyesuaian tes arsitektur.
 3. **Rename `game/` → `modules/ludo/`**, dengan `index.js` sebagai pintu publik. `admin` beralih ke API baca room.
 4. **Pecah `realtime/socket.js`** menjadi `socket.js` per modul dengan pola `register(io, socket)`, satu domain per PR.
@@ -441,14 +441,14 @@ Langkah 8–10 (klien) boleh berjalan paralel dengan langkah 4–7. Pemecahan `e
 
 | PR | Isi | Syarat mulai | Keputusan yang dibutuhkan |
 | --- | --- | --- | --- |
-| B1 | Chat tidak dimuat saat start | A1 | Tidak ada |
+| B1 | Chat tidak dimuat saat start | A1 dan metrik | Tidak ada |
 | B2 | Kode room unik antar game lewat `core/rooms/registry.js` | A3 | Tidak ada |
 | B3 | `match:finished` dan siaran `leaderboard:update` untuk semua game | A6 (leaderboard) | Tidak ada |
 | B4 | Aturan Coins per game menjadi config di `rewards`, nilai tetap sama | B3 | Sudah: perbedaan antar game dipertahankan |
 | B5 | Kerangka room dan pemulihan ular tangga | B2 | Batas umur room yang dipulihkan |
 | B6 | Pemulihan catur | B5 | Sudah: jam dijeda selama server mati |
 | B7 | Stok item lawan tidak dikirim ke pemain | A1 | Sudah: tidak boleh terlihat |
-| B8 | Payload inkremental Ludo | B7 dan hasil ukur A1 | Tidak ada |
+| B8 | Payload inkremental Ludo | B7 dan hasil ukur metrik | Tidak ada |
 | B9 | Aturan Coins per game di database, bisa diatur admin | B4 | Nilai baru tiap game dan siapa yang boleh mengubah |
 | B10 | Cache LRU user dan sesi | Hasil ukur setelah B1 | Apakah memang diperlukan |
 

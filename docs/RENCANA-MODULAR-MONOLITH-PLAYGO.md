@@ -466,6 +466,7 @@ Dipilih memakai rekomendasi supaya pekerjaan tidak berhenti. Belum direview.
 | --- | --- | --- |
 | B5, B6 | Room dengan snapshot lebih tua dari 30 menit ditutup, tidak dipulihkan. Angka ini perkiraan, bukan hasil ukur | Satu konstanta/env |
 | B9 | Nilai Coins di database diisi persis seperti nilai sekarang. Hanya admin dengan izin keuangan yang boleh mengubah, dan setiap perubahan masuk audit log | Lewat panel/API admin |
+| A9 | Panel admin ekonomi tetap di toko, tapi dimuat terpisah (`React.lazy`) supaya tidak ikut terunduh pemain biasa. Belum dipindah ke aplikasi admin karena itu menghapus tab dari toko. Belum ada retry otomatis bila chunk gagal dimuat setelah deploy | Pindahkan ke `admin/modules/` bila disetujui |
 | B10 | Tidak dikerjakan kecuali hasil ukur setelah B1 menunjukkan data user dan sesi memang membebani memori atau waktu start | Keputusan dari angka metrik |
 
 ### Bug lama yang ditemukan selama refactor
@@ -475,6 +476,7 @@ Sudah ada sebelum refactor dan sengaja tidak diperbaiki di jalur A. Perlu keputu
 1. **Error transaksi Postgres tertelan.** Helper transaksi di `db.js` mencatat error tanpa meneruskannya, sehingga registrasi, ubah profil, klaim referral, dan operasi admin user bisa dibalas sukses dan berubah di memori walaupun database rollback. Data itu hilang setelah restart.
 2. **Id referral berbeda** antara memori dan database saat registrasi. Setelah restart yang terbaca adalah id dari database.
 3. **`deductUserPoints`** mengurangi memori dulu lalu database tanpa memeriksa hasilnya (dari membaca kode, belum diuji).
+4. **Tab toko kembali ke `initialTab`.** Efek di `ShopModal` yang bergantung pada `[initialTab, …, activeTab]` mengembalikan tab aktif ke `initialTab` setiap kali pemain pindah tab, selama prop itu masih terisi (ditemukan saat A9, belum dicek di browser).
 
 ### Insiden saat pengerjaan (10-11 Desember 2026)
 

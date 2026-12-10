@@ -487,3 +487,35 @@ test('Item Hint Langkah: dibeli 100 Coins, hanya saat giliran sendiri, menyarank
   await emitAck(c, 'chess:room:leave', { code: start.roomCode, token: u.token });
 });
 
+test('Disconnect: pemain tetap ditandai terputus walau socket.data.userId sudah dihapus social.detachSocket', async () => {
+  const u1 = await registerUser('dch');
+  const u2 = await registerUser('dcg');
+  const c1 = await connect();
+  const c2 = await connect();
+
+  const createRes = await emitAck(c1, 'chess:room:create', { token: u1.token, timeControl: '5+0', preferredSide: 'w' });
+  assert.equal(createRes.ok, true);
+  const code = createRes.room.code;
+  await emitAck(c2, 'chess:room:join', { code, token: u2.token });
+  await emitAck(c1, 'chess:player:ready', { code, token: u1.token, ready: true });
+  await emitAck(c2, 'chess:player:ready', { code, token: u2.token, ready: true });
+
+  const room = chessEngine.chessRooms.get(code);
+  assert.equal(room.phase, 'playing');
+  const player1 = room.players.find(p => p.userId === u1.user.id);
+  assert.ok(player1, 'pemain host harus ada di room');
+  assert.equal(player1.connected, true);
+
+  // Simulasikan urutan di server: social.detachSocket menghapus socket.data.userId
+  // (token sesi tetap ada) sebelum engine chess menerima event disconnect.
+  chessEngine.handleDisconnect({ id: c1.id, data: { token: u1.token }, leave() {} });
+
+  assert.equal(player1.connected, false, 'pemain harus ditandai terputus meski socket.data.userId kosong');
+  assert.ok(player1.disconnectedAt, 'waktu putus harus dicatat');
+  assert.ok(player1.graceEndsAt > player1.disconnectedAt, 'grace period harus dijadwalkan');
+
+  if (player1.disconnectTimer) clearTimeout(player1.disconnectTimer);
+  c1.disconnect();
+  c2.disconnect();
+});
+

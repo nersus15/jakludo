@@ -1813,20 +1813,33 @@ function leaveRoom(socket, payload = {}) {
 }
 
 function handleDisconnect(socket) {
-  const userId = socket?.data?.userId;
-  if (!userId) return;
+  const socketUserId = socket?.data?.userId;
+  let userId = socketUserId;
+  // social.detachSocket() menghapus socket.data.userId sebelum event 'disconnect' diteruskan ke
+  // engine, tetapi token sesi tetap tersimpan. Pakai token sebagai fallback agar forfeit/grace
+  // tetap berjalan saat pemain menutup tab atau koneksinya putus.
+  if (!userId) {
+    const token = socket?.data?.token || socket?.handshake?.auth?.token || '';
+    const tokenUser = token ? db.getUserByToken(token) : null;
+    if (tokenUser) userId = tokenUser.id;
+  }
+
+  const room = userId ? chessRooms.get(userActiveRoom.get(userId)) : null;
+  const player = room && userId ? room.players.find(p => p.userId === userId) : null;
 
   // Hapus dari antrean matchmaking bila sedang mengantre
-  clearMatchmakingTimer(userId);
-  matchmakingQueue.delete(userId);
+  if (userId) {
+    clearMatchmakingTimer(userId);
+    matchmakingQueue.delete(userId);
+  }
+  for (const [queuedUserId, entry] of matchmakingQueue) {
+    if (entry?.socketId && entry.socketId === socket?.id) {
+      clearMatchmakingTimer(queuedUserId);
+      matchmakingQueue.delete(queuedUserId);
+    }
+  }
 
-  const code = userActiveRoom.get(userId);
-  if (!code) return;
-  const room = chessRooms.get(code);
-  if (!room) return;
-
-  const player = room.players.find(p => p.userId === userId);
-  if (!player) return;
+  if (!userId || !room || !player) return;
 
   // Cek apakah pemain masih punya socket lain yang terhubung
   const otherSock = findPlayerSocket(userId);
@@ -1869,6 +1882,10 @@ function handleDisconnect(socket) {
         if (room.hostUserId === userId) room.hostUserId = room.players[0].userId;
         emitRoomState(room);
       }
+    } else if (!room.players.some(p => p.connected)) {
+      // Pertandingan sudah selesai dan tidak ada pemain yang terhubung lagi:
+      // lepaskan room dari memori agar tidak menumpuk selamanya.
+      closeRoom(room, 'Semua pemain terputus.');
     }
   }, DISCONNECT_GRACE_MS);
 

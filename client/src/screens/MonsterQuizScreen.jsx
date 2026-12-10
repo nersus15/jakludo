@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import Icon from '../components/Icon';
-import Modal from '../components/Modal';
-import LeaveMatchConfirm from '../components/game/LeaveMatchConfirm';
-import PlayerAvatar from '../components/PlayerAvatar';
-import ChatPanel from '../components/game/ChatPanel';
+import Icon from '../shared/components/Icon';
+import Modal from '../shared/components/Modal';
+import LeaveMatchConfirm from '../shared/game-ui/LeaveMatchConfirm';
+import PlayerAvatar from '../shared/components/PlayerAvatar';
+import ChatPanel from '../shared/game-ui/ChatPanel';
 import MonsterSprite from '../quiz/MonsterSprite';
 import { QUIZ_MONSTERS, getClientMonster } from '../quiz/monsters';
-import { sound } from '../sound';
-import { copyOrShareRoom } from '../utils/shareRoom';
+import { sound } from '../shared/audio/sound';
+import { copyOrShareRoom } from '../shared/utils/shareRoom';
 import monsterQuizLogo from '../assets/monster-quiz-logo.webp';
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];

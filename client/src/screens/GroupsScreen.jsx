@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Modal from '../components/Modal';
-import Icon from '../components/Icon';
+import Modal from '../shared/components/Modal';
+import Icon from '../shared/components/Icon';
 import VoiceNotePlayer, { formatDuration } from '../social/VoiceNotePlayer';
 import {
   ChatReplyBanner,
@@ -8,7 +8,7 @@ import {
   ChatReplyQuote,
   useSocialChatReply
 } from '../social/ChatReplyParts';
-import { sound } from '../sound';
+import { sound } from '../shared/audio/sound';
 import { useBackHandler } from '../backHandlers';
 import {
   compressImage,

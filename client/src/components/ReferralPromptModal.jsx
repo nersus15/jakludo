@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import Modal from './Modal';
-import { storage } from '../storage';
-import { sound } from '../sound';
+import Modal from '../shared/components/Modal';
+import { storage } from '../shared/utils/storage';
+import { sound } from '../shared/audio/sound';
 
 export default function ReferralPromptModal({
   isOpen,

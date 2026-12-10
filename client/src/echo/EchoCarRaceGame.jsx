@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EchoCreatureSvg } from './EchoArtwork';
-import { sound } from '../sound';
+import { sound } from '../shared/audio/sound';
 
 const SPECIES_COLORS = {
   lumi: { ear: '#A78BFA', head: '#EDE9FE' },

@@ -1,15 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import Icon from '../components/Icon';
-import Modal from '../components/Modal';
-import LeaveMatchConfirm from '../components/game/LeaveMatchConfirm';
-import PlayerAvatar from '../components/PlayerAvatar';
-import Dice3D from '../Dice3D';
-import TurnTimer from '../components/game/TurnTimer';
-import ChatPanel from '../components/game/ChatPanel';
+import Icon from '../shared/components/Icon';
+import Modal from '../shared/components/Modal';
+import LeaveMatchConfirm from '../shared/game-ui/LeaveMatchConfirm';
+import PlayerAvatar from '../shared/components/PlayerAvatar';
+import Dice3D from '../shared/game-ui/Dice3D';
+import TurnTimer from '../shared/game-ui/TurnTimer';
+import ChatPanel from '../shared/game-ui/ChatPanel';
 import { DEFAULT_LADDERS, DEFAULT_SNAKES } from '../hooks/useSnakesLadders';
 import snakesLogo from '../assets/snakes-ladders-logo.webp';
-import { sound } from '../sound';
-import { copyOrShareRoom } from '../utils/shareRoom';
+import { sound } from '../shared/audio/sound';
+import { copyOrShareRoom } from '../shared/utils/shareRoom';
 
 const REACTIONS = ['🎲', '🔥', '👏', '😂', '😭', '👑'];
 const SNAKES_QUICK_CHATS = [

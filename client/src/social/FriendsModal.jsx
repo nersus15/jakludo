@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Modal from '../components/Modal';
+import Modal from '../shared/components/Modal';
 import { useBackHandler } from '../backHandlers';
-import Icon from '../components/Icon';
+import Icon from '../shared/components/Icon';
 import VoiceNotePlayer, { formatDuration } from './VoiceNotePlayer';
 import {
   ChatReplyBanner,
@@ -15,7 +15,7 @@ import {
   MAX_VOICE_DURATION_MS,
   startVoiceRecording
 } from './media';
-import { sound } from '../sound';
+import { sound } from '../shared/audio/sound';
 
 function UserAvatar({ user, className = 'social-avatar', size = 38 }) {
   const val = user?.avatar;

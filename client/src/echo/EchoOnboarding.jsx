@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { EchoCreatureSvg } from './EchoArtwork';
-import { sound } from '../sound';
+import { sound } from '../shared/audio/sound';
 
 export default function EchoOnboarding({ starterSpecies = [], onComplete, busy = false, error = '' }) {
   const [step, setStep] = useState(1);

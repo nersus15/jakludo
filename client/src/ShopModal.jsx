@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Modal from './components/Modal';
-import Icon from './components/Icon';
-import { LudoSkinPreview, LUDO_SKIN_META, resolveSkinKey, getSkinAbilityInfo } from './components/game/LudoSkinPawn';
+import Modal from './shared/components/Modal';
+import Icon from './shared/components/Icon';
+import { LudoSkinPreview, LUDO_SKIN_META, resolveSkinKey, getSkinAbilityInfo } from './features/ludo';
 import { useItemCatalogState } from './items';
-import { sound } from './sound';
-import { storage } from './storage';
+import { sound } from './shared/audio/sound';
+import { storage } from './shared/utils/storage';
 
 // Nama parameter skill skin di form admin
 const SKIN_SKILL_PARAM_LABELS = { charges: 'Kesempatan awal', max: 'Maksimal' };

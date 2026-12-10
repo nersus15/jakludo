@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { getJsonCached } from './apiCache';
-import Modal from './components/Modal';
-import Icon from './components/Icon';
+import { getJsonCached } from './shared/utils/apiCache';
+import Modal from './shared/components/Modal';
+import Icon from './shared/components/Icon';
 import { isAvatarUrl } from './social/media';
-import { sound } from './sound';
+import { sound } from './shared/audio/sound';
 
 // Papan peringkat dibuka berulang kali; data yang sama dalam 30 detik memakai hasil sebelumnya
 const LEADERBOARD_CACHE = { maxAgeMs: 30000 };

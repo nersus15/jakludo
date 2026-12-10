@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { sound } from '../sound';
+import { sound } from '../shared/audio/sound';
 
 const SPECIES_PALETTES = {
   lumi: { body: '#EDE9FE', belly: '#FFF8EF', ear: '#A78BFA', innerEar: '#DDD6FE', iris: '#8B5CF6', cheek: '#FDA4AF', glow: '#DDD6FE' },

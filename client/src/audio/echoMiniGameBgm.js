@@ -1,7 +1,7 @@
 // Musik latar prosedural Web Audio untuk Mini-Game ECHO:
 // 1. EchoRunnerBgm ("Garden Hop Arcade", 128 BPM ceria)
 // 2. EchoRaceBgm ("Turbo Echo Grand Prix", 142 BPM energik)
-import { createSynth, makeImpulse, midi } from './synth';
+import { createSynth, makeImpulse, midi } from '../shared/audio/synth';
 
 const LOOKAHEAD = 0.15;
 

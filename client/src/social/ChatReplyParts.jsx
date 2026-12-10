@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Icon from '../components/Icon';
+import Icon from '../shared/components/Icon';
 
 /** Format ringkasan pesan untuk target balasan di banner preview. */
 export function buildSocialReplyTarget(msg, fallbackSender = 'Anggota') {

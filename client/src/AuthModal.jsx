@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import Modal from './components/Modal';
-import Icon from './components/Icon';
-import { sound } from './sound';
+import Modal from './shared/components/Modal';
+import Icon from './shared/components/Icon';
+import { sound } from './shared/audio/sound';
 
 function GoogleIcon({ size = 20 }) {
   return (

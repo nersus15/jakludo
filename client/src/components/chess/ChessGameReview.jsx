@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Icon from '../Icon';
-import PlayerAvatar from '../PlayerAvatar';
+import Icon from '../../shared/components/Icon';
+import PlayerAvatar from '../../shared/components/PlayerAvatar';
 import ChessBoard from './ChessBoard';
 import useGameReview from '../../chess/review/useGameReview';
 import {
@@ -10,7 +10,7 @@ import {
   whiteWin
 } from '../../chess/review/classify';
 import { useBackHandler } from '../../backHandlers';
-import { sound } from '../../sound';
+import { sound } from '../../shared/audio/sound';
 
 const INITIAL_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 // Kategori yang ditandai titik di grafik evaluasi (momen penting)

@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { EchoCreatureSvg, EchoFoodItemSvg, EchoHabitatScene, EchoItemArt } from './EchoArtwork';
 import EchoRunnerGame from './EchoRunnerGame';
 import EchoCarRaceGame from './EchoCarRaceGame';
-import Modal from '../components/Modal';
-import { sound } from '../sound';
+import Modal from '../shared/components/Modal';
+import { sound } from '../shared/audio/sound';
 
 const MOOD_LABELS = {
   happy: 'Ceria',

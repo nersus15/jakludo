@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import Icon from './Icon';
+import Icon from '../shared/components/Icon';
 import { EchoCreatureSvg } from '../echo/EchoArtwork';
-import { isNotificationPromptResolved, NOTIF_PROMPT_RESOLVED_EVENT } from '../notifications';
-import { sound } from '../sound';
-import { storage } from '../storage';
+import { isNotificationPromptResolved, NOTIF_PROMPT_RESOLVED_EVENT } from '../shared/utils/notifications';
+import { sound } from '../shared/audio/sound';
+import { storage } from '../shared/utils/storage';
 
 export const ECHO_CAMPAIGN_KEY = 'echo_campaign_tour_v1_done';
 export const ECHO_CAMPAIGN_DONE_EVENT = 'playgo:echo-campaign-done';

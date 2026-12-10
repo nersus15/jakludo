@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useState } from 'react';
-import Modal from './components/Modal';
-import { sound } from './sound';
-import { getNotificationPermission, notify, requestNotificationPermission } from './notifications';
+import Modal from './shared/components/Modal';
+import { sound } from './shared/audio/sound';
+import { getNotificationPermission, notify, requestNotificationPermission } from './shared/utils/notifications';
 
 const PERMISSION_LABEL = { granted: 'Diizinkan', denied: 'Diblokir', default: 'Belum dipilih', unsupported: 'Tidak didukung' };
 const NOTIF_MESSAGES = {

@@ -1,6 +1,6 @@
 import React from 'react';
-import { getJsonCached } from '../apiCache';
-import Icon from '../components/Icon';
+import { getJsonCached } from '../shared/utils/apiCache';
+import Icon from '../shared/components/Icon';
 import jakludoLogo from '../assets/jakludo-logo.webp';
 import monsterQuizLogo from '../assets/monster-quiz-logo.webp';
 import chessMasterLogo from '../assets/chess-master-logo.webp';

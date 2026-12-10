@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
-import Modal from './Modal';
-import Icon from './Icon';
-import { sound } from '../sound';
+import Modal from '../shared/components/Modal';
+import Icon from '../shared/components/Icon';
+import { sound } from '../shared/audio/sound';
 
 function formatCampaignPeriod(startAt, endAt, timeZone = 'Asia/Jakarta') {
   if (!startAt || !endAt) return 'Event Mingguan PlayGo';

@@ -238,7 +238,7 @@ function makeHintRoom(pawnsByPlayer, { settings = { safeZones: true }, skin = { 
 }
 
 test('Skill hint: aktif lewat skill skin dari server (ocean_blue, fire_phoenix, legendary_diamond, atau skin dengan skill hint)', async () => {
-  const { hasHintSkill, evaluateOceanBlueHints } = await import('../../../client/src/utils/oceanBlueHints.mjs');
+  const { hasHintSkill, evaluateOceanBlueHints } = await import('../../../client/src/features/ludo/utils/oceanBlueHints.mjs');
   const withSkin = skin => {
     const player = { equippedSkin: skin };
     initPlayerSkinSkills(player);
@@ -289,7 +289,7 @@ test('Skill hint: aktif lewat skill skin dari server (ocean_blue, fire_phoenix, 
 });
 
 test('Ocean Blue hint mengurutkan >2 bidak menguntungkan dari peluang terbaik (Finish > Makan > Jalur Finish > Safe Star)', async () => {
-  const { evaluateOceanBlueHints } = await import('../../../client/src/utils/oceanBlueHints.mjs');
+  const { evaluateOceanBlueHints } = await import('../../../client/src/features/ludo/utils/oceanBlueHints.mjs');
   // Merah (offset 0), dadu 3:
   //   bidak 0 (val 10 -> 13, track 12): makan hijau (val 3, track 12)
   //   bidak 1 (val 4 -> 7, track 6): mendarat di petak aman bintang (SAFE_TRACK_INDICES = 6)
@@ -310,7 +310,7 @@ test('Ocean Blue hint mengurutkan >2 bidak menguntungkan dari peluang terbaik (F
 });
 
 test('Ocean Blue hint mengecualikan jebakan Black Hole saat >2 bidak lain menguntungkan', async () => {
-  const { evaluateOceanBlueHints } = await import('../../../client/src/utils/oceanBlueHints.mjs');
+  const { evaluateOceanBlueHints } = await import('../../../client/src/features/ludo/utils/oceanBlueHints.mjs');
   // Merah dadu 3:
   //   bidak 0 (val 10 -> 13, track 12): makan hijau val 3 -> rank #1
   //   bidak 2 (val 38 -> 41): masuk jalur finish -> rank #2
@@ -332,7 +332,7 @@ test('Ocean Blue hint mengecualikan jebakan Black Hole saat >2 bidak lain mengun
 });
 
 test('Ocean Blue hint mengenali Blackhole Shield dan Universal Shield (format client & server)', async () => {
-  const { evaluatePawnMove } = await import('../../../client/src/utils/oceanBlueHints.mjs');
+  const { evaluatePawnMove } = await import('../../../client/src/features/ludo/utils/oceanBlueHints.mjs');
   const unshieldedRoom = makeHintRoom(
     { a: [2, 0, 0, 0], b: [0, 0, 0, 0] },
     { settings: { safeZones: true, blackHole: true } }
@@ -360,7 +360,7 @@ test('Ocean Blue hint mengenali Blackhole Shield dan Universal Shield (format cl
 });
 
 test('Ocean Blue hint memprioritaskan makan pemain aktif dibanding OUT dan kabur dari ancaman', async () => {
-  const { evaluateOceanBlueHints } = await import('../../../client/src/utils/oceanBlueHints.mjs');
+  const { evaluateOceanBlueHints } = await import('../../../client/src/features/ludo/utils/oceanBlueHints.mjs');
 
   // Makan pemain aktif vs pemain OUT (nilai jarak bidak korban sama-sama 3)
   const capRoom = makeHintRoom(
@@ -384,7 +384,7 @@ test('Ocean Blue hint memprioritaskan makan pemain aktif dibanding OUT dan kabur
 });
 
 test('Ocean Blue hint menggabungkan bidak identik di markas menjadi peringkat #1 dan tetap menyarankan langkah paling aman saat semua berisiko', async () => {
-  const { evaluateOceanBlueHints } = await import('../../../client/src/utils/oceanBlueHints.mjs');
+  const { evaluateOceanBlueHints } = await import('../../../client/src/features/ludo/utils/oceanBlueHints.mjs');
 
   const baseRoom = makeHintRoom({ a: [0, 0, 0, 0], b: [0, 0, 0, 0] });
   baseRoom.dice = 6;
@@ -409,7 +409,7 @@ test('Ocean Blue hint menggabungkan bidak identik di markas menjadi peringkat #1
 });
 
 test('Ocean Blue hint #1 konsisten dengan chooseBestPawn pada skenario taktis utama', async () => {
-  const { evaluateOceanBlueHints } = await import('../../../client/src/utils/oceanBlueHints.mjs');
+  const { evaluateOceanBlueHints } = await import('../../../client/src/features/ludo/utils/oceanBlueHints.mjs');
 
   const scenarios = [
     { room: makeHintRoom({ a: [2, 10, 0, 0], b: [3, 0, 0, 0] }), dice: 3 },

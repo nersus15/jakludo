@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Modal from '../components/Modal';
-import Icon from '../components/Icon';
+import Modal from '../shared/components/Modal';
+import Icon from '../shared/components/Icon';
 import { isAvatarUrl } from './media';
-import { storage } from '../storage';
-import { sound } from '../sound';
+import { storage } from '../shared/utils/storage';
+import { sound } from '../shared/audio/sound';
 
 function ProfileAvatar({ user, size = 76 }) {
   if (isAvatarUrl(user?.avatar)) {

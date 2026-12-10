@@ -1,5 +1,5 @@
 // Hint: dua bagian.
-// 1. Saran langkah (pasif, tiap giliran): peringkat bidak dihitung di klien (utils/oceanBlueHints.mjs).
+// 1. Saran langkah (pasif, tiap giliran): peringkat bidak dihitung di klien (features/ludo/utils/oceanBlueHints.mjs).
 // 2. Radar Ancaman (aktif, `charges` kali per laga, berlaku 1 giliran): server menghitung peluang bidak dimakan
 //    memakai bobot dadu sebenarnya tiap lawan (modules/ludo/radar.js) dan mengirimnya hanya ke pemilik.
 const { clampInt } = require('./params');

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { EchoItemArt, EchoLocationArt } from './EchoArtwork';
-import Modal from '../components/Modal';
+import Modal from '../shared/components/Modal';
 
 function formatDuration(seconds) {
   const s = Math.max(0, Math.round(Number(seconds || 0)));

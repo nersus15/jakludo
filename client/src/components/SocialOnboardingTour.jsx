@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import Icon from './Icon';
-import { isNotificationPromptResolved, NOTIF_PROMPT_RESOLVED_EVENT } from '../notifications';
+import Icon from '../shared/components/Icon';
+import { isNotificationPromptResolved, NOTIF_PROMPT_RESOLVED_EVENT } from '../shared/utils/notifications';
 import { isEchoCampaignDone, ECHO_CAMPAIGN_DONE_EVENT } from './EchoCampaignTour';
-import { sound } from '../sound';
-import { storage } from '../storage';
+import { sound } from '../shared/audio/sound';
+import { storage } from '../shared/utils/storage';
 
 const TOUR_STORAGE_KEY = 'social_tour_v1_done';
 

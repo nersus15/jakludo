@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { sound } from '../sound';
+import { sound } from '../shared/audio/sound';
 
 const PLAYER_R = 20;
 const GRAVITY = 2500;

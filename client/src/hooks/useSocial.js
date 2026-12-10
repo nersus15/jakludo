@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { storage } from '../storage';
-import { sound } from '../sound';
-import { notify } from '../notifications';
+import { storage } from '../shared/utils/storage';
+import { sound } from '../shared/audio/sound';
+import { notify } from '../shared/utils/notifications';
 import {
   isAvatarUrl,
   uploadDirectMedia,

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { EchoMemoryArt } from './EchoArtwork';
-import Modal from '../components/Modal';
+import Modal from '../shared/components/Modal';
 
 const CATEGORIES = ['all', 'Adventure', 'Friendship', 'Discovery', 'Milestone', 'Seasonal'];
 

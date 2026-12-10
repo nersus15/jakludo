@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { EchoItemArt } from './EchoArtwork';
-import Modal from '../components/Modal';
+import Modal from '../shared/components/Modal';
 
 const SHOP_CATEGORIES = [
   { id: 'all', label: 'Semua' },

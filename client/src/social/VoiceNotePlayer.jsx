@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import Icon from '../components/Icon';
+import Icon from '../shared/components/Icon';
 
 export function formatDuration(ms) {
   if (!ms || ms < 0) return '0:00';

@@ -1,12 +1,12 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import Icon from '../components/Icon';
-import Modal from '../components/Modal';
-import PlayerAvatar from '../components/PlayerAvatar';
-import ChatPanel from '../components/game/ChatPanel';
+import Icon from '../shared/components/Icon';
+import Modal from '../shared/components/Modal';
+import PlayerAvatar from '../shared/components/PlayerAvatar';
+import ChatPanel from '../shared/game-ui/ChatPanel';
 import ChessBoard from '../components/chess/ChessBoard';
 import { CHESS_TIME_CONTROLS } from '../hooks/useChessMaster';
-import { sound } from '../sound';
-import { copyOrShareRoom } from '../utils/shareRoom';
+import { sound } from '../shared/audio/sound';
+import { copyOrShareRoom } from '../shared/utils/shareRoom';
 import chessMasterLogo from '../assets/chess-master-logo.webp';
 
 // Layar review (engine Stockfish + klasifikasi langkah) baru dimuat saat dibuka

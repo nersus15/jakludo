@@ -1,6 +1,6 @@
 // Musik latar Ular Tangga "Jungle Marimba Adventure" (112 BPM, marimba tropis, bass akustik, shaker ringan).
 // Berbeda dari musik Electro Pop Arena milik JakLudo; dibuat prosedural lewat Web Audio tanpa file mp3.
-import { createSynth, makeImpulse, midi } from './synth';
+import { createSynth, makeImpulse, midi } from '../shared/audio/synth';
 
 const BPM = 112;
 const STEP = 60 / BPM / 4; // 1/16 step

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { StockfishAnalyser, createWorkerTransport } from './engine.js';
 import { buildReview } from './classify.js';
-import { storage } from '../../storage';
+import { storage } from '../../shared/utils/storage';
 
 const CACHE_VERSION = 1;
 // HP lebih lambat menganalisis, jadi kedalaman diturunkan sedikit agar review tidak terlalu lama

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import Modal from './Modal';
-import { sound } from '../sound';
-import { storage } from '../storage';
+import Modal from '../shared/components/Modal';
+import { sound } from '../shared/audio/sound';
+import { storage } from '../shared/utils/storage';
 
 const RATING_LABELS = {
   1: 'Kurang Memuaskan',

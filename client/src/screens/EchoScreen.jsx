@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Icon from '../components/Icon';
+import Icon from '../shared/components/Icon';
 import EchoOnboarding from '../echo/EchoOnboarding';
 import EchoHomeView from '../echo/EchoHomeView';
 import EchoExploreView from '../echo/EchoExploreView';
@@ -7,7 +7,7 @@ import EchoMemoriesView from '../echo/EchoMemoriesView';
 import EchoCollectionView from '../echo/EchoCollectionView';
 import EchoCustomizeView from '../echo/EchoCustomizeView';
 import EchoShopView from '../echo/EchoShopView';
-import { sound } from '../sound';
+import { sound } from '../shared/audio/sound';
 
 const NAV_TABS = [
   { id: 'home', label: 'Home', icon: 'home' },

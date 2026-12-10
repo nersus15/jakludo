@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { EchoCreatureSvg } from './EchoArtwork';
-import Modal from '../components/Modal';
+import Modal from '../shared/components/Modal';
 
 export default function EchoCollectionView({ species = [], discoveredCount = 0, totalCount = 0 }) {
   const [inspected, setInspected] = useState(null);

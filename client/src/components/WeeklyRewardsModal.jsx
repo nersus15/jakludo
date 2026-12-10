@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Modal from './Modal';
-import { sound } from '../sound';
+import Modal from '../shared/components/Modal';
+import { sound } from '../shared/audio/sound';
 
 function formatCountdown(targetIso, nowMs) {
   if (!targetIso) return '';

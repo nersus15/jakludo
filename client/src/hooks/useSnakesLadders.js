@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { storage } from '../storage';
-import { getJsonCached } from '../apiCache';
-import { sound } from '../sound';
-import { triggerConfetti } from '../confetti';
+import { storage } from '../shared/utils/storage';
+import { getJsonCached } from '../shared/utils/apiCache';
+import { sound } from '../shared/audio/sound';
+import { triggerConfetti } from '../shared/utils/confetti';
 
 const SNAKES_ROOM_KEY = 'active_snakes_room';
 

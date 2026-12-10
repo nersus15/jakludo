@@ -1,7 +1,7 @@
 // Force Return: pulangkan 1 bidak lawan di lintasan langsung ke markas.
 // Hanya bisa didapat dengan membeli di toko. Lawan yang punya perisai untuk event 'forceReturn'
 // (mis. Universal Shield) boleh memilih menahannya.
-const { isSkinInvisibleActive } = require('../game/skinSkills');
+const ludo = require('../modules/ludo');
 
 module.exports = {
   id: 'forceReturn',
@@ -24,7 +24,7 @@ module.exports = {
       p => p.id !== player.id && (room.pawns[p.id] || []).some(v => v >= 1 && v <= 39)
     );
     if (onTrackOpponents.length === 0) return 'tidak ada bidak lawan di luar markas.';
-    if (!onTrackOpponents.some(p => !isSkinInvisibleActive(p))) {
+    if (!onTrackOpponents.some(p => !ludo.isSkinInvisibleActive(p))) {
       return 'semua bidak lawan di lintasan sedang tidak terlihat (Invisible).';
     }
     return null;

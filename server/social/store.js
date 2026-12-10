@@ -197,8 +197,8 @@ async function hydrateFromPostgres() {
 // ==========================================
 
 function getIo() {
-  const gameStore = require('../game/store');
-  return gameStore.getIo();
+  const ludo = require('../modules/ludo');
+  return ludo.getIo();
 }
 
 function isUserOnline(userId) {

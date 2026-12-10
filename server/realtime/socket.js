@@ -1,8 +1,6 @@
 // Event Socket.IO: menerjemahkan pesan klien menjadi aksi lobby/engine.
 const db = require('../db');
-const store = require('../game/store');
-const lobby = require('../game/lobby');
-const engine = require('../game/engine');
+const ludo = require('../modules/ludo');
 const social = require('../social/store');
 const quizEngine = require('../quiz/engine');
 const quizStore = require('../quiz/store');
@@ -15,7 +13,7 @@ const adminSpectator = require('../admin/spectator');
 const feedbackStore = require('../feedback/store');
 const events = require('../core/events');
 const { createLimiter } = require('../core/lib/limiter');
-const { EMOJIS, MAX_CHATS } = require('../game/config');
+const { EMOJIS, MAX_CHATS } = require('../core/config/chat');
 
 const chatLimiter = createLimiter({ windowMs: 5000, max: 5 });
 const reactionLimiter = createLimiter({ windowMs: 5000, max: 8 });
@@ -62,7 +60,7 @@ function logConnection(socket, event, extra = '') {
   const ua = String(socket.handshake.headers['user-agent'] || '');
   const device = /mobile|android|iphone|ipad/i.test(ua) ? 'mobile' : 'desktop';
   const transport = socket.conn?.transport?.name || '-';
-  const r = store.rooms.get(socket.data.room);
+  const r = ludo.rooms.get(socket.data.room);
   const player = r?.players.find(p => p.id === socket.id);
   console.log(`[conn] ${event} id=${socket.id} transport=${transport} device=${device}` +
     `${r ? ` room=${r.code}` : ''}${player ? ` player="${player.name}"` : ''}${extra}`);
@@ -79,7 +77,7 @@ function registerSocketHandlers(io) {
   feedbackStore.init(io);
   io.on('connection', socket => {
     const connectedAt = Date.now();
-    const currentRoom = () => store.rooms.get(socket.data.room);
+    const currentRoom = () => ludo.rooms.get(socket.data.room);
     logConnection(socket, 'connect');
     socket.conn.once('upgrade', () => logConnection(socket, 'upgrade'));
 
@@ -90,11 +88,11 @@ function registerSocketHandlers(io) {
 
     on(socket, 'room:create', payload => {
       if (!ludoActionLimiter(socket.id)) return socket.emit('room:error', 'Terlalu banyak permintaan. Coba lagi sebentar.');
-      lobby.createRoom(socket, payload);
+      ludo.createRoom(socket, payload);
     });
     on(socket, 'room:join', payload => {
       if (!ludoActionLimiter(socket.id)) return socket.emit('room:error', 'Terlalu banyak permintaan. Coba lagi sebentar.');
-      lobby.joinRoom(socket, payload.code, payload);
+      ludo.joinRoom(socket, payload.code, payload);
     });
     on(socket, 'leaderboard:get', () => socket.emit('leaderboard:update', db.getLeaderboard()));
 
@@ -118,7 +116,7 @@ function registerSocketHandlers(io) {
       if (!player) return;
       player.avatar = user.avatar || '🎲';
       player.name = user.name || player.name;
-      store.emitRoom(r);
+      ludo.emitRoom(r);
     });
 
     // Undang teman atau sesama anggota grup ke dalam room tempat pengirim berada
@@ -298,7 +296,7 @@ function registerSocketHandlers(io) {
     // Cek apakah user memiliki room yang masih aktif (butuh sessionId rahasia atau token)
     on(socket, 'room:check_active', ({ code, sessionId, token }, callback) => {
       if (!callback) return;
-      const r = code ? store.rooms.get(String(code).toUpperCase()) : null;
+      const r = code ? ludo.rooms.get(String(code).toUpperCase()) : null;
       if (!r) return callback({ active: false });
 
       const user = typeof token === 'string' ? db.getUserByToken(token) : null;
@@ -311,7 +309,7 @@ function registerSocketHandlers(io) {
 
     on(socket, 'room:update_settings', payload => {
       if (!ludoActionLimiter(socket.id)) return;
-      lobby.updateSettings(currentRoom(), socket.id, payload);
+      ludo.updateSettings(currentRoom(), socket.id, payload);
     });
     on(socket, 'room:add_bot', () => {
       if (!ludoActionLimiter(socket.id)) return;
@@ -327,13 +325,13 @@ function registerSocketHandlers(io) {
         if (typeof cb === 'function') return cb({ ok: false, error: err });
         return socket.emit('room:error', err);
       }
-      const res = lobby.findRandomPlayers(currentRoom(), socket.id, payload);
+      const res = ludo.findRandomPlayers(currentRoom(), socket.id, payload);
       if (typeof cb === 'function') cb(res);
       else if (!res.ok) socket.emit('room:error', res.error);
     });
     on(socket, 'room:cancel_random', () => {
       if (!ludoActionLimiter(socket.id)) return;
-      lobby.cancelRandomMatch(currentRoom(), socket.id);
+      ludo.cancelRandomMatch(currentRoom(), socket.id);
     });
     on(socket, 'room:invite_friends', (_payload, cb) => {
       const reply = data => { if (typeof cb === 'function') cb(data); };
@@ -383,55 +381,55 @@ function registerSocketHandlers(io) {
       if (!ludoActionLimiter(socket.id)) return;
       const r = currentRoom();
       if (!r || r.host !== socket.id || r.started || r.players.length < 2) return;
-      engine.startGame(r);
+      ludo.startGame(r);
       r.message = `Permainan dimulai! Giliran ${r.players[0].name}.`;
-      store.addHistory(r, '🎲 Permainan dimulai!');
-      store.emitRoom(r);
-      engine.triggerTurn(r);
+      ludo.addHistory(r, '🎲 Permainan dimulai!');
+      ludo.emitRoom(r);
+      ludo.triggerTurn(r);
     });
 
     on(socket, 'game:restart', () => {
       if (!ludoActionLimiter(socket.id)) return;
       const r = currentRoom();
       if (!r || r.host !== socket.id || !r.started || !r.winner) return;
-      const error = engine.restartGame(r);
+      const error = ludo.restartGame(r);
       if (error) return socket.emit('room:error', error);
       r.message = `Permainan baru dimulai! Giliran ${r.players[0].name}.`;
-      store.addHistory(r, '🔄 Permainan di-reset.');
-      store.emitRoom(r);
-      engine.triggerTurn(r);
+      ludo.addHistory(r, '🔄 Permainan di-reset.');
+      ludo.emitRoom(r);
+      ludo.triggerTurn(r);
     });
 
     on(socket, 'game:roll', () => {
       if (!ludoPlayLimiter(socket.id)) return;
       const r = currentRoom();
-      if (r) engine.handleRoll(r, socket.id);
+      if (r) ludo.handleRoll(r, socket.id);
     });
 
     on(socket, 'game:move', ({ pawn }) => {
       if (!ludoPlayLimiter(socket.id)) return;
       const r = currentRoom();
-      if (r) engine.handleMove(r, socket.id, pawn);
+      if (r) ludo.handleMove(r, socket.id, pawn);
     });
 
     on(socket, 'game:shield_decision', payload => {
       if (!ludoPlayLimiter(socket.id)) return;
-      engine.decideShield(socket, currentRoom(), { use: payload?.use === true });
+      ludo.decideShield(socket, currentRoom(), { use: payload?.use === true });
     });
 
     // Satu event untuk semua item aktif: { itemId, target }
     on(socket, 'game:use_item', ({ itemId, target }) => {
       if (!ludoPlayLimiter(socket.id)) return;
-      engine.useItem(socket, currentRoom(), { itemId, target });
+      ludo.useItem(socket, currentRoom(), { itemId, target });
     });
     on(socket, 'game:use_skin_skill', payload => {
       if (!ludoPlayLimiter(socket.id)) return;
-      engine.useSkinSkill(socket, currentRoom(), { skill: payload?.skill });
+      ludo.useSkinSkill(socket, currentRoom(), { skill: payload?.skill });
     });
     // Kompatibilitas klien lama yang masih terbuka saat deploy. Hapus setelah semua klien diperbarui.
     on(socket, 'game:use_force_return', payload => {
       if (!ludoPlayLimiter(socket.id)) return;
-      engine.useItem(socket, currentRoom(), { itemId: 'forceReturn', target: readTarget(payload) });
+      ludo.useItem(socket, currentRoom(), { itemId: 'forceReturn', target: readTarget(payload) });
     });
 
     on(socket, 'game:reaction', ({ emoji }) => {
@@ -489,13 +487,13 @@ function registerSocketHandlers(io) {
       if (r.chats.length > MAX_CHATS) r.chats.shift();
       io.to(r.code).emit('room:chat_message', chatMsg);
       events.emit('spectator:chat', { game: 'ludo', code: r.code, message: chatMsg });
-      store.markRoomDirty(r);
+      ludo.markRoomDirty(r);
     });
 
     on(socket, 'room:leave', ({ code }) => {
       const roomCode = String(code || socket.data.room || '').toUpperCase();
-      const r = store.rooms.get(roomCode);
-      if (r) lobby.handleDeparture(socket, r, { intentional: true });
+      const r = ludo.rooms.get(roomCode);
+      if (r) ludo.handleDeparture(socket, r, { intentional: true });
       socket.leave(roomCode);
       delete socket.data.room;
     });
@@ -506,7 +504,7 @@ function registerSocketHandlers(io) {
 
     on(socket, 'quiz:room:create', (payload, cb) => {
       if (!allowQuiz(quizActionLimiter, socket, cb)) return;
-      const res = quizEngine.createRoom(socket, payload, store.rooms);
+      const res = quizEngine.createRoom(socket, payload, ludo.rooms);
       if (cb) cb(res);
     });
 
@@ -518,7 +516,7 @@ function registerSocketHandlers(io) {
 
     on(socket, 'quiz:matchmaking:join', (payload, cb) => {
       if (!allowQuiz(quizActionLimiter, socket, cb)) return;
-      const res = quizEngine.joinMatchmaking(socket, payload, store.rooms);
+      const res = quizEngine.joinMatchmaking(socket, payload, ludo.rooms);
       if (cb) cb(res);
     });
 
@@ -588,7 +586,7 @@ function registerSocketHandlers(io) {
 
     on(socket, 'chess:matchmaking:join', (payload, cb) => {
       if (!allowQuiz(chessActionLimiter, socket, cb)) return;
-      const res = chessEngine.joinMatchmaking(socket, payload, store.rooms);
+      const res = chessEngine.joinMatchmaking(socket, payload, ludo.rooms);
       if (cb) cb(res);
     });
 
@@ -600,7 +598,7 @@ function registerSocketHandlers(io) {
 
     on(socket, 'chess:room:create', (payload, cb) => {
       if (!allowQuiz(chessActionLimiter, socket, cb)) return;
-      const res = chessEngine.createRoom(socket, payload, store.rooms);
+      const res = chessEngine.createRoom(socket, payload, ludo.rooms);
       if (cb) cb(res);
     });
 
@@ -676,7 +674,7 @@ function registerSocketHandlers(io) {
 
     on(socket, 'chess:bot:play', (payload, cb) => {
       if (!allowQuiz(chessPlayLimiter, socket, cb)) return;
-      const res = chessEngine.playVsBot(socket, payload, store.rooms);
+      const res = chessEngine.playVsBot(socket, payload, ludo.rooms);
       if (cb) cb(res);
     });
 
@@ -711,7 +709,7 @@ function registerSocketHandlers(io) {
 
     on(socket, 'snakes:matchmaking:join', (payload, cb) => {
       if (!allowQuiz(snakesActionLimiter, socket, cb)) return;
-      const res = snakesEngine.joinMatchmaking(socket, payload, store.rooms);
+      const res = snakesEngine.joinMatchmaking(socket, payload, ludo.rooms);
       if (cb) cb(res);
     });
 
@@ -729,7 +727,7 @@ function registerSocketHandlers(io) {
 
     on(socket, 'snakes:room:create', (payload, cb) => {
       if (!allowQuiz(snakesActionLimiter, socket, cb)) return;
-      const res = snakesEngine.createPrivateRoom(socket, payload, store.rooms);
+      const res = snakesEngine.createPrivateRoom(socket, payload, ludo.rooms);
       if (cb) cb(res);
     });
 
@@ -891,7 +889,7 @@ function registerSocketHandlers(io) {
       }
       try {
         const r = currentRoom();
-        if (r) lobby.handleDeparture(socket, r, { intentional: false });
+        if (r) ludo.handleDeparture(socket, r, { intentional: false });
       } catch (err) {
         console.error('[socket disconnect]', err);
       }

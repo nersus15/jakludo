@@ -1,10 +1,10 @@
 // Alur permainan: giliran, dadu, langkah bidak, pemakaian item, dan keputusan perisai.
 const crypto = require('crypto');
-const db = require('../db');
-const items = require('../items');
+const db = require('../../db');
+const items = require('../../items');
 const inventory = require('./inventory');
 const store = require('./store');
-const social = require('../social/store');
+const social = require('../../social/store');
 const {
   SKIN_ANTI_ELIMINATION_ID,
   SKIN_INVISIBLE_ID,

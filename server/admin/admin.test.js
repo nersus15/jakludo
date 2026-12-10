@@ -16,7 +16,7 @@ process.env.MIDTRANS_CLIENT_KEY = 'SB-Mid-client-test-key-123';
 
 const { server, shutdown } = require('../index');
 const db = require('../db');
-const store = require('../game/store');
+const store = require('../modules/ludo/store');
 const quizEngine = require('../quiz/engine');
 const quizStore = require('../quiz/store');
 const chessEngine = require('../chess/engine');

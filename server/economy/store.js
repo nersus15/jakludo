@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const paymentGateway = require('../lib/paymentGateway');
-const { normalizeSkillList, defaultSkillsForAsset, describeSkills, skillCatalog } = require('../game/skinSkills');
+const ludo = require('../modules/ludo');
 
 const DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, '..', 'data');
 const LOCAL_ECONOMY_FILE = path.join(DATA_DIR, 'economy-state.json');
@@ -76,7 +76,7 @@ const DEFAULT_LUDO_SKINS = [
     priceDiamonds: 10,
     rarity: 'Common',
     assetKey: 'classic_gold',
-    skills: defaultSkillsForAsset('classic_gold'),
+    skills: ludo.defaultSkillsForAsset('classic_gold'),
     previewUrl: '',
     imageUrl: '',
     accentColor: '#f59e0b',
@@ -90,7 +90,7 @@ const DEFAULT_LUDO_SKINS = [
     priceDiamonds: 15,
     rarity: 'Common',
     assetKey: 'ruby_crystal',
-    skills: defaultSkillsForAsset('ruby_crystal'),
+    skills: ludo.defaultSkillsForAsset('ruby_crystal'),
     previewUrl: '',
     imageUrl: '',
     accentColor: '#ef4444',
@@ -104,7 +104,7 @@ const DEFAULT_LUDO_SKINS = [
     priceDiamonds: 20,
     rarity: 'Rare',
     assetKey: 'ocean_blue',
-    skills: defaultSkillsForAsset('ocean_blue'),
+    skills: ludo.defaultSkillsForAsset('ocean_blue'),
     previewUrl: '',
     imageUrl: '',
     accentColor: '#0ea5e9',
@@ -118,7 +118,7 @@ const DEFAULT_LUDO_SKINS = [
     priceDiamonds: 25,
     rarity: 'Rare',
     assetKey: 'emerald_green',
-    skills: defaultSkillsForAsset('emerald_green'),
+    skills: ludo.defaultSkillsForAsset('emerald_green'),
     previewUrl: '',
     imageUrl: '',
     accentColor: '#10b981',
@@ -132,7 +132,7 @@ const DEFAULT_LUDO_SKINS = [
     priceDiamonds: 30,
     rarity: 'Epic',
     assetKey: 'galaxy_purple',
-    skills: defaultSkillsForAsset('galaxy_purple'),
+    skills: ludo.defaultSkillsForAsset('galaxy_purple'),
     previewUrl: '',
     imageUrl: '',
     accentColor: '#8b5cf6',
@@ -146,7 +146,7 @@ const DEFAULT_LUDO_SKINS = [
     priceDiamonds: 40,
     rarity: 'Epic',
     assetKey: 'fire_phoenix',
-    skills: defaultSkillsForAsset('fire_phoenix'),
+    skills: ludo.defaultSkillsForAsset('fire_phoenix'),
     previewUrl: '',
     imageUrl: '',
     accentColor: '#f97316',
@@ -160,7 +160,7 @@ const DEFAULT_LUDO_SKINS = [
     priceDiamonds: 50,
     rarity: 'Legendary',
     assetKey: 'legendary_diamond',
-    skills: defaultSkillsForAsset('legendary_diamond'),
+    skills: ludo.defaultSkillsForAsset('legendary_diamond'),
     previewUrl: '',
     imageUrl: '',
     accentColor: '#38bdf8',
@@ -249,7 +249,7 @@ function persistLocalFallback() {
 
 // Data skill skin dari penyimpanan. Belum ada (JSON lokal lama / kolom belum dimigrasi) -> pemetaan bawaan template.
 function skinSkillsFromStorage(raw, assetKey) {
-  return raw === undefined || raw === null ? defaultSkillsForAsset(assetKey) : normalizeSkillList(raw);
+  return raw === undefined || raw === null ? ludo.defaultSkillsForAsset(assetKey) : ludo.normalizeSkillList(raw);
 }
 
 function seedDefaults() {
@@ -1716,7 +1716,7 @@ function listLudoSkins({ userId = null, includeInactive = false, nowMs = Date.no
       const ownedInfo = isOwnedSkinActive(rawInfo, nowMs) ? rawInfo : null;
       return {
         ...s,
-        skillDetails: describeSkills(s.skills),
+        skillDetails: ludo.describeSkills(s.skills),
         owned: Boolean(ownedInfo),
         equipped: Boolean(ownedInfo && equippedId === s.id),
         purchasedAt: ownedInfo ? ownedInfo.purchasedAt : null,
@@ -1757,9 +1757,8 @@ function getUserSkinInventory(userId, nowMs = Date.now()) {
 
 function syncEquippedSkinToActiveRooms(userId) {
   try {
-    const roomStore = require('../game/store');
-    if (typeof roomStore.syncPlayerSkin === 'function') {
-      roomStore.syncPlayerSkin(userId, getEquippedSkinSync(userId));
+    if (typeof ludo.syncPlayerSkin === 'function') {
+      ludo.syncPlayerSkin(userId, getEquippedSkinSync(userId));
     }
   } catch {
     // Abaikan jika game store belum di-init pada unit test tertentu
@@ -1768,8 +1767,7 @@ function syncEquippedSkinToActiveRooms(userId) {
 
 function isUserInActiveLudoMatch(userId) {
   try {
-    const roomStore = require('../game/store');
-    return typeof roomStore.isUserInActiveMatch === 'function' && roomStore.isUserInActiveMatch(userId);
+    return typeof ludo.isUserInActiveMatch === 'function' && ludo.isUserInActiveMatch(userId);
   } catch {
     return false;
   }
@@ -2103,7 +2101,7 @@ async function upsertLudoSkin(input) {
   const priceDiamonds = Number(input.priceDiamonds ?? existing?.priceDiamonds);
   const rarity = String(input.rarity ?? existing?.rarity ?? 'Common').trim();
   const assetKey = String(input.assetKey ?? existing?.assetKey ?? id).trim().slice(0, 60) || id;
-  const skills = normalizeSkillList(input.skills ?? existing?.skills ?? defaultSkillsForAsset(assetKey));
+  const skills = ludo.normalizeSkillList(input.skills ?? existing?.skills ?? ludo.defaultSkillsForAsset(assetKey));
   const previewUrl = String(input.previewUrl ?? existing?.previewUrl ?? '').trim().slice(0, 300);
   const imageUrl = String(input.imageUrl ?? existing?.imageUrl ?? '').trim().slice(0, 300);
   const accentColor = String(input.accentColor ?? existing?.accentColor ?? '#fbbf24').trim().slice(0, 24);
@@ -2325,7 +2323,7 @@ function getAdminOverview({ limit = 50, txType = '' } = {}) {
     },
     packages: listDiamondPackages({ includeInactive: true }),
     skins: Array.from(state.skins.values()).sort((a, b) => Number(a.sortOrder) - Number(b.sortOrder)),
-    skinSkillCatalog: skillCatalog(),
+    skinSkillCatalog: ludo.skillCatalog(),
     wallets,
     paymentOrders: orders.slice(0, safeLimit).map(o => {
       const u = db.findUserById(o.userId);

@@ -105,32 +105,27 @@ function buildSnapshot(game, code) {
   if (!SUPPORTED_GAMES.has(cleanGame) || !cleanCode) return null;
 
   if (cleanGame === 'ludo') {
-    const store = require('../game/store');
-    const room = store.rooms.get(cleanCode);
-    if (!room) return null;
-    return {
-      ...store.publicRoom(room, { includeBotFlag: true, revealInvisible: true }),
-      chats: Array.isArray(room.chats) ? room.chats.slice(-50) : []
-    };
+    const ludo = require('../modules/ludo');
+    return ludo.buildAdminSnapshot(cleanCode);
   }
 
   if (cleanGame === 'quiz') {
     const quizEngine = require('../quiz/engine');
-    const room = quizEngine.quizRooms.get(cleanCode);
+    const room = quizEngine.getRoom(cleanCode);
     if (!room) return null;
     return quizEngine.serializeRoomForAdmin(room);
   }
 
   if (cleanGame === 'chess') {
     const chessEngine = require('../chess/engine');
-    const room = chessEngine.chessRooms.get(cleanCode);
+    const room = chessEngine.getRoom(cleanCode);
     if (!room) return null;
     return chessEngine.serializeRoomForUser(room, null);
   }
 
   if (cleanGame === 'snakes') {
     const snakesEngine = require('../snakes/engine');
-    const room = snakesEngine.snakesRooms.get(cleanCode);
+    const room = snakesEngine.getRoom(cleanCode);
     if (!room) return null;
     return snakesEngine.serializeRoomForUser(room, null);
   }

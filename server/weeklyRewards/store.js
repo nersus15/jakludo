@@ -1482,15 +1482,14 @@ async function grantResolvedReward({
     const nextQty = Number(curItems[grantedReference] || 0) + grantedQuantity;
     await db.setUserItemQuantities(user.id, { [grantedReference]: nextQty });
     try {
-      const roomStore = require('../game/store');
-      const inventory = require('../game/inventory');
+      const ludo = require('../modules/ludo');
       const quizEngine = require('../quiz/engine');
       const owned = db.getUserItems(user.id);
-      for (const r of roomStore.rooms.values()) {
+      for (const r of ludo.rooms.values()) {
         const playerInRoom = r.players.find(p => p.userId === user.id);
         if (playerInRoom) {
-          inventory.loadOwned(playerInRoom, owned);
-          roomStore.emitRoom(r);
+          ludo.loadOwned(playerInRoom, owned);
+          ludo.emitRoom(r);
         }
       }
       quizEngine.syncUserInventory(user.id);

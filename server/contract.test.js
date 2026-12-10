@@ -45,7 +45,7 @@ const quizEngine = require('./quiz/engine');
 const chessEngine = require('./chess/engine');
 const snakesEngine = require('./snakes/engine');
 const echoRaceEngine = require('./echo/raceEngine');
-const lobby = require('./game/lobby');
+const lobby = require('./modules/ludo/lobby');
 
 let url;
 const clients = [];

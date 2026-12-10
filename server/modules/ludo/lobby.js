@@ -1,10 +1,10 @@
 // Masuk/keluar room: membuat room, join & reconnect, bot, dan pemain yang keluar/terputus.
 const crypto = require('crypto');
-const db = require('../db');
+const db = require('../../db');
 const inventory = require('./inventory');
 const store = require('./store');
 const engine = require('./engine');
-const social = require('../social/store');
+const social = require('../../social/store');
 const { nextFreeColor, sortPlayersByColorOrder } = require('./rules');
 const { MAX_PLAYERS, BOT_NAMES, MATCHMAKING_TIMEOUT_MS } = require('./config');
 const { createOrganicBotPlayer } = require('./organicBots');
@@ -102,7 +102,7 @@ function joinRoom(socket, code, payload) {
 
   const rawName = typeof payload.name === 'string' ? payload.name : '';
   const isFirstPlayer = room.players.length === 0;
-  const economyStore = require('../economy/store');
+  const economyStore = require('../../economy/store');
   const player = {
     id: socket.id,
     sessionId: makeSessionId(),
@@ -205,7 +205,7 @@ function rejoinPlayer(socket, room, player, user) {
   }
   store.cancelLobbyRemoval(room, player);
   if (user) {
-    const economyStore = require('../economy/store');
+    const economyStore = require('../../economy/store');
     inventory.loadOwned(player, user.inventory);
     player.name = user.name || player.name;
     player.avatar = user.avatar || '🎲';

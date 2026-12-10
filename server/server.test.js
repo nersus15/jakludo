@@ -397,7 +397,7 @@ test('dapat 6 tanpa langkah yang mungkin tetap mendapat lemparan bonus', async (
 });
 
 test('langkah otomatis pemain AFK memakai pertimbangan bot, bukan bidak pertama', async () => {
-  const engine = require('./game/engine');
+  const engine = require('./modules/ludo/engine');
   const { sockets, room } = await createRoomWith(['A', 'B']);
   sockets[0].socket.emit('game:start');
   await wait(80);
@@ -446,7 +446,7 @@ test('hitung mundur giliran dikirim ke klien dan hilang saat pemain bertindak', 
 });
 
 test('pemain diberi tahu saat room ditutup karena semua pemain manusia OUT', async () => {
-  const lobby = require('./game/lobby');
+  const lobby = require('./modules/ludo/lobby');
   const { sockets, room } = await createRoomWith(['A']);
   const a = sockets[0].socket;
   lobby.setMatchmakingTimeoutMs(50);
@@ -460,7 +460,7 @@ test('pemain diberi tahu saat room ditutup karena semua pemain manusia OUT', asy
   clearTimeout(room.turnTimer);
   const closed = new Promise(resolve => a.once('room:closed', resolve));
   room.players[0].autoPlayCount = 3; // sudah 3x tidak jalan
-  require('./game/engine').executeAutoPlay(room, room.players[0]);
+  require('./modules/ludo/engine').executeAutoPlay(room, room.players[0]);
   const msg = await closed;
   assert.equal(msg.code, room.code);
   assert.match(msg.reason, /OUT/);
@@ -537,7 +537,7 @@ test('lemparan 6, 6, lalu 1 tidak kena hangus 3x angka 6 dan bidak tetap bisa ja
     assert.equal(room.dice, 1, 'angka 1 keluar, bukan giliran hangus');
     assert.equal(room.turn, 0, 'giliran masih milik pemain yang melempar');
     assert.equal(room.consecutiveSixes, 0);
-    assert.ok(require('./game/store').publicRoom(room).movable.length > 0, 'ada bidak yang bisa jalan');
+    assert.ok(require('./modules/ludo/store').publicRoom(room).movable.length > 0, 'ada bidak yang bisa jalan');
     await move(0); // 7 -> 8
     assert.equal(room.pawns[pa.id][0], 8, 'bidak benar-benar jalan');
     assert.equal(room.turn, 1, 'setelah angka 1, giliran pindah');
@@ -1188,7 +1188,7 @@ test('Pemain yang dinyatakan OUT tetap bisa masuk room untuk menonton (chat akti
   assert.equal(room.turn, turnBefore);
 
   // 6. Pemain B kena OUT 3x Auto-Play saat gilirannya -> tetap bisa reconnect & menonton tanpa re-aktifasi giliran
-  const engine = require('./game/engine');
+  const engine = require('./modules/ludo/engine');
   room.turn = room.players.findIndex(p => p.userId === ub.user.id);
   playerB.autoPlayCount = 3;
   engine.executeAutoPlay(room, playerB);
@@ -1545,7 +1545,7 @@ test('room:find_random mempertemukan 2 pemain manusia organik secara acak tanpa 
 });
 
 test('room:find_random fallback mengisi bot organik dengan nama, username, Ava SVG, dan samaran isBot:false ke klien', async () => {
-  const lobby = require('./game/lobby');
+  const lobby = require('./modules/ludo/lobby');
   const u = await register(`solo_${Date.now().toString(36).slice(-5)}`);
   const host = await connect();
   host.emit('room:create', { token: u.token });
@@ -1598,7 +1598,7 @@ test('room:find_random fallback mengisi bot organik dengan nama, username, Ava S
 });
 
 test('matchmaking JakLudo melawan bot organik tetap memberi Coins/Poin penuh saat selesai tanpa mencatat bot di leaderboard', async () => {
-  const lobby = require('./game/lobby');
+  const lobby = require('./modules/ludo/lobby');
   const u = await register(`cuan_${Date.now().toString(36).slice(-5)}`);
   const before = db.getLeaderboard().find(e => e.userId === u.user.id).points;
 
@@ -1794,7 +1794,7 @@ test('Emerald Green Anti-Eliminasi: injakan butuh konfirmasi, selamat saat dipak
 });
 
 test('Galaxy Purple Anti-Eliminasi: menolak konfirmasi & timeout konfirmasi tidak mengaktifkan skill', async () => {
-  const engine = require('./game/engine');
+  const engine = require('./modules/ludo/engine');
   const authA = await registerWithSkin('gx_att', null);
   const authB = await registerWithSkin('gx_def', 'galaxy_purple');
   const sockA = await connect();
@@ -2368,7 +2368,7 @@ test('tersedot Black Hole memberi blackHoleGrace=3 pada diceStats di server (tet
 });
 
 test('urutan giliran tetap searah jarum jam (red -> green -> yellow -> blue) meski kursi tengah lobby keluar dan digantikan pemain baru', async () => {
-  const engine = require('./game/engine');
+  const engine = require('./modules/ludo/engine');
   const { code, sockets, room } = await createRoomWith(['TurnA', 'TurnB', 'TurnC', 'TurnD']);
   assert.deepEqual(room.players.map(p => p.color), ['red', 'green', 'yellow', 'blue']);
 
@@ -2399,7 +2399,7 @@ test('urutan giliran tetap searah jarum jam (red -> green -> yellow -> blue) mes
 });
 
 test('triggerTurn tidak menjadwalkan timer tumpang tindih saat passTimer masih aktif', async () => {
-  const engine = require('./game/engine');
+  const engine = require('./modules/ludo/engine');
   const { sockets, room } = await createRoomWith(['PassA', 'PassB']);
   const [a] = sockets;
   a.socket.emit('game:start');
@@ -2680,7 +2680,7 @@ test('Skill skin mengikuti data katalog: skin buatan admin dengan template Class
 });
 
 test('Radar Ancaman (Ocean Blue): hasil hanya untuk pemilik, jumlah pakai berkurang, dan berakhir saat giliran pindah', async () => {
-  const engine = require('./game/engine');
+  const engine = require('./modules/ludo/engine');
   const authA = await registerWithSkin('radar_a', 'ocean_blue');
   const authB = await registerWithSkin('radar_b', null);
   const sockA = await connect();

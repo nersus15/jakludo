@@ -22,7 +22,7 @@ Buka http://localhost:5173. Untuk mencoba multiplayer, buka URL yang sama di beb
 npm test
 ```
 
-`npm test` menjalankan semua suite yang ditemukan oleh `node:test`, termasuk aturan main di `server/game/rules.test.js` dan integrasi socket/HTTP di `server/server.test.js`. Runner mengabaikan konfigurasi aplikasi dari shell dan `.env` lokal. Tes integrasi memakai folder data sementara. GitHub Actions menjalankan tes dan build pada pull request serta push ke `main`.
+`npm test` menjalankan semua suite yang ditemukan oleh `node:test`, termasuk aturan main di `server/modules/ludo/rules.test.js` dan integrasi socket/HTTP di `server/server.test.js`. Runner mengabaikan konfigurasi aplikasi dari shell dan `.env` lokal. Tes integrasi memakai folder data sementara. GitHub Actions menjalankan tes dan build pada pull request serta push ke `main`.
 
 ## Production
 
@@ -85,7 +85,7 @@ Dadu JakLudo bukan dadu random murni. Tujuannya tiga hal sekaligus:
 2. **Tidak terlalu random**: tidak ada pemain yang menunggu puluhan lemparan untuk keluar markas.
 3. **Tidak gampang ditebak**: pemain yang mencatat semua lemparannya tetap tidak bisa yakin angka berikutnya.
 
-Kodenya ada di `server/game/rules.js` (`captureFaces`, `diceWeights`, `rollWeighted`) dan dipanggil dari `handleRoll` di `server/game/engine.js`. Semua pengaturan ada di `DICE` pada `server/game/config.js`.
+Kodenya ada di `server/modules/ludo/rules.js` (`captureFaces`, `diceWeights`, `rollWeighted`) dan dipanggil dari `handleRoll` di `server/modules/ludo/engine.js`. Semua pengaturan ada di `DICE` pada `server/modules/ludo/config.js`.
 
 Aturan ini berlaku sama untuk room biasa dan room grup.
 
@@ -201,6 +201,7 @@ server/
     http/seo.js       robots.txt, ads.txt, sitemap.xml, dan meta SSR per game
     realtime/io.js    instance Socket.IO dengan opsi yang sama
     events.js         bus event di dalam proses
+    config/chat.js    batas chat dan daftar reaksi emoji (dipakai lintas game)
     lib/              storage S3, media, limiter, recaptcha, csv
   lib/                integrasi pembayaran, Google auth, dan aturan reward (dipindah ke modul sendiri nanti)
   db.js               PostgreSQL (pg.Pool) + write-through state: user, sesi, leaderboard, stok item, room
@@ -209,13 +210,15 @@ server/
   backup.js           backup database tanpa menghentikan server (npm run backup)
   http/routes.js      REST API: auth, leaderboard, room aktif, toko
   realtime/socket.js  event Socket.IO -> aksi lobby/engine
-  game/
-    config.js         semua angka waktu & batas permainan
-    rules.js          aturan main murni (gerak bidak, safe zone, pilihan bot)
-    store.js          state room, broadcast ke klien, snapshot, siklus hidup room
-    lobby.js          buat room, join/reconnect, bot, pemain keluar/terputus
-    engine.js         giliran, dadu, langkah bidak, pemakaian item, keputusan perisai
-    inventory.js      stok item per pemain (milik akun vs gratis dari pertandingan)
+  modules/
+    ludo/
+      index.js        API publik JakLudo; satu-satunya pintu untuk kode di luar modules/ludo/
+      config.js       semua angka waktu & batas permainan
+      rules.js        aturan main murni (gerak bidak, safe zone, pilihan bot)
+      store.js        state room, broadcast ke klien, snapshot, siklus hidup room
+      lobby.js        buat room, join/reconnect, bot, pemain keluar/terputus
+      engine.js       giliran, dadu, langkah bidak, pemakaian item, keputusan perisai
+      inventory.js    stok item per pemain (milik akun vs gratis dari pertandingan)
   items/
     index.js          registry & kontrak item
     *.js              satu file per item toko
@@ -232,7 +235,7 @@ Server mengirim daftar bidak yang boleh jalan (`room.movable`) dan katalog item 
    Kontrak lengkap dan helper yang tersedia di `ctx` ada di komentar `server/items/index.js`.
 2. Daftarkan di array `ITEMS` pada `server/items/index.js`.
 
-Toko, inventaris, tombol pemakaian, dan stok di database ikut menyesuaikan tanpa mengubah file lain. Kalau item butuh event permainan baru, tambahkan satu pemanggilan `runItemHooks(room, player, '<event>', data)` di `server/game/engine.js`.
+Toko, inventaris, tombol pemakaian, dan stok di database ikut menyesuaikan tanpa mengubah file lain. Kalau item butuh event permainan baru, tambahkan satu pemanggilan `runItemHooks(room, player, '<event>', data)` di `server/modules/ludo/engine.js`.
 
 Room aktif berjalan di memori dan disimpan sebagai snapshot ke SQLite setiap ada perubahan, sehingga restart atau deploy ulang tidak menghapus permainan. Pemain tinggal tersambung ulang ke kursinya. Siklus hidup room:
 - Lobby tanpa pemain yang tersambung dihapus setelah 5 menit. Kursi pembuat room ditahan selama room masih ada, kursi pemain lain ditahan 2 menit.

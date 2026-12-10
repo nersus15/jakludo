@@ -3,8 +3,7 @@ const crypto = require('crypto');
 const express = require('express');
 const db = require('../db');
 const items = require('../items');
-const inventory = require('../game/inventory');
-const store = require('../game/store');
+const ludo = require('../modules/ludo');
 const { createLimiter } = require('../core/lib/limiter');
 const { verifyGoogleIdToken, exchangeGoogleAuthCode } = require('../lib/googleAuth');
 const { loadDotEnv, reloadDotEnvIfChanged } = require('../core/config/env');
@@ -25,7 +24,6 @@ const economy = require('../economy/store');
 const recaptcha = require('../core/lib/recaptcha');
 const emailUnsubscribe = require('../email/unsubscribe');
 const emailNotifications = require('../email/notifications');
-const { renderOrganicAvatarSvg } = require('../game/organicBots');
 
 const loginLimiter = createLimiter({ windowMs: 10 * 60 * 1000, max: 20 });
 const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: Number(process.env.REGISTER_RATE_LIMIT || 30) });
@@ -126,11 +124,11 @@ function requireAdmin(req, res) {
 // Stok item pemain di cache server berubah: samakan juga ke room Ludo & kuis yang sedang berjalan
 function syncUserItemsToRooms(userId) {
   const owned = db.getUserItems(userId);
-  for (const r of store.rooms.values()) {
+  for (const r of ludo.rooms.values()) {
     const playerInRoom = r.players.find(p => p.userId === userId);
     if (playerInRoom) {
-      inventory.loadOwned(playerInRoom, owned);
-      store.emitRoom(r);
+      ludo.loadOwned(playerInRoom, owned);
+      ludo.emitRoom(r);
     }
   }
   quizEngine.syncUserInventory(userId);
@@ -523,7 +521,7 @@ function createApiRouter() {
     if (result.error) return res.status(400).json({ success: false, error: result.error });
 
     if (result.user?.name) {
-      for (const room of store.rooms.values()) {
+      for (const room of ludo.rooms.values()) {
         const player = room.players.find(p => p.userId === user.id);
         if (player) player.name = result.user.name;
       }
@@ -545,7 +543,7 @@ function createApiRouter() {
     res.set('Content-Type', 'image/svg+xml; charset=utf-8');
     res.set('Cache-Control', 'public, max-age=86400, immutable');
     res.set('X-Content-Type-Options', 'nosniff');
-    res.send(renderOrganicAvatarSvg(raw));
+    res.send(ludo.renderOrganicAvatarSvg(raw));
   });
 
   // Room yang masih aktif milik user (dibuat atau diikuti, termasuk yang sudah OUT agar tetap bisa menonton)
@@ -554,7 +552,7 @@ function createApiRouter() {
     if (!user) return;
 
     const list = [];
-    for (const r of store.rooms.values()) {
+    for (const r of ludo.rooms.values()) {
       if (r.winner) continue;
       const me = r.players.find(p => p.userId === user.id);
       if (!me) continue;

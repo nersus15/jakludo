@@ -2031,7 +2031,18 @@ function adminCloseRoom(code, reason = 'Room ditutup oleh admin.') {
   return { ok: true, code: room.code };
 }
 
+// Baca room untuk admin: daftar dan satu room, tanpa membuka Map mentah
+function listRooms() {
+  return Array.from(chessRooms.values());
+}
+
+function getRoom(code) {
+  return chessRooms.get(code);
+}
+
 module.exports = {
+  listRooms,
+  getRoom,
   chessRooms,
   roomsByMatchId,
   matchmakingQueue,

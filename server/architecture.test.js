@@ -91,7 +91,7 @@ test('baseline arsitektur terbaca dan berbentuk benar', () => {
 test('moduleOf memisahkan tiap modul di dalam server/modules', () => {
   const root = path.join(path.sep, 'srv', 'app', 'server');
   const of = relative => moduleOf(root, path.join(root, ...relative.split('/')));
-  assert.equal(of('game/store.js'), 'game');
+  assert.equal(of('modules/ludo/store.js'), 'modules/ludo');
   assert.equal(of('db.js'), 'db');
   assert.equal(of('modules/economy/index.js'), 'modules/economy');
   assert.equal(of('modules/games/ludo/domain/rules.js'), 'modules/games/ludo');

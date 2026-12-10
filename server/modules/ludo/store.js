@@ -1,10 +1,10 @@
 // State room di memori: broadcast ke klien, snapshot ke SQLite, dan siklus hidup room.
-const db = require('../db');
+const db = require('../../db');
 const inventory = require('./inventory');
 const { publicSkinSkills, isSkinInvisibleActive, isPlayerInvisibleTo, migrateLegacyPlayerSkills, isSkinRadarActive } = require('./skinSkills');
 const { computeRadar } = require('./radar');
-const social = require('../social/store');
-const events = require('../core/events');
+const social = require('../../social/store');
+const events = require('../../core/events');
 const { getMovablePawns, getBlackHoles, sortPlayersByColorOrder } = require('./rules');
 const { ROOM_IDLE_TTL_MS, ROOM_SAVE_DELAY_MS, LOBBY_SEAT_GRACE_MS, MAX_HISTORY } = require('./config');
 
@@ -461,8 +461,62 @@ function syncPlayerSkin(userId, equippedSkin) {
   }
 }
 
+// ==========================================
+// API BACA & AKSI ADMIN (dipakai admin lewat modules/ludo/index.js)
+// ==========================================
+
+function listRooms() {
+  return Array.from(rooms.values());
+}
+
+// Kembalikan { ok, error } seperti adminCloseRoom milik game lain
+function adminCloseRoom(code, reason) {
+  const room = rooms.get(code);
+  if (!room) return { ok: false, error: 'Room JakLudo tidak ditemukan.' };
+  deleteRoom(room, reason);
+  return { ok: true };
+}
+
+// Snapshot penuh untuk mode pantau admin: pemain dan 50 chat terakhir
+function buildAdminSnapshot(code) {
+  const room = rooms.get(code);
+  if (!room) return null;
+  return {
+    ...publicRoom(room, { includeBotFlag: true, revealInvisible: true }),
+    chats: Array.isArray(room.chats) ? room.chats.slice(-50) : []
+  };
+}
+
+// Sinkron stok item pemain ke room yang sedang ia ikuti (setelah stok berubah di luar permainan)
+function syncOwnedItems(userId, owned) {
+  for (const r of rooms.values()) {
+    const p = (r.players || []).find(pl => pl.userId === userId);
+    if (p) {
+      inventory.loadOwned(p, owned);
+      emitRoom(r);
+    }
+  }
+}
+
+// Sinkron nama pemain ke room yang sedang ia ikuti (setelah nama diubah admin)
+function syncPlayerName(userId, nextName) {
+  if (!nextName) return;
+  for (const r of rooms.values()) {
+    const p = (r.players || []).find(pl => pl.userId === userId);
+    if (p && p.name !== nextName) {
+      p.name = nextName;
+      emitRoom(r);
+    }
+  }
+}
+
 module.exports = {
   rooms,
+  listRooms,
+  adminCloseRoom,
+  buildAdminSnapshot,
+  syncOwnedItems,
+  syncPlayerName,
   stopAllTimers,
   init,
   getIo,

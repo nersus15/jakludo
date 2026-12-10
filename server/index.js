@@ -2,7 +2,7 @@
 //   server/core/              infrastruktur bersama: http/app.js, http/seo.js, realtime/io.js, config/env.js, events.js, lib/
 //   server/http/routes.js     REST API
 //   server/realtime/socket.js event Socket.IO
-//   server/game/              state room, engine permainan, aturan, inventaris item
+//   server/modules/ludo/      JakLudo: state room, engine permainan, aturan, inventaris item (lewat index.js)
 //   server/items/             definisi item toko (tambah item baru di sini)
 //   server/db.js              database PostgreSQL (cadangan file lokal untuk dev/test)
 const http = require('http');
@@ -10,8 +10,7 @@ const path = require('path');
 const { loadDotEnv } = require('./core/config/env');
 loadDotEnv();
 const db = require('./db');
-const store = require('./game/store');
-const engine = require('./game/engine');
+const ludo = require('./modules/ludo');
 const quizEngine = require('./quiz/engine');
 const chessEngine = require('./chess/engine');
 const snakesEngine = require('./snakes/engine');
@@ -30,7 +29,7 @@ const app = createApp({ corsOrigin });
 const server = http.createServer(app);
 const io = createIo(server, { corsOrigin });
 
-store.init(io);
+ludo.init(io);
 quizEngine.init(io);
 chessEngine.init(io);
 snakesEngine.init(io);
@@ -41,7 +40,7 @@ app.get('/health', (_, res) => {
   const emailStats = emailQueue.getSummary();
   return res.json({
     ok: true,
-    rooms: store.rooms.size,
+    rooms: ludo.rooms.size,
     quizRooms: quizEngine.quizRooms.size,
     chessRooms: chessEngine.chessRooms.size,
     snakesRooms: snakesEngine.snakesRooms.size,
@@ -64,14 +63,14 @@ registerSsrRoutes(app, { dist });
 
 process.on('uncaughtException', err => {
   console.error('[uncaughtException]', err);
-  store.flushRooms();
+  ludo.flushRooms();
 });
 process.on('unhandledRejection', err => {
   console.error('[unhandledRejection]', err);
 });
 // Simpan snapshot semua room lalu tutup koneksi database. Room dipulihkan saat server start lagi.
 function shutdown() {
-  store.stopAllTimers();
+  ludo.stopAllTimers();
   quizEngine.closeAllRoomsForShutdown();
   quizEngine.stopAllTimers();
   chessEngine.closeAllRoomsForShutdown();
@@ -80,7 +79,7 @@ function shutdown() {
   snakesEngine.closeAllRoomsForShutdown();
   snakesEngine.stopAllTimers();
   emailQueue.stopWorker();
-  store.flushRooms();
+  ludo.flushRooms();
   return db.close();
 }
 
@@ -95,7 +94,7 @@ const PORT = process.env.PORT || 5172;
 if (require.main === module) {
   db.init()
     .then(async () => {
-      store.restoreRooms({ onResume: engine.triggerTurn });
+      ludo.restoreRooms({ onResume: ludo.triggerTurn });
       await emailNotifications.backfillPendingFriendRequests({ triggeredBy: 'startup' }).catch(err => {
         console.error('[EMAIL BACKFILL]', err);
       });
@@ -107,8 +106,8 @@ if (require.main === module) {
       process.exit(1);
     });
 } else {
-  store.restoreRooms({ onResume: engine.triggerTurn });
+  ludo.restoreRooms({ onResume: ludo.triggerTurn });
   emailQueue.startWorker();
 }
 
-module.exports = { server, io, rooms: store.rooms, shutdown };
+module.exports = { server, io, rooms: ludo.rooms, shutdown };

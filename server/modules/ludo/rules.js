@@ -2,7 +2,7 @@
 // sehingga bisa diuji langsung lewat `npm test`.
 
 // Registry item hanya data (tanpa IO), dipakai bot untuk tahu item mana yang menahan Black Hole
-const items = require('../items');
+const items = require('../../items');
 const { isSkinInvisibleActive } = require('./skinSkills');
 
 const COLORS = ['red', 'green', 'yellow', 'blue'];

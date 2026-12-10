@@ -1,6 +1,6 @@
 'use strict';
 
-const store = require('../game/store');
+const ludo = require('../modules/ludo');
 const quizEngine = require('../quiz/engine');
 const chessEngine = require('../chess/engine');
 const snakesEngine = require('../snakes/engine');
@@ -197,10 +197,10 @@ function normalizeSnakesRoom(r) {
 
 function collectAllActiveRooms() {
   const all = [
-    ...Array.from(store.rooms.values()).map(normalizeLudoRoom),
-    ...Array.from(quizEngine.quizRooms.values()).map(normalizeQuizRoom),
-    ...Array.from(chessEngine.chessRooms.values()).map(normalizeChessRoom),
-    ...Array.from(snakesEngine.snakesRooms.values()).map(normalizeSnakesRoom)
+    ...ludo.listRooms().map(normalizeLudoRoom),
+    ...quizEngine.listRooms().map(normalizeQuizRoom),
+    ...chessEngine.listRooms().map(normalizeChessRoom),
+    ...snakesEngine.listRooms().map(normalizeSnakesRoom)
   ];
   all.sort((a, b) => Date.parse(b.updatedAt || b.createdAt || 0) - Date.parse(a.updatedAt || a.createdAt || 0));
   return all;
@@ -305,13 +305,9 @@ function registerAdminRoomRoutes(router) {
     let errMsg = '';
 
     if (game === 'ludo') {
-      const targetRoom = store.rooms.get(code);
-      if (!targetRoom) {
-        errMsg = 'Room JakLudo tidak ditemukan.';
-      } else {
-        store.deleteRoom(targetRoom, reason);
-        closedOk = true;
-      }
+      const result = ludo.adminCloseRoom(code, reason);
+      closedOk = Boolean(result.ok);
+      errMsg = result.error || '';
     } else if (game === 'quiz') {
       const result = quizEngine.adminCloseRoom(code, reason);
       closedOk = Boolean(result.ok);

@@ -2,8 +2,7 @@
 
 const db = require('../db');
 const items = require('../items');
-const store = require('../game/store');
-const inventory = require('../game/inventory');
+const ludo = require('../modules/ludo');
 const quizEngine = require('../quiz/engine');
 const economy = require('../economy/store');
 const { requireAdmin, adminMutationLimiter, asyncRoute, recordAdminAudit } = require('./middleware');
@@ -37,25 +36,12 @@ function computeUsersSummary(usersList = db.listAllUsers()) {
 
 function syncUserInventoryToLiveGames(userId) {
   const owned = db.getUserItems(userId);
-  for (const r of store.rooms.values()) {
-    const p = (r.players || []).find(pl => pl.userId === userId);
-    if (p) {
-      inventory.loadOwned(p, owned);
-      store.emitRoom(r);
-    }
-  }
+  ludo.syncOwnedItems(userId, owned);
   quizEngine.syncUserInventory(userId);
 }
 
 function syncUserNameToLiveGames(userId, nextName) {
-  if (!nextName) return;
-  for (const r of store.rooms.values()) {
-    const p = (r.players || []).find(pl => pl.userId === userId);
-    if (p && p.name !== nextName) {
-      p.name = nextName;
-      store.emitRoom(r);
-    }
-  }
+  ludo.syncPlayerName(userId, nextName);
 }
 
 function registerAdminUserRoutes(router) {

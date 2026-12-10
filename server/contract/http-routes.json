@@ -1491,6 +1491,14 @@
   {
     "kind": "route",
     "method": "GET",
+    "path": "/api/admin/metrics",
+    "handlers": [
+      "<anonymous>"
+    ]
+  },
+  {
+    "kind": "route",
+    "method": "GET",
     "path": "/api/admin/users",
     "handlers": [
       "<anonymous>"

@@ -26,6 +26,7 @@ const { registerSocketHandlers } = require('./realtime/socket');
 const { createApp, parseCorsOrigin, attachErrorHandler, mountStaticRoutes } = require('./core/http/app');
 const { registerSeoRoutes, registerSsrRoutes } = require('./core/http/seo');
 const { createIo } = require('./core/realtime/io');
+const metrics = require('./core/metrics');
 
 // Klien dilayani dari origin yang sama (Vite dev memakai proxy). CORS hanya dibuka bila diminta.
 const corsOrigin = parseCorsOrigin(process.env.CORS_ORIGIN);
@@ -40,6 +41,11 @@ chessEngine.init(io);
 snakesEngine.init(io);
 adminSpectator.init(io);
 registerSocketHandlers(io);
+// Jumlah room per game untuk pengukuran (core/metrics.js). Core tidak mengimpor game, jadi penyedianya didaftarkan di sini.
+metrics.registerGauge('rooms.ludo', () => ludo.rooms.size);
+metrics.registerGauge('rooms.quiz', () => quizEngine.quizRooms.size);
+metrics.registerGauge('rooms.chess', () => chessEngine.chessRooms.size);
+metrics.registerGauge('rooms.snakes', () => snakesEngine.snakesRooms.size);
 
 app.get('/health', (_, res) => {
   const emailStats = emailQueue.getSummary();
@@ -104,7 +110,11 @@ if (require.main === module) {
         console.error('[EMAIL BACKFILL]', err);
       });
       emailQueue.startWorker();
-      server.listen(PORT, () => console.log(`JakLudo server listening on ${server.address().port}`));
+      server.listen(PORT, () => {
+        metrics.markListening();
+        metrics.start();
+        console.log(`JakLudo server listening on ${server.address().port}`);
+      });
     })
     .catch(err => {
       console.error('[FATAL] Gagal menginisialisasi database:', err);

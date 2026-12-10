@@ -1485,7 +1485,9 @@ function leaveRoom(socket, payload = {}) {
 
   // Jika di lobby atau sudah selesai
   room.players = room.players.filter(p => p.id !== player.id);
-  const remainingHumans = room.players.filter(p => p.player_type === 'human');
+  // Pemain yang keluar di tengah permainan tetap ada di room.players dengan status 'left';
+  // jangan dihitung sebagai penghuni room agar room bisa ditutup saat semua manusia keluar.
+  const remainingHumans = room.players.filter(p => p.player_type === 'human' && p.status !== 'left');
   if (remainingHumans.length === 0) {
     closeRoom(room, 'Room ditutup karena semua pemain keluar.');
     return { ok: true };
@@ -1546,6 +1548,9 @@ function handleDisconnect(socket) {
       const otherActive = room.players.filter(p => p.id !== player.id && p.status === 'active');
       if (otherActive.length >= 1) {
         finishGameInRoom(room, otherActive[0], 'disconnect_forfeit');
+      } else if (!room.players.some(p => p.connected)) {
+        // Semua pemain terputus: tutup room agar tidak menggantung di memori selamanya.
+        closeRoom(room, 'Semua pemain terputus.');
       }
     } else if (room.status === 'waiting') {
       closeRoom(room, 'Pemain terputus terlalu lama.');

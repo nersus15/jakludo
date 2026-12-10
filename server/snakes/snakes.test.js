@@ -702,3 +702,33 @@ test('6. AFK Rule: failing to roll dice 3 times eliminates the player and declar
   cIdle.disconnect();
   cOpp.disconnect();
 });
+
+test('7. Room lifecycle: room dihapus dari memori setelah semua pemain manusia keluar, termasuk yang keluar di tengah permainan', async () => {
+  const host = await registerUser('lifeh');
+  const guest = await registerUser('lifeg');
+  const cHost = await connect();
+  const cGuest = await connect();
+  await emitAck(cHost, 'social:identify', { token: host.token });
+  await emitAck(cGuest, 'social:identify', { token: guest.token });
+
+  const room = await emitAck(cHost, 'snakes:room:create', { token: host.token });
+  assert.equal(room.ok, true);
+  await emitAck(cGuest, 'snakes:room:join', { token: guest.token, code: room.roomCode });
+  const start = await emitAck(cHost, 'snakes:room:start', { token: host.token, roomCode: room.roomCode });
+  assert.equal(start.ok, true);
+  assert.equal(snakesEngine.snakesRooms.has(room.roomCode), true);
+
+  // Tamu keluar di tengah permainan (status pemain menjadi 'left', bukan dihapus).
+  await emitAck(cGuest, 'snakes:room:leave', { token: guest.token, roomCode: room.roomCode });
+  // Host kemudian keluar: tidak ada lagi pemain manusia aktif di room.
+  await emitAck(cHost, 'snakes:room:leave', { token: host.token, roomCode: room.roomCode });
+
+  assert.equal(
+    snakesEngine.snakesRooms.has(room.roomCode),
+    false,
+    'room harus dihapus dari memori setelah semua pemain manusia keluar'
+  );
+
+  cHost.disconnect();
+  cGuest.disconnect();
+});

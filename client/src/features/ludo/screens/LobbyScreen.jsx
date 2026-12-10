@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../../../shared/components/Icon';
 import PlayerAvatar from '../../../shared/components/PlayerAvatar';
-import { isAvatarUrl } from '../../../social/media';
+import { isAvatarUrl } from '../../social';
 import { sound } from '../../../shared/audio/sound';
 import { copyOrShareRoom } from '../../../shared/utils/shareRoom';
 

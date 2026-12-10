@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import ThemeToggle from './ThemeToggle';
 import Icon from './Icon';
 import { NetworkIndicator } from './NetworkStatus';
-import { isAvatarUrl } from '../../social/media';
+import { isAvatarUrl } from '../../features/social';
 import { sound } from '../audio/sound';
 import playgoLogo from '../../assets/playgo-logo-sm.webp';
 

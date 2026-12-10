@@ -1,7 +1,7 @@
 import React from 'react';
 import Icon from './Icon';
 import PlayerAvatar from './PlayerAvatar';
-import { isAvatarUrl } from '../../social/media';
+import { isAvatarUrl } from '../../features/social';
 import { sound } from '../audio/sound';
 
 // Notifikasi singkat yang melayang di atas layar: pemain masuk, undangan room, chat baru, dan reaksi emoji

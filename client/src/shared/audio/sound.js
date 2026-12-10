@@ -1,8 +1,8 @@
 // Web Audio API Sound Synthesizer & Background Music Controller - JakLudo
 import { createSynth, makeImpulse } from './synth';
 import { ElectroBgm } from '../../features/ludo/audio/electroBgm';
-import { SnakesBgm } from '../../audio/snakesBgm';
-import { EchoRunnerBgm, EchoRaceBgm } from '../../audio/echoMiniGameBgm';
+import { SnakesBgm } from '../../features/snakes/audio/snakesBgm';
+import { EchoRunnerBgm, EchoRaceBgm } from '../../features/echo/audio/echoMiniGameBgm';
 import * as ludoSfx from '../../features/ludo/audio/ludoSfx';
 
 // localStorage bisa melempar error (mode privat, in-app browser WhatsApp/Instagram, storage diblokir).

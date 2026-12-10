@@ -1,5 +1,5 @@
 // Katalog monster MVP untuk Monster Quiz Battle.
-// Visual SVG berlapis & state animasi (idle, attack, hurt, victory, defeat) dirender di client/src/quiz/MonsterSprite.jsx
+// Visual SVG berlapis & state animasi (idle, attack, hurt, victory, defeat) dirender di client/src/features/quiz/components/MonsterSprite.jsx
 // berdasarkan id monster, sehingga aset dapat diganti kapan saja tanpa mengubah logic battle di server.
 
 const INITIAL_HP = 100;

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Modal from '../../../../shared/components/Modal';
-import { itemStock } from '../../../../items';
+import { itemStock } from '../../../shop';
 
 // Popup untuk pemilik perisai reaktif (mis. Universal Shield) saat bidaknya terancam.
 // Tidak bisa ditutup tanpa memilih: kalau waktu habis, server otomatis memakai perisai.

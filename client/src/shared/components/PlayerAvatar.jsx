@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Icon from './Icon';
-import { isAvatarUrl } from '../../social/media';
+import { isAvatarUrl } from '../../features/social';
 
 // Render avatar pemain secara konsisten (foto S3 jika tersedia, fallback ke inisial / ikon jika gagal muat)
 export default function PlayerAvatar({

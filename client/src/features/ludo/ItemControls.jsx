@@ -1,7 +1,7 @@
 import React from 'react';
 import Icon from '../../shared/components/Icon';
 import { sound } from '../../shared/audio/sound';
-import { itemStock } from '../../items';
+import { itemStock } from '../shop';
 
 // Daftar item yang dimiliki pemain (khusus item JakLudo)
 export function InventoryChips({ catalog, player }) {

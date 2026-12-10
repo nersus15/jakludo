@@ -10,7 +10,7 @@ import { sound } from '../../shared/audio/sound';
 import { HudTimer } from '../../shared/game-ui/TurnTimer';
 import Icon from '../../shared/components/Icon';
 import PlayerAvatar from '../../shared/components/PlayerAvatar';
-import { isAvatarUrl } from '../../social/media';
+import { isAvatarUrl } from '../social';
 import { LudoSkinTokenInner, LudoSkinBaseEmblem, resolveSkinKey } from './components/game/LudoSkinPawn';
 import { hasHintSkill } from './utils/oceanBlueHints.mjs';
 

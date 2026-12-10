@@ -6,7 +6,7 @@ import {
   decodeImageFile,
   drawCroppedAvatar,
   exportCroppedAvatar
-} from '../../social/media';
+} from '../../features/social';
 import { sound } from '../audio/sound';
 
 const STAGE_SIZE = 280;

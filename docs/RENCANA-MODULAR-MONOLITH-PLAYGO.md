@@ -390,6 +390,8 @@ Satu giliran memicu beberapa update (lempar dadu, hasil dadu, mulai jalan, seles
 - Uptime check dari luar ke `/health` tetap dipakai untuk tahu server mati.
 - Dikerjakan sebelum B1, B8, dan B10, karena hasilnya menentukan seberapa mendesak poin 3 dan 4.
 
+**Status (11 Desember 2026):** sudah ada di `server/core/metrics.js`, endpoint `GET /api/admin/metrics`, dan grafik di overview admin. Batasan: byte dihitung sekali per emit, bukan per penerima, jadi trafik upload broadcast ke room sebenarnya kira-kira dikali jumlah penerima. Payload besar diukur dengan sampling (50 emit pertama per event penuh, lalu 1 dari 10); overhead sekitar 3% pada loop emit.
+
 ## Urutan eksekusi dan aturan PR
 
 ### Syarat selesai setiap PR

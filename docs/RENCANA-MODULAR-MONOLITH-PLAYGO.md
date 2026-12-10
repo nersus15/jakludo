@@ -476,6 +476,15 @@ Sudah ada sebelum refactor dan sengaja tidak diperbaiki di jalur A. Perlu keputu
 2. **Id referral berbeda** antara memori dan database saat registrasi. Setelah restart yang terbaca adalah id dari database.
 3. **`deductUserPoints`** mengurangi memori dulu lalu database tanpa memeriksa hasilnya (dari membaca kode, belum diuji).
 
+### Insiden saat pengerjaan (10-11 Desember 2026)
+
+Dua kejadian waktu sub agent mengerjakan A7. Keduanya sudah berhenti, dan brief sub agent berikutnya sudah diperketat.
+
+1. **`server/data/jakludo-state.json` sempat tertimpa.** Skrip pembuat fixture memakai `env -i`, sehingga `JAKLUDO_DATA_DIR` ikut terhapus dan data ditulis ke `server/data`. Akibatnya ada user, sesi, dan leaderboard `fixture_player`, serta `economy-state.json` baru. Sub agent lalu menghapus entri itu dan file baru tersebut. Isi sekarang 3 user, 8 baris leaderboard, dan 0 sesi. Jumlah sesi sebelum kejadian tidak bisa dipastikan; kalau ada sesi lokal yang hilang, cukup login ulang.
+2. **Server sempat terhubung ke Postgres lokal (`univ_postgres`, database `jakludo`).** Boot uji coba dijalankan tanpa `NODE_ENV=test`, jadi `loadDotEnv()` membaca `.env`. Server berjalan beberapa detik dan hanya menerima request baca (`/health`, daftar skin, rute admin yang ditolak 401). Saat start, server menjalankan migrasi schema yang idempotent, hidrasi, dan pruning sesi kedaluwarsa. Hasilnya sama dengan menyalakan server dev biasa. A7 tidak menambah SQL baru. SMTP kosong, jadi tidak ada email yang terkirim. Pengecekan lewat `SELECT` bisa dilakukan kalau perlu kepastian.
+
+Aturan untuk sub agent sejak ini: proses server selalu `NODE_ENV=test` dengan `JAKLUDO_DATA_DIR` sementara yang di-export (bukan diletakkan sebelum `env -i`), Postgres hanya lewat `npm run test:pg`, dan dilarang menulis ke `server/data`.
+
 ### Verifikasi akhir
 
 Setelah semua langkah selesai, versi akhir dibandingkan dengan commit `9bb3fb6` (sebelum implementasi): gameplay semua game, API, tampilan klien, serta performa (waktu start, memori, latensi, ukuran payload, ukuran bundle). Perbedaan yang memang disengaja di jalur B dicatat terpisah dari regresi.

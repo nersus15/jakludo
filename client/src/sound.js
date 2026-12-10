@@ -398,7 +398,8 @@ class SoundManager {
 
     const now = this.ctx.currentTime;
     for (let i = 0; i < 9; i++) {
-      const t = now + i * 0.075 + (Math.random() * 0.02 - 0.01);
+      // Jitter bisa negatif; jepit agar waktu tidak pernah di bawah currentTime (0 saat konteks baru).
+      const t = Math.max(now, now + i * 0.075 + (Math.random() * 0.02 - 0.01));
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
 

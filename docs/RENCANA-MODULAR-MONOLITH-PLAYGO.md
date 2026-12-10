@@ -468,6 +468,14 @@ Dipilih memakai rekomendasi supaya pekerjaan tidak berhenti. Belum direview.
 | B9 | Nilai Coins di database diisi persis seperti nilai sekarang. Hanya admin dengan izin keuangan yang boleh mengubah, dan setiap perubahan masuk audit log | Lewat panel/API admin |
 | B10 | Tidak dikerjakan kecuali hasil ukur setelah B1 menunjukkan data user dan sesi memang membebani memori atau waktu start | Keputusan dari angka metrik |
 
+### Bug lama yang ditemukan selama refactor
+
+Sudah ada sebelum refactor dan sengaja tidak diperbaiki di jalur A. Perlu keputusan dan PR tersendiri.
+
+1. **Error transaksi Postgres tertelan.** Helper transaksi di `db.js` mencatat error tanpa meneruskannya, sehingga registrasi, ubah profil, klaim referral, dan operasi admin user bisa dibalas sukses dan berubah di memori walaupun database rollback. Data itu hilang setelah restart.
+2. **Id referral berbeda** antara memori dan database saat registrasi. Setelah restart yang terbaca adalah id dari database.
+3. **`deductUserPoints`** mengurangi memori dulu lalu database tanpa memeriksa hasilnya (dari membaca kode, belum diuji).
+
 ### Verifikasi akhir
 
 Setelah semua langkah selesai, versi akhir dibandingkan dengan commit `9bb3fb6` (sebelum implementasi): gameplay semua game, API, tampilan klien, serta performa (waktu start, memori, latensi, ukuran payload, ukuran bundle). Perbedaan yang memang disengaja di jalur B dicatat terpisah dari regresi.

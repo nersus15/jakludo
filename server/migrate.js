@@ -22,6 +22,7 @@ const ENV_FILE = path.join(__dirname, '../.env');
 let lastEnvMtimeMs = 0;
 
 function loadDotEnv(force = false) {
+  if (process.env.NODE_ENV === 'test') return;
   try {
     if (fs.existsSync(ENV_FILE)) {
       lastEnvMtimeMs = fs.statSync(ENV_FILE).mtimeMs;

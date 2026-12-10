@@ -10,6 +10,8 @@
 //   node server/weeklyRewards/seeder.js --blast             # Seed + kirim email blast ke semua pemain
 
 const { loadDotEnv } = require('../migrate');
+// Muat .env sebelum modul mana pun membaca process.env (DATA_DIR dihitung saat require).
+loadDotEnv();
 const { createDefaultCampaignConfig } = require('./defaults');
 const weeklyRewardsStore = require('./store');
 

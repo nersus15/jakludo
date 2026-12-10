@@ -1,0 +1,128 @@
+// Tes arsitektur: menegakkan batas modul yang dirancang di docs/RANCANGAN-MONOLITH-MODULAR.md.
+// Baseline di server/architecture/baseline.json merekam pelanggaran yang masih ada. Angka itu hanya
+// boleh turun: setiap fase refactor wajib memperbarui baseline pada commit yang sama, dan tes gagal
+// bila ada pelanggaran baru atau bila baseline tidak lagi mencerminkan kode.
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { buildModuleGraph, findDomainLayerViolations, moduleOf } = require('./architecture/graph');
+
+const BASELINE_PATH = path.join(__dirname, 'architecture', 'baseline.json');
+const BASELINE_NAME = path.relative(process.cwd(), BASELINE_PATH);
+const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
+const graph = buildModuleGraph();
+
+function sorted(list) {
+  return [...new Set(list)].sort();
+}
+
+// Bandingkan daftar sebagai himpunan, dan tampilkan hanya selisihnya agar pesan gagal bisa dibaca.
+function assertSameSet(actual, expected, label) {
+  const actualSet = new Set(actual);
+  const expectedSet = new Set(expected);
+  const added = actual.filter(item => !expectedSet.has(item));
+  const removed = expected.filter(item => !actualSet.has(item));
+  assert.deepEqual(
+    { added, removed },
+    { added: [], removed: [] },
+    `${label} berubah. added = kopling baru, removed = kopling yang sudah hilang.\n` +
+      `Bila perubahan ini disengaja, perbarui ${BASELINE_NAME} pada commit yang sama.\n` +
+      JSON.stringify({ added, removed }, null, 2)
+  );
+}
+
+const cycleLabels = graph.cycles.map(component => component.join(' -> '));
+
+test('semua require relatif bisa di-resolve', () => {
+  assert.deepEqual(
+    graph.unresolved,
+    [],
+    `Ada require ke file yang tidak ada: ${JSON.stringify(graph.unresolved, null, 2)}`
+  );
+});
+
+test('tidak ada require/import dengan argumen dinamis', () => {
+  assert.deepEqual(
+    graph.dynamicRequires,
+    [],
+    `Argumen require/import harus literal agar batas modul bisa dianalisis: ${JSON.stringify(graph.dynamicRequires, null, 2)}`
+  );
+});
+
+test('tidak ada siklus modul baru di luar baseline', () => {
+  const expected = baseline.cycles.map(component => component.join(' -> '));
+  assertSameSet(cycleLabels, expected, 'Komponen siklik');
+});
+
+test('tidak ada impor lintas modul baru di luar baseline', () => {
+  assertSameSet(graph.crossModuleImports, baseline.crossModuleImports, 'Impor lintas modul');
+});
+
+test('modul ber-index.js hanya diakses lewat index.js', () => {
+  assertSameSet(graph.internalImports, baseline.internalImports, 'Impor internal modul');
+});
+
+test('modul domain tidak mengimpor admin/ops', () => {
+  assertSameSet(graph.opsInboundFromDomains, baseline.opsInboundFromDomains, 'Impor domain ke admin/ops');
+});
+
+test('layer domain bebas dependensi I/O', () => {
+  assert.deepEqual(findDomainLayerViolations(graph.rootDir), []);
+});
+
+test('baseline arsitektur terbaca dan berbentuk benar', () => {
+  for (const key of ['cycles', 'crossModuleImports', 'internalImports', 'opsInboundFromDomains']) {
+    assert.ok(Array.isArray(baseline[key]), `baseline.${key} harus array`);
+  }
+  for (const component of baseline.cycles) {
+    assert.ok(Array.isArray(component) && component.length > 1, 'setiap siklus baseline berisi minimal 2 modul');
+    assert.deepEqual(component, [...component].sort(), 'anggota siklus baseline harus terurut');
+  }
+  for (const key of ['crossModuleImports', 'internalImports', 'opsInboundFromDomains']) {
+    assert.deepEqual(baseline[key], sorted(baseline[key]), `baseline.${key} harus terurut dan tanpa duplikat`);
+  }
+});
+
+// Target arsitektur memakai server/modules/<modul>; tanpa ini seluruh modules/ dianggap satu modul
+// sehingga siklus antar-modul baru tidak akan terdeteksi.
+test('moduleOf memisahkan tiap modul di dalam server/modules', () => {
+  const root = path.join(path.sep, 'srv', 'app', 'server');
+  const of = relative => moduleOf(root, path.join(root, ...relative.split('/')));
+  assert.equal(of('game/store.js'), 'game');
+  assert.equal(of('db.js'), 'db');
+  assert.equal(of('modules/economy/index.js'), 'modules/economy');
+  assert.equal(of('modules/games/ludo/domain/rules.js'), 'modules/games/ludo');
+  assert.equal(of('modules/platform/index.js'), 'modules/platform');
+});
+
+test('aturan layer domain menangkap I/O dan kebocoran layer', async t => {
+  const os = require('os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jakludo-arch-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const write = (relative, contents) => {
+    const full = path.join(root, ...relative.split('/'));
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, contents);
+  };
+
+  write('kernel/csv.js', 'module.exports = {};\n');
+  write('modules/games/ludo/domain/rules.js', "require('pg');\nrequire('fs');\n");
+  write('modules/games/ludo/domain/leak.js', "require('../application/useCase');\n");
+  write('modules/games/ludo/application/useCase.js', 'module.exports = {};\n');
+  write('modules/games/ludo/domain/helper.js', 'module.exports = {};\n');
+  write('modules/games/ludo/domain/pure.js', "require('../../../../kernel/csv');\nrequire('./helper');\n");
+
+  const violations = findDomainLayerViolations(root);
+  const flagged = violations.map(v => v.from).sort();
+
+  assert.ok(flagged.includes('modules/games/ludo/domain/rules.js'), 'pg/fs harus ditolak');
+  assert.ok(flagged.includes('modules/games/ludo/domain/leak.js'), 'keluar dari domain harus ditolak');
+  assert.ok(
+    violations.every(v => !v.from.endsWith('domain/pure.js')),
+    'impor ke kernel dan ke dalam domain sendiri harus diizinkan'
+  );
+});

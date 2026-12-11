@@ -74,8 +74,9 @@ async function verifyUserEmailByToken(rawToken) {
   }
 
   const nowIso = new Date().toISOString();
-  users.markEmailVerifiedInState(matchedUser, nowIso);
+  // Write-through: database dulu, memori berubah setelah berhasil.
   await users.persistEmailVerified(matchedUser.id, nowIso);
+  users.markEmailVerifiedInState(matchedUser, nowIso);
   persistLocalFallback();
 
   return {
@@ -114,8 +115,8 @@ async function issueNewEmailVerificationToken(identifier, { cooldownMs = EMAIL_V
   }
 
   const verif = createVerificationTokenRecord(nowMs);
-  users.setVerificationTokenInState(row, verif);
   await users.persistVerificationToken(row.id, verif);
+  users.setVerificationTokenInState(row, verif);
   persistLocalFallback();
 
   return {

@@ -7,7 +7,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { execPg, execPgTransaction, persistLocalFallback, getPool } = require('../../core/db');
+const { runPg, runPgTransaction, persistLocalFallback, getPool } = require('../../core/db');
 const { validatePassword, hashPassword, verifyPassword } = require('../../core/lib/password');
 const leaderboard = require('../leaderboard');
 const { validateUsername, validateEmail } = require('./validation');
@@ -299,7 +299,7 @@ function hasUser(id) {
 // (id dibuat sekali di auth/accounts.js dan dipakai juga untuk memori). Error diteruskan ke pemanggil.
 async function persistPasswordAccount(acc) {
   if (!getPool()) return;
-  await execPgTransaction(async client => {
+  await runPgTransaction(async client => {
     await client.query(
       `INSERT INTO users (
          id, username, name, password_hash, auth_type, avatar, email, created_at, referral_code, referred_by,
@@ -346,7 +346,7 @@ async function persistPasswordAccount(acc) {
 // Akun Google baru: users, starter leaderboard, dan referral dalam satu transaksi.
 async function persistGoogleAccount(acc) {
   if (!getPool()) return;
-  await execPgTransaction(async client => {
+  await runPgTransaction(async client => {
     await client.query(
       `INSERT INTO users (id, username, name, password_hash, auth_type, avatar, email, google_id, created_at, referral_code, referred_by, email_verified, email_verified_at)
        VALUES ($1, $2, $3, NULL, 'google', $4, $5, $6, $7, $8, $9, TRUE, $7)`,
@@ -375,7 +375,7 @@ async function persistGoogleAccount(acc) {
 
 async function persistEmailVerified(userId, nowIso) {
   if (getPool()) {
-    await execPg(
+    await runPg(
       `UPDATE users
        SET email_verified = TRUE,
            email_verified_at = $1,
@@ -389,7 +389,7 @@ async function persistEmailVerified(userId, nowIso) {
 
 async function persistVerificationToken(userId, verif) {
   if (getPool()) {
-    await execPg(
+    await runPg(
       `UPDATE users
        SET email_verification_token_hash = $1,
            email_verification_expires_at = $2,
@@ -402,7 +402,7 @@ async function persistVerificationToken(userId, verif) {
 
 async function persistGoogleLink(row, googleId) {
   if (getPool()) {
-    await execPg(
+    await runPg(
       `UPDATE users
        SET google_id = COALESCE(google_id, $1),
            email_verified = TRUE,
@@ -430,10 +430,9 @@ async function setUserRole(userId, role) {
   const row = state.usersById.get(userId);
   if (!row) return null;
   const resolved = role === 'admin' ? 'admin' : 'player';
-  row.role = resolveUserRole(resolved, row.username);
-  if (getPool()) {
-    await getPool().query('UPDATE users SET role = $1 WHERE id = $2', [row.role, userId]);
-  }
+  const nextRole = resolveUserRole(resolved, row.username);
+  await runPg('UPDATE users SET role = $1 WHERE id = $2', [nextRole, userId]);
+  row.role = nextRole;
   persistLocalFallback();
   return sanitizeUser(findUserById(userId));
 }
@@ -551,7 +550,7 @@ async function claimReferral({ userId, referralCode }) {
 
   if (getPool()) {
     try {
-      await execPgTransaction(async client => {
+      await runPgTransaction(async client => {
         await client.query(
           `INSERT INTO referrals (id, referrer_id, referred_user_id, referral_code, reward_points, created_at)
            VALUES ($1, $2, $3, $4, $5, $6)
@@ -606,27 +605,31 @@ async function claimReferral({ userId, referralCode }) {
   };
 }
 
-function updateUserAvatar(userId, avatarUrl) {
+// Write-through: database ditulis dan di-await dulu, memori berubah hanya jika berhasil.
+async function updateUserAvatar(userId, avatarUrl) {
   const row = state.usersById.get(userId);
   if (!row) return null;
   const cleanAvatar = String(avatarUrl || '🎯').trim();
+  await runPgTransaction(async client => {
+    await client.query('UPDATE users SET avatar = $1 WHERE id = $2', [cleanAvatar, userId]);
+    await leaderboard.setAvatarTx(client, userId, cleanAvatar);
+  });
+
   row.avatar = cleanAvatar;
   const lb = leaderboard.getEntry(userId);
   if (lb) lb.avatar = cleanAvatar;
   persistLocalFallback();
 
-  execPgTransaction(async client => {
-    await client.query('UPDATE users SET avatar = $1 WHERE id = $2', [cleanAvatar, userId]);
-    await leaderboard.setAvatarTx(client, userId, cleanAvatar);
-  });
-
   return sanitizeUser(findUserById(userId));
 }
 
-function updateUserEmail(userId, email) {
+// Write-through seperti updateUserAvatar. Belum ada pemanggil di luar repository.
+async function updateUserEmail(userId, email) {
   const row = state.usersById.get(userId);
   if (!row) return null;
   const cleanEmail = email ? String(email).trim().toLowerCase() : null;
+  await runPg('UPDATE users SET email = $1 WHERE id = $2', [cleanEmail, userId]);
+
   if (row.email) {
     state.usersByEmail.delete(String(row.email).toLowerCase());
   }
@@ -635,8 +638,6 @@ function updateUserEmail(userId, email) {
     state.usersByEmail.set(cleanEmail, userId);
   }
   persistLocalFallback();
-
-  execPg('UPDATE users SET email = $1 WHERE id = $2', [cleanEmail, userId]);
   return sanitizeUser(findUserById(userId));
 }
 
@@ -704,7 +705,7 @@ async function updateUserProfile(userId, { name, username, email, currentPasswor
   // Update PostgreSQL jika aktif
   if (getPool()) {
     try {
-      await execPgTransaction(async client => {
+      await runPgTransaction(async client => {
         await client.query(
           `UPDATE users
            SET name = $1, username = $2, email = $3, password_hash = $4
@@ -822,7 +823,7 @@ async function adminCreateUser({ username, password, name, email = null, role = 
 
   if (getPool()) {
     try {
-      await execPgTransaction(async client => {
+      await runPgTransaction(async client => {
         await client.query(
           `INSERT INTO users (id, username, name, password_hash, auth_type, avatar, email, role, created_at, referral_code, referred_by, email_verified, email_verified_at)
            VALUES ($1, $2, $3, $4, 'password', '🎯', $5, $6, $7, $8, NULL, TRUE, $7)`,
@@ -963,7 +964,7 @@ async function adminUpdateUser(userId, { name, username, email, role, newPasswor
 
   if (getPool()) {
     try {
-      await execPgTransaction(async client => {
+      await runPgTransaction(async client => {
         await client.query(
           `UPDATE users
            SET name = $1, username = $2, email = $3, password_hash = $4, role = $5, auth_type = $6
@@ -1021,7 +1022,7 @@ async function adminDeleteUser(userId) {
   if (!row) return { error: 'Pengguna tidak ditemukan.', status: 404 };
 
   if (getPool()) {
-    await execPgTransaction(async client => {
+    await runPgTransaction(async client => {
       await leaderboard.deleteRowTx(client, userId);
       await client.query('DELETE FROM users WHERE id = $1', [userId]);
     });

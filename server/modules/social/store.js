@@ -1795,6 +1795,16 @@ async function uploadUserAvatar(userId, buffer) {
     return { error: 'Gagal mengunggah foto profil ke MinIO S3.', status: 502 };
   }
 
+  const avatarUrl = `/api/users/${encodeURIComponent(userId)}/avatar?key=${encodeURIComponent(uploaded.key)}`;
+  // Database dulu. Bila gagal, avatar lama dan berkasnya tetap dipakai; berkas baru dihapus supaya tidak yatim.
+  let updatedUser;
+  try {
+    updatedUser = await usersApi().updateUserAvatar(userId, avatarUrl);
+  } catch (err) {
+    storage.deleteMedia(uploaded.key);
+    throw err;
+  }
+
   const oldKey = extractAvatarKey(user.avatar);
   if (oldKey && oldKey !== uploaded.key) {
     avatarBufferCache.delete(oldKey);
@@ -1806,9 +1816,6 @@ async function uploadUserAvatar(userId, buffer) {
     avatarBufferCache.delete(oldest);
   }
   avatarBufferCache.set(uploaded.key, { buffer: processed.buffer, mime: processed.mime });
-
-  const avatarUrl = `/api/users/${encodeURIComponent(userId)}/avatar?key=${encodeURIComponent(uploaded.key)}`;
-  const updatedUser = usersApi().updateUserAvatar(userId, avatarUrl);
 
   // Beritahu teman dan grup agar tampilan avatar langsung diperbarui secara realtime
   notifyAcceptedFriendsPresence(userId);

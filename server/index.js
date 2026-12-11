@@ -93,6 +93,7 @@ function shutdown() {
   require('./modules/chess/botPool').shutdownBotPool();
   snakesEngine.closeAllRoomsForShutdown();
   snakesEngine.stopAllTimers();
+  roomRestore.stopFailedSnapshotSweep();
   emailQueue.stopWorker();
   ludo.flushRooms();
   return coreDb.close();
@@ -113,6 +114,7 @@ if (require.main === module) {
       roomRestore.restoreAllRooms();
       // Setelah room dipulihkan: match 'active' yang tidak punya room hidup ditutup, lalu dibersihkan tiap jam
       chessEngine.startStaleMatchSweep();
+      roomRestore.startFailedSnapshotSweep();
       await socialEmailBackfill.backfillPendingFriendRequests({ triggeredBy: 'startup' }).catch(err => {
         console.error('[EMAIL BACKFILL]', err);
       });
@@ -130,6 +132,7 @@ if (require.main === module) {
 } else {
   roomRestore.restoreAllRooms();
   chessEngine.startStaleMatchSweep();
+  roomRestore.startFailedSnapshotSweep();
   emailQueue.startWorker();
 }
 

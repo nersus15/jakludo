@@ -48,6 +48,13 @@ function putRoomInState(code, row) {
   rooms.set(code, { ...row, game: row.game || DEFAULT_GAME });
 }
 
+// Waktu simpan terakhir satu snapshot (null bila tidak ada). Dipakai sweep snapshot gagal untuk memastikan baris
+// yang dihapus masih baris yang sama dengan yang dicatat saat gagal.
+function roomUpdatedAt(code) {
+  const row = rooms.get(code);
+  return row ? row.updatedAt : null;
+}
+
 function countRooms() {
   return rooms.size;
 }
@@ -73,4 +80,4 @@ const stateSlice = {
   }
 };
 
-module.exports = { saveRoom, deleteRoom, loadRooms, putRoomInState, countRooms, stateSlice, DEFAULT_GAME };
+module.exports = { saveRoom, deleteRoom, loadRooms, putRoomInState, roomUpdatedAt, countRooms, stateSlice, DEFAULT_GAME };

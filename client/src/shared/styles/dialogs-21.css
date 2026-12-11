@@ -1,0 +1,35 @@
+
+
+.shield-finish-recharge {
+  position: relative;
+  z-index: 1;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #059669;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  border: 1.5px solid #a7f3d0;
+}
+
+.ocean-board-tile--charge {
+  background: #f5f3ff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.shield-charge-ratio {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #6d28d9;
+  line-height: 1.1;
+}
+
+.shield-charge-note {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #4c1d95;
+}

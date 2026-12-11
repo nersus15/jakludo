@@ -1,0 +1,23 @@
+
+
+.combo-spot-pawn--phoenix {
+  background: #ea580c;
+  box-shadow: 0 0 0 2.5px #f97316, 0 0 10px rgba(249, 115, 22, 0.48);
+}
+
+.combo-spot-pawn--diamond {
+  background: #0284c7;
+  box-shadow: 0 0 0 2.5px #38bdf8, 0 0 10px rgba(56, 189, 248, 0.5);
+}
+
+.combo-spot-badge--phoenix {
+  background: #c2410c;
+  color: #ffffff;
+  border: 1.5px solid #fed7aa;
+}
+
+.combo-spot-badge--diamond {
+  background: #0369a1;
+  color: #ffffff;
+  border: 1.5px solid #e0f2fe;
+}

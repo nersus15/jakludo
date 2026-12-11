@@ -211,8 +211,8 @@ client/src/
 | `shared/hooks/` | `hooks/useAuth`, `useTheme`, `useNetworkStatus`, `usePwaInstall`, `useActiveRooms` |  |
 | `shared/utils/` | `apiCache.js`, `storage.js`, `notifications.js`, `confetti.js`, `utils/shareRoom.js` |  |
 | `shared/audio/` | `sound.js`, `audio/synth.js` | `sound.js` (1.233 baris) bisa dipecah per game nanti |
-| `shared/styles/` | `styles/tokens.css`, `base.css`, `layout.css`, `modal.css`, `dialogs.css`, `index.css` | `dialogs.css` (3.085 baris) dipecah ke fitur pemiliknya |
-| `features/hub/` | `screens/HomeScreen.jsx`, `styles/home.css` | Daftar game & halaman depan |
+| `shared/styles/` | `styles/tokens.css`, `base.css`, `layout.css`, `modal.css`, `dialogs.css`, `index.css` | `dialogs.css` (3.085 baris) dipecah ke fitur pemiliknya, lihat A12 dan tabel keputusan default |
+| `features/hub/` | `screens/HomeScreen.jsx`, `styles/home.css` (sudah di `features/hub/styles/`) | Daftar game & halaman depan |
 | `features/auth/` | `AuthModal.jsx`, `components/ReferralPromptModal.jsx` |  |
 | `features/ludo/` | `screens/GameScreen.jsx`, `screens/LobbyScreen.jsx`, `LudoBoard.jsx`, `ItemControls.jsx`, `boardConstants.js`, `hooks/useGameRoom.js`, `components/game/` (`GameHeader`, `GameNotices`, `TurnPanel`, `Scoreboard`, `ShieldPrompt`, `WinnerDialog`, `LudoSkinPawn`), `utils/oceanBlueHints.mjs`, `audio/electroBgm.js`, `audio/ludoSfx.js`, `styles/board.css`, `game.css`, `dice.css`, `lobby.css` | `boardConstants.js` juga dipakai admin (spectator), jadi diekspor dari `features/ludo/index.js` |
 | `features/chess/` | `screens/ChessMasterScreen.jsx`, `hooks/useChessMaster.js`, `components/chess/*`, `chess/review/*`, `styles/chess.css` | `ChessMasterScreen.jsx` (1.693 baris) dipecah: hub, layar pertandingan, modal hasil |
@@ -229,11 +229,11 @@ client/src/
 
 Aturan klien sama dengan server: fitur lain hanya boleh mengimpor dari `features/<x>/index.js` atau `shared/`, tidak dari file internal fitur lain.
 
-**Risiko CSS.** Semua style dimuat lewat `styles/index.css` dengan urutan impor tetap, dan urutan itu menentukan aturan mana yang menang. Memecah `dialogs.css` atau mengimpor CSS dari komponen dapat mengubah tampilan tanpa error apa pun. Karena itu:
+**Risiko CSS.** Semua style dimuat lewat `shared/styles/index.css` dengan urutan impor tetap, dan urutan itu menentukan aturan mana yang menang. Memecah `dialogs.css` atau mengimpor CSS dari komponen dapat mengubah tampilan tanpa error apa pun. Karena itu:
 
 - `index.css` tetap menjadi satu-satunya tempat impor selama pemindahan; file boleh berpindah folder, urutannya tidak.
 - Potongan `dialogs.css` diimpor berurutan di posisi `dialogs.css` yang lama.
-- Pemindahan CSS menjadi PR sendiri, dengan perbandingan screenshot sebelum dan sesudah di ukuran HP dan desktop, tema terang dan gelap.
+- Pemindahan CSS menjadi PR sendiri. Verifikasinya memakai perbandingan byte, bukan screenshot: CSS hasil `npm run build` untuk entry `main` dan `admin` harus identik byte demi byte dengan sebelum pemindahan (A12).
 
 ## State room di memori: masalah dan solusinya
 
@@ -437,7 +437,7 @@ Semua file test ikut `npm test`, workflow CI, tes arsitektur dengan baseline, bu
 5. **Pecah `bootstrap/routes.js`** (34 route) menjadi `routes.js` per modul. Pola `registerXxxRoutes` sudah dipakai modul lain.
 6. **Pecah `db.js` lewat fasad**, satu domain per PR: snapshot room, payments, shop, leaderboard, users, auth dan sesi.
 7. **Pindahkan skin ke `modules/ludo/skins/`** untuk memutus lingkaran `ludo` ↔ `economy`. Setelah itu putuskan sisa siklus, termasuk `ludo` ↔ `social` dan `email` ↔ `social`.
-8. **Klien:** `shared/` dan `features/ludo/` dulu, lalu fitur lain satu per satu. CSS di PR tersendiri.
+8. **Klien:** `shared/` dan `features/ludo/` dulu, lalu fitur lain satu per satu. CSS di PR tersendiri (**A12, selesai**, lihat tabel keputusan default).
 9. **Pecah `ShopModal.jsx`** dan pindahkan panel admin ekonomi ke aplikasi admin.
 10. **Pecah file raksasa yang tersisa:** `echo/store.js`, `ChessMasterScreen.jsx`, `GroupsScreen.jsx`, `App.jsx`.
 
@@ -480,6 +480,7 @@ Dipilih memakai rekomendasi supaya pekerjaan tidak berhenti. Belum direview.
 | B9 | Izin baru `finance.view` dan `finance.update` untuk aturan Coins. Sebelumnya belum ada nama izin keuangan. Admin tanpa daftar izin eksplisit tetap punya semua izin. Struktur aturan (jenis hadiah, aturan bot, alasan selesai) tidak bisa diubah lewat API, hanya angkanya. Rating catur tetap memakai config kode. Audit perubahan masih di memori seperti audit admin lain | Ganti konstanta `FINANCE_*_PERMISSION` di `server/modules/admin/rewards.js` |
 | A11b | `http/routes.js`, `realtime/socket.js`, dan `roomInvite.js` ditaruh di `bootstrap/` (composition root) karena menyusun banyak modul sekaligus. Alternatifnya memecahnya ke `socket.js` dan `routes.js` tiap modul | Pecah per modul seperti langkah 4 dan 5 Jalur A, lalu file tiap modul pindah ke `modules/<nama>/` |
 | A11c | Tes root `server/*.test.js` pindah ke folder pemiliknya: `architecture/`, `core/db/`, dan `core/rooms/`. Tes lintas modul (contract, security, match-*, room-item-visibility yang mencakup Ludo dan Quiz) ke `server/test/`. `server.test.js` dipecah per modul. Helper bersama ada di `server/testing/helpers.js`, bukan `server/test/`, karena Node `--test` menjalankan semua berkas di dalam folder `test/` sebagai tes sehingga helper ikut dihitung | Tes baru ikut modul pemiliknya. Yang lintas modul ke `server/test/`. Berkas helper yang bukan tes ke `server/testing/`, yang sudah dimasukkan ke tier 0 di `architecture/layers.js` |
+| A12 | **Selesai.** Semua berkas CSS pindah ke folder pemiliknya (`shared/styles/`, `features/<fitur>/styles/`) dengan `git mv`. `dialogs.css` dipecah menjadi 24 potongan berurutan `dialogs-01.css` sampai `dialogs-24.css`. Setiap potongan adalah rentang blok berurutan dari `dialogs.css` lama, dan gabungannya identik byte demi byte dengan berkas lama. Pemilik ditentukan dari grep `className` di `client/src`: selector yang dipakai satu fitur masuk ke fitur itu, selector yang dipakai banyak fitur atau tidak jelas pemiliknya tetap di `shared/styles/`. Selector yang tidak ditemukan di source (sebagian besar marketplace `mp-*`, `econ-*`, dan skin intro Ocean) ditaruh menurut awalan nama, misalnya `shop` untuk `mp-*`, `ludo` untuk `ocean-*`, dan sisanya tetap di shared. Selector mati itu tidak dihapus di PR ini, supaya CSS hasil build tidak berubah. Pelaksanaannya: `index.css` tetap satu-satunya tempat impor dan urutannya sama. Verifikasi: CSS `main` dan `admin` hasil build identik dengan sebelum pemindahan, JS bundle juga identik, dan `npm test` tidak berubah. Urutan dan pemilik tiap potongan terlihat dari path impornya di `client/src/shared/styles/index.css` | Gabungkan atau pindahkan potongan per fitur dengan mengubah urutan impor di `index.css` saja. Hapus selector mati di PR terpisah, dengan cek CSS sebelum dan sesudah |
 | B10 | Tidak dikerjakan kecuali hasil ukur setelah B1 menunjukkan data user dan sesi memang membebani memori atau waktu start | Keputusan dari angka metrik |
 
 ### Bug lama yang ditemukan selama refactor

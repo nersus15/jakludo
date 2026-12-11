@@ -1,0 +1,50 @@
+
+
+.invisible-spot-pawn {
+  opacity: 0.56;
+  border-style: dashed;
+}
+
+.invisible-spot-pawn--gold {
+  background: #d97706;
+  box-shadow: 0 0 0 2.5px #fbbf24, 0 0 10px rgba(245, 158, 11, 0.45);
+}
+
+.invisible-spot-pawn--ruby {
+  background: #e11d48;
+  box-shadow: 0 0 0 2.5px #fb7185, 0 0 10px rgba(244, 63, 94, 0.45);
+}
+
+.invisible-spot-badge--gold {
+  background: #b45309;
+  color: #ffffff;
+  border: 1.5px solid #fde68a;
+}
+
+.invisible-spot-badge--ruby {
+  background: #be123c;
+  color: #ffffff;
+  border: 1.5px solid #fecdd3;
+}
+
+.ocean-board-tile--ghost {
+  background: #fffbeb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.invisible-charge-ratio {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #b45309;
+  line-height: 1.1;
+}
+
+.invisible-charge-note {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #78350f;
+}

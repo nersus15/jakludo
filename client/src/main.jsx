@@ -2,7 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { storage } from './shared/utils/storage';
-import './styles/index.css';
+import './shared/styles/index.css';
 
 // Jaring pengaman terakhir: tampilkan pesan dan jalan kembali ke beranda jika UI gagal dirender
 class ErrorBoundary extends React.Component {

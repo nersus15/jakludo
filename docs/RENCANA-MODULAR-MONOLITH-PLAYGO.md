@@ -470,6 +470,7 @@ Dipilih memakai rekomendasi supaya pekerjaan tidak berhenti. Belum direview.
 | B5, B6 | Room dengan snapshot lebih tua dari 30 menit ditutup, tidak dipulihkan. Angka ini perkiraan, bukan hasil ukur | Satu konstanta/env |
 | B9 | Nilai Coins di database diisi persis seperti nilai sekarang. Hanya admin dengan izin keuangan yang boleh mengubah, dan setiap perubahan masuk audit log | Lewat panel/API admin |
 | A9 | Panel admin ekonomi tetap di toko, tapi dimuat terpisah (`React.lazy`) supaya tidak ikut terunduh pemain biasa. Belum dipindah ke aplikasi admin karena itu menghapus tab dari toko. Belum ada retry otomatis bila chunk gagal dimuat setelah deploy | Pindahkan ke `admin/modules/` bila disetujui |
+| B2 | Kode room Ludo baru memakai alfabet 32 karakter yang sama dengan game lain (tanpa I, O, 0, 1), menggantikan base36. Kode lama tetap bisa dipakai join. Kode race Echo (6 karakter) tidak masuk registry karena panjangnya berbeda sehingga tidak bisa bentrok | Ubah `CODE_ALPHABET` di `core/rooms/registry.js`, atau daftarkan Echo |
 | B10 | Tidak dikerjakan kecuali hasil ukur setelah B1 menunjukkan data user dan sesi memang membebani memori atau waktu start | Keputusan dari angka metrik |
 
 ### Bug lama yang ditemukan selama refactor

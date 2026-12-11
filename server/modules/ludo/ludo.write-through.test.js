@@ -135,3 +135,17 @@ test('pakai item saat stok gagal ditulis: item tidak dipakai, bidak tidak beruba
   assert.ok(errors.some(m => m.includes('gagal dipakai')), 'klien menerima pesan gagal');
   assert.equal(room.turn, 0, 'giliran tidak berpindah');
 });
+
+test('lempar dadu yang datang saat tulisan item masih berjalan dijadwalkan ulang, bukan dibuang', async () => {
+  const { room } = await startedRoom();
+  const current = room.players[room.turn];
+  room.dice = null;
+  room.itemBusy = true;
+  engine.handleRoll(room, current.id, true);
+  assert.equal(room.dice, null, 'dadu belum dilempar selama kunci dipegang');
+  assert.ok(room.lockRetryTimer, 'percobaan ulang dijadwalkan');
+  room.itemBusy = false;
+  await wait(1200);
+  assert.ok(room.dice !== null || room.turn !== room.players.indexOf(current), 'dadu akhirnya dilempar setelah kunci dilepas');
+  assert.equal(room.lockRetryTimer, null);
+});

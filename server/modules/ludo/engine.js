@@ -69,6 +69,17 @@ async function withRoomLock(room, fn) {
   }
 }
 
+// Aksi giliran (lempar dadu, langkah) yang datang saat kunci dipegang dijadwalkan ulang, bukan dibuang.
+// Timer bot dan auto-play hanya berbunyi sekali, jadi tanpa ini giliran bisa macet bila tulisan DB lambat.
+const LOCK_RETRY_MS = 150;
+function retryWhenUnlocked(room, fn) {
+  if (room.lockRetryTimer) clearTimeout(room.lockRetryTimer);
+  room.lockRetryTimer = roomTimeout(room, () => {
+    room.lockRetryTimer = null;
+    fn();
+  }, LOCK_RETRY_MS);
+}
+
 // Untuk pemanggil yang tidak menunggu (timer, sinyal sinkron): galat dicatat, bukan unhandled rejection
 function logRejection(promise, where) {
   Promise.resolve(promise).catch(err => console.error(`[ludo] ${where} gagal:`, err.message));
@@ -334,7 +345,9 @@ function handleRoll(room, playerId, isAuto = false) {
   if (!room || !room.started || room.winner) return;
   const currentPlayer = room.players[room.turn];
   if (!currentPlayer || currentPlayer.id !== playerId || currentPlayer.isOut) return;
-  if (room.dice !== null || room.rolling || room.animatingMove || room.pendingShield || room.itemBusy) return;
+  if (room.dice !== null || room.rolling || room.animatingMove || room.pendingShield) return;
+  // Tulisan item ke database masih berjalan: coba lagi sebentar lagi, supaya giliran bot/auto-play tidak macet
+  if (room.itemBusy) return retryWhenUnlocked(room, () => handleRoll(room, playerId, isAuto));
 
   if (room.turnTimer) clearTimeout(room.turnTimer);
   if (room.botTimeout) clearTimeout(room.botTimeout);
@@ -420,7 +433,8 @@ function handleRoll(room, playerId, isAuto = false) {
 // ==========================================
 
 function handleMove(room, playerId, pawnIdx, isAuto = false) {
-  if (!room || !room.started || room.winner || room.rolling || room.animatingMove || room.pendingShield || room.itemBusy) return;
+  if (!room || !room.started || room.winner || room.rolling || room.animatingMove || room.pendingShield) return;
+  if (room.itemBusy) return retryWhenUnlocked(room, () => handleMove(room, playerId, pawnIdx, isAuto));
   const player = room.players[room.turn];
   if (!player || player.id !== playerId || player.isOut) return;
   if (room.dice === null) return;

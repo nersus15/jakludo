@@ -1,7 +1,7 @@
 // Rute skin Ludo: toko, inventaris, beli, pasang (player) dan kelola katalog (admin).
-// Dipanggil dari economy/routes.js di posisi yang sama seperti sebelum dipindah, dan helper
+// Dipanggil dari modules/economy/routes.js di posisi yang sama seperti sebelum dipindah, dan helper
 // (termasuk mutationLimiter yang dipakai bersama) dikirim dari sana supaya urutan route tidak berubah.
-const economy = require('../../../economy/store');
+const economy = require('../../economy/store');
 const skins = require('./store');
 
 function registerLudoSkinUserRoutes(router, { requireUser, resolveUser, mutationLimiter, asyncRoute }) {

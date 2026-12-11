@@ -6,7 +6,7 @@ const rewards = require('../rewards');
 const items = require('../shop');
 const inventory = require('./inventory');
 const store = require('./store');
-const social = require('../../social/store');
+const social = require('../social/store');
 const events = require('../../core/events');
 const {
   SKIN_ANTI_ELIMINATION_ID,

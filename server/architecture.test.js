@@ -71,17 +71,17 @@ test('urutan lapisan: impor hanya turun atau sejajar, dan setiap modul punya lap
 
 test('aturan urutan lapisan menangkap impor naik dan modul yang belum terdaftar', () => {
   const edges = new Map([
-    ['economy', new Set(['modules/ludo', 'core'])],
+    ['modules/economy', new Set(['modules/ludo', 'core'])],
     ['modules/ludo', new Set(['modules/shop'])],
     ['modules/baru', new Set(['core'])],
     ['core', new Set()]
   ]);
   const violations = findLayerViolations(edges);
-  assert.ok(violations.some(v => v.from === 'economy' && v.to === 'modules/ludo' && v.reason === 'impor naik lapisan'));
+  assert.ok(violations.some(v => v.from === 'modules/economy' && v.to === 'modules/ludo' && v.reason === 'impor naik lapisan'));
   assert.ok(violations.some(v => v.from === 'modules/baru' && v.reason === 'modul belum punya lapisan'));
   assert.ok(!violations.some(v => v.from === 'modules/ludo' && v.to === 'modules/shop'), 'impor turun harus lolos');
-  assert.ok(!violations.some(v => v.from === 'economy' && v.to === 'core'), 'impor turun harus lolos');
-  assert.equal(tierOf('modules/ludo'), tierOf('quiz'), 'ludo dan quiz sejajar');
+  assert.ok(!violations.some(v => v.from === 'modules/economy' && v.to === 'core'), 'impor turun harus lolos');
+  assert.equal(tierOf('modules/ludo'), tierOf('modules/quiz'), 'ludo dan quiz sejajar');
 });
 
 test('tidak ada impor lintas modul baru di luar baseline', () => {

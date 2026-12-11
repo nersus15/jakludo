@@ -21,7 +21,7 @@ const registry = require('./core/rooms/registry');
 const roomSnapshot = require('./core/rooms/snapshot');
 const ludo = require('./modules/ludo');
 const { ROOM_IDLE_TTL_MS } = require('./modules/ludo/config');
-const chessEngine = require('./chess/engine');
+const chessEngine = require('./modules/chess/engine');
 
 const { CODE_ALPHABET } = registry;
 let url;

@@ -24,7 +24,7 @@ const leaderboard = require('../modules/leaderboard');
 const shop = require('../modules/shop');
 const payments = require('../modules/payments');
 const ludo = require('../modules/ludo');
-const economy = require('../economy/store');
+const economy = require('../modules/economy/store');
 const rewards = require('../modules/rewards');
 
 const { DATA_DIR, DB_FILE, LOCAL_STATE_FILE } = core;
@@ -89,15 +89,15 @@ users.bindDeps({
 });
 
 // Hidrator store game lama. Dimuat saat dipanggil, berurutan setelah slice di atas.
-core.registerHydrator(() => require('../social/store').hydrateFromPostgres());
-core.registerHydrator(() => require('../quiz/store').hydrateFromPostgres());
-core.registerHydrator(() => require('../chess/store').hydrateFromPostgres());
-core.registerHydrator(() => require('../snakes/store').hydrateFromPostgres());
-core.registerHydrator(() => require('../economy/store').hydrateFromPostgres());
-core.registerHydrator(() => require('../email/queue').hydrateFromPostgres());
-core.registerHydrator(() => require('../email/unsubscribe').hydrateFromPostgres());
-core.registerHydrator(() => require('../weeklyRewards/store').hydrateFromPostgres());
-core.registerHydrator(() => require('../echo/store').hydrateFromPostgres());
+core.registerHydrator(() => require('../modules/social/store').hydrateFromPostgres());
+core.registerHydrator(() => require('../modules/quiz/store').hydrateFromPostgres());
+core.registerHydrator(() => require('../modules/chess/store').hydrateFromPostgres());
+core.registerHydrator(() => require('../modules/snakes/store').hydrateFromPostgres());
+core.registerHydrator(() => require('../modules/economy/store').hydrateFromPostgres());
+core.registerHydrator(() => require('../modules/email/queue').hydrateFromPostgres());
+core.registerHydrator(() => require('../modules/email/unsubscribe').hydrateFromPostgres());
+core.registerHydrator(() => require('../modules/weeklyRewards/store').hydrateFromPostgres());
+core.registerHydrator(() => require('../modules/echo/store').hydrateFromPostgres());
 
 // ==========================================
 // STATE LOKAL (seed, jakludo-state.json, dan impor data lama)

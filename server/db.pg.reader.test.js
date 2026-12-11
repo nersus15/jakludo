@@ -188,7 +188,7 @@ if (require.main === module && process.env.JAKLUDO_PG_READ_OUT) {
   const ctx = JSON.parse(fs.readFileSync(0, 'utf8'));
   (async () => {
     const db = loadApi();
-    const economy = require('./economy/store');
+    const economy = require('./modules/economy/store');
     const skins = require('./modules/ludo/skins');
     await db.init({ env: { DATABASE_URL: process.env.JAKLUDO_TEST_DATABASE_URL } });
     const reads = await collectReads(db, economy, ctx, skins);

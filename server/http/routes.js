@@ -4,28 +4,28 @@
 // sebagai argumen, supaya tidak ada impor yang naik lapisan (lihat architecture/layers.js).
 
 const express = require('express');
-const { recordAdminAudit } = require('../admin/middleware');
+const { recordAdminAudit } = require('../modules/admin/middleware');
 const auth = require('../modules/auth');
 const users = require('../modules/users');
 const leaderboard = require('../modules/leaderboard');
 const shop = require('../modules/shop');
 const ludo = require('../modules/ludo');
-const economy = require('../economy/store');
-const emailNotifications = require('../email/notifications');
+const economy = require('../modules/economy/store');
+const emailNotifications = require('../modules/email/notifications');
 const payments = require('../modules/payments');
 const { registerActiveRoomsRoutes } = require('./activeRooms');
-const { registerSocialRoutes } = require('../social/routes');
-const social = require('../social/store');
-const { registerQuizRoutes } = require('../quiz/routes');
-const { registerChessRoutes } = require('../chess/routes');
-const { registerSnakesRoutes } = require('../snakes/routes');
-const { registerEconomyRoutes } = require('../economy/routes');
-const { registerWeeklyRewardsRoutes } = require('../weeklyRewards/routes');
-const { registerEchoRoutes } = require('../echo/routes');
-const { registerFeedbackRoutes } = require('../feedback/routes');
-const { registerAdminRoutes } = require('../admin/routes');
-const { registerEmailRoutes } = require('../email/routes');
-const quizEngine = require('../quiz/engine');
+const { registerSocialRoutes } = require('../modules/social/routes');
+const social = require('../modules/social/store');
+const { registerQuizRoutes } = require('../modules/quiz/routes');
+const { registerChessRoutes } = require('../modules/chess/routes');
+const { registerSnakesRoutes } = require('../modules/snakes/routes');
+const { registerEconomyRoutes } = require('../modules/economy/routes');
+const { registerWeeklyRewardsRoutes } = require('../modules/weeklyRewards/routes');
+const { registerEchoRoutes } = require('../modules/echo/routes');
+const { registerFeedbackRoutes } = require('../modules/feedback/routes');
+const { registerAdminRoutes } = require('../modules/admin/routes');
+const { registerEmailRoutes } = require('../modules/email/routes');
+const quizEngine = require('../modules/quiz/engine');
 
 // Stok item pemain di cache server berubah: samakan ke room Ludo dan kuis yang sedang berjalan
 function syncUserItemsToRooms(userId) {

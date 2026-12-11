@@ -21,7 +21,7 @@ test('file state lokal dari sebelum pemindahan tetap terbaca: kepemilikan, skin 
     const script = `
       const bootstrap = require(${JSON.stringify(path.join(SERVER_DIR, 'bootstrap/state'))});
       bootstrap.initLocal();
-      const economy = require(${JSON.stringify(path.join(SERVER_DIR, 'economy/store'))});
+      const economy = require(${JSON.stringify(path.join(SERVER_DIR, 'modules/economy/store'))});
       const skins = require(${JSON.stringify(path.join(SERVER_DIR, 'modules/ludo/skins'))});
       const inv = skins.getUserSkinInventory(${JSON.stringify(userId)});
       process.stdout.write(JSON.stringify({
@@ -55,7 +55,7 @@ test('file state lokal yang ditulis tetap memakai kunci dan bentuk lama setelah 
     // Pemicu satu penulisan lalu periksa bentuk berkasnya. Isi data tidak dipentingkan di sini.
     const bootstrap = require('../../../bootstrap/state');
     bootstrap.initLocal();
-    const economy = require('../../../economy/store');
+    const economy = require('../../economy/store');
     economy.resetForTests();
     // Mengubah pengaturan ekonomi memicu penulisan file lokal lewat jalur produksi
     await economy.updateEconomySettings({

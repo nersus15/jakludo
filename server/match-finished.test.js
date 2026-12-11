@@ -17,9 +17,9 @@ const { io: ioClient } = require('socket.io-client');
 const { server, rooms, shutdown } = require('./index');
 const lobby = require('./modules/ludo/lobby');
 const events = require('./core/events');
-const quizEngine = require('./quiz/engine');
-const chessEngine = require('./chess/engine');
-const snakesEngine = require('./snakes/engine');
+const quizEngine = require('./modules/quiz/engine');
+const chessEngine = require('./modules/chess/engine');
+const snakesEngine = require('./modules/snakes/engine');
 
 let url;
 const clients = [];

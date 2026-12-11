@@ -4,7 +4,7 @@
 
 const usersApi = () => require('../users');
 const repo = require('./repository');
-const economy = require('../../economy/store');
+const economy = require('../economy/store');
 const paymentGateway = require('./paymentGateway');
 const { asyncRoute } = require('../../core/http/routeHelpers');
 

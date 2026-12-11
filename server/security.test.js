@@ -18,9 +18,9 @@ const leaderboardApi = () => require('./modules/leaderboard');
 const shopApi = () => require('./modules/shop');
 const duitku = require('./modules/payments/duitku');
 const { verifyGoogleIdToken } = require('./modules/auth/googleAuth');
-const chessEngine = require('./chess/engine');
-const chessStore = require('./chess/store');
-const snakesEngine = require('./snakes/engine');
+const chessEngine = require('./modules/chess/engine');
+const chessStore = require('./modules/chess/store');
+const snakesEngine = require('./modules/snakes/engine');
 
 let url;
 const clients = [];

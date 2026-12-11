@@ -2516,8 +2516,8 @@ test('pergantian skin bidak JakLudo ditolak (409) saat pertandingan berlangsung 
 });
 
 test('Verifikasi Email Akun Manual: wajib verifikasi sebelum login/bermain, cooldown resend, & Google OAuth bebas verifikasi', async () => {
-  const emailQueue = require('./email/queue');
-  const transport = require('./email/transport');
+  const emailQueue = require('./modules/email/queue');
+  const transport = require('./modules/email/transport');
   const prevReqVerif = process.env.REQUIRE_EMAIL_VERIFICATION;
   const prevEmailDriver = process.env.EMAIL_DRIVER;
   process.env.REQUIRE_EMAIL_VERIFICATION = '1';
@@ -2656,7 +2656,7 @@ test('Verifikasi Email Akun Manual: wajib verifikasi sebelum login/bermain, cool
 });
 
 test('Skill skin mengikuti data katalog: skin buatan admin dengan template Classic Gold bisa diberi Invisible 3x tanpa Anti-Eliminasi', async () => {
-  const economy = require('./economy/store');
+  const economy = require('./modules/economy/store');
   const ludoSkins = require('./modules/ludo/skins');
   const skinId = `custom_inv_${Date.now().toString(36)}`;
   await ludoSkins.upsertLudoSkin({

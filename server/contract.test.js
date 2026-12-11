@@ -46,12 +46,12 @@ const shopApi = () => require('./modules/shop');
 const coreDb = require('./core/db');
 http.createServer = realCreateServer;
 
-const adminSpectator = require('./admin/spectator');
-const social = require('./social/store');
-const quizEngine = require('./quiz/engine');
-const chessEngine = require('./chess/engine');
-const snakesEngine = require('./snakes/engine');
-const echoRaceEngine = require('./echo/raceEngine');
+const adminSpectator = require('./modules/admin/spectator');
+const social = require('./modules/social/store');
+const quizEngine = require('./modules/quiz/engine');
+const chessEngine = require('./modules/chess/engine');
+const snakesEngine = require('./modules/snakes/engine');
+const echoRaceEngine = require('./modules/echo/raceEngine');
 const lobby = require('./modules/ludo/lobby');
 
 let url;

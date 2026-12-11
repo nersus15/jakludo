@@ -5,7 +5,7 @@
 //   npm run test:pg   (server/run-pg-tests.cjs)
 //
 // Tes hanya memakai API publik: objek gabungan loadApi() dari db.pg.reader.test.js (yang memanggil modul pemilik)
-// dan economy/store.js. Isi tabel diperiksa lewat SQL,
+// dan modules/economy/store.js. Isi tabel diperiksa lewat SQL,
 // dan setiap bagian diuji ulang di proses baru (hidrasi dari PostgreSQL) lalu hasil bacanya dibandingkan.
 //
 // Tes ini MENGUNCI PERILAKU SEKARANG. Bila ada yang tampak keliru, perilakunya dikunci dan ditandai BUG
@@ -71,7 +71,7 @@ if (PG_URL) {
   }
   process.env.JAKLUDO_DATA_DIR = rootDir;
   db = require('./db.pg.reader.test').loadApi();
-  economy = require('./economy/store');
+  economy = require('./modules/economy/store');
   skins = require('./modules/ludo/skins');
   migrate = require('./migrate');
   ({ collectReads } = require('./db.pg.reader.test'));
@@ -162,7 +162,7 @@ t('init di database kosong menerapkan semua migrasi dan menyemai bot quiz serta 
   assert.equal(await scalar('SELECT COUNT(*)::int AS n FROM schema_migrations'), expected);
 
   // Akun bot quiz disemai ke users (auth_type bot), sesuai BOT_PROFILES.
-  const { BOT_PROFILES } = require('./quiz/monsters');
+  const { BOT_PROFILES } = require('./modules/quiz/monsters');
   const botIds = (await q("SELECT id FROM users WHERE auth_type = 'bot'")).map(r => r.id);
   assert.deepEqual([...botIds].sort(), BOT_PROFILES.map(b => b.id).sort());
 
@@ -628,7 +628,7 @@ t('poin: award, adjust, deduct, dan set tercermin di tabel; adjustUserPointsInSt
   assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.lb1]))[0].points), 500);
 
   // BUG (dikunci): adjustUserPointsInState hanya mengubah memori, tidak menulis ke PostgreSQL.
-  // Pemanggil di economy/store.js selalu menulis DB dalam transaksi lebih dulu, jadi aman di sana.
+  // Pemanggil di modules/economy/store.js selalu menulis DB dalam transaksi lebih dulu, jadi aman di sana.
   assert.equal(db.adjustUserPointsInState(acc.lb1, 5), 505);
   assert.equal(db.getUserPoints(acc.lb1), 505);
   await db.flush();

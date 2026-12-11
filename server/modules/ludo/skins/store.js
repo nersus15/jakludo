@@ -1,11 +1,11 @@
 // Skin bidak Ludo: katalog, kepemilikan (permanen dan trial), skin yang dipasang, pembelian, dan admin skin.
-// Dipindah dari economy/store.js supaya economy tidak mengenal Ludo. Diamonds dipotong lewat economy
+// Dipindah dari modules/economy/store.js supaya economy tidak mengenal Ludo. Diamonds dipotong lewat economy
 // (satu transaksi DB dengan tulisan kepemilikan), sedangkan status pertandingan dan sinkron ke room
 // dipanggil langsung dari store Ludo.
 'use strict';
 
 const crypto = require('crypto');
-const economy = require('../../../economy/store');
+const economy = require('../../economy/store');
 const coreDb = require('../../../core/db');
 const usersApi = require('../../users');
 const ludoStore = require('../store');

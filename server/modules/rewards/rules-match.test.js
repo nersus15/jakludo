@@ -22,7 +22,7 @@ const usersApi = () => require('../../modules/users');
 const lobby = require('../ludo/lobby');
 const ludoStore = require('../ludo/store');
 const leaderboard = require('../leaderboard');
-const chessEngine = require('../../chess/engine');
+const chessEngine = require('../chess/engine');
 const rewards = require('./index');
 
 let url = '';

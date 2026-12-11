@@ -1,7 +1,7 @@
 'use strict';
 
 // CLI seeder kampanye Weekly Rewards periode 2 Desember 2026 – 9 Desember 2026 (WIB) serta pemicu Email Blast.
-// Logika kampanye ada di weeklyRewards/seeder.js (dipakai juga oleh admin). File ini hanya menyiapkan
+// Logika kampanye ada di modules/weeklyRewards/seeder.js (dipakai juga oleh admin). File ini hanya menyiapkan
 // env dan state (bootstrap, satu kali), lalu menjalankan CLI.
 //
 // Penggunaan CLI:
@@ -14,7 +14,7 @@ const { loadDotEnv } = require('../core/config/env');
 // Muat .env sebelum modul mana pun membaca process.env (DATA_DIR dihitung saat require).
 loadDotEnv();
 const coreDb = require('../core/db');
-const { seedWeeklyRewardsDec2026Campaign, DEC_2026_START_AT, DEC_2026_END_AT } = require('../weeklyRewards/seeder');
+const { seedWeeklyRewardsDec2026Campaign, DEC_2026_START_AT, DEC_2026_END_AT } = require('../modules/weeklyRewards/seeder');
 
 async function runCli() {
   if (process.env.NODE_ENV !== 'test') {
@@ -27,8 +27,8 @@ async function runCli() {
   const testEmail = testArg ? testArg.slice('--test-email='.length).trim() : '';
 
   const bootstrap = require('../bootstrap/state');
-  const emailQueue = require('../email/queue');
-  const emailNotifications = require('../email/notifications');
+  const emailQueue = require('../modules/email/queue');
+  const emailNotifications = require('../modules/email/notifications');
 
   await bootstrap.init(process.env.NODE_ENV === 'test' ? { env: {} } : {});
 

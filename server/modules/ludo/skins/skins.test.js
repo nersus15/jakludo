@@ -1,4 +1,4 @@
-// Tes perilaku skin Ludo lewat HTTP dan socket (API publik). Dibuat sebelum skin dipindah dari economy/store.js
+// Tes perilaku skin Ludo lewat HTTP dan socket (API publik). Dibuat sebelum skin dipindah dari modules/economy/store.js
 // ke modules/ludo/skins, supaya perilaku yang dikunci di sini tetap sama setelah pemindahan.
 const test = require('node:test');
 const assert = require('node:assert/strict');

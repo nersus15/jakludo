@@ -2,19 +2,19 @@
 // register(io, socket), dan penanganan disconnect. Handler event tiap domain ada di socket.js modulnya.
 const { logConnection } = require('../core/realtime/handlers');
 const ludo = require('../modules/ludo');
-const social = require('../social/store');
-const quizEngine = require('../quiz/engine');
-const chessEngine = require('../chess/engine');
-const snakesEngine = require('../snakes/engine');
-const echoRaceEngine = require('../echo/raceEngine');
-const adminSpectator = require('../admin/spectator');
-const feedbackStore = require('../feedback/store');
-const quizSocket = require('../quiz/socket');
-const chessSocket = require('../chess/socket');
-const snakesSocket = require('../snakes/socket');
-const echoSocket = require('../echo/socket');
-const adminSocket = require('../admin/socket');
-const socialSocket = require('../social/socket');
+const social = require('../modules/social/store');
+const quizEngine = require('../modules/quiz/engine');
+const chessEngine = require('../modules/chess/engine');
+const snakesEngine = require('../modules/snakes/engine');
+const echoRaceEngine = require('../modules/echo/raceEngine');
+const adminSpectator = require('../modules/admin/spectator');
+const feedbackStore = require('../modules/feedback/store');
+const quizSocket = require('../modules/quiz/socket');
+const chessSocket = require('../modules/chess/socket');
+const snakesSocket = require('../modules/snakes/socket');
+const echoSocket = require('../modules/echo/socket');
+const adminSocket = require('../modules/admin/socket');
+const socialSocket = require('../modules/social/socket');
 const roomInviteSocket = require('./roomInvite');
 const leaderboardSocket = require('../modules/leaderboard');
 

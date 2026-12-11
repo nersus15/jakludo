@@ -20,9 +20,9 @@ const { io: ioClient } = require('socket.io-client');
 const { server, shutdown } = require('./index');
 const registry = require('./core/rooms/registry');
 const ludo = require('./modules/ludo');
-const chessEngine = require('./chess/engine');
-const quizEngine = require('./quiz/engine');
-const snakesEngine = require('./snakes/engine');
+const chessEngine = require('./modules/chess/engine');
+const quizEngine = require('./modules/quiz/engine');
+const snakesEngine = require('./modules/snakes/engine');
 
 const { CODE_ALPHABET } = registry;
 let url;

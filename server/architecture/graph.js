@@ -12,7 +12,7 @@ const ROOT_IGNORED_DIRS = new Set(['node_modules', 'data', 'migrations']);
 // Modul bersama (core/) tidak wajib punya satu pintu masuk.
 const SHARED_MODULES = new Set(['core', 'kernel', 'modules/kernel']);
 
-const OPS_MODULES = new Set(['admin', 'ops', 'modules/ops', 'modules/admin']);
+const OPS_MODULES = new Set(['ops', 'modules/ops', 'modules/admin']);
 const PLATFORM_MODULES = new Set(['http', 'realtime', 'index', 'platform', 'modules/platform']);
 
 // Paket yang tidak boleh disentuh layer domain (I/O, transport, atau SDK eksternal).

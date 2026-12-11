@@ -14,7 +14,7 @@ const { io: ioClient } = require('socket.io-client');
 const { server, rooms, shutdown } = require('../../index');
 const bootstrap = require('../../bootstrap/state');
 bootstrap.initLocal();
-const quizEngine = require('../../quiz/engine');
+const quizEngine = require('../quiz/engine');
 
 let url;
 const clients = [];

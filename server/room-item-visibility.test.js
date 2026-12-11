@@ -24,7 +24,7 @@ const ludoStore = require('./modules/ludo/store');
 const registry = require('./core/rooms/registry');
 const roomSnapshot = require('./core/rooms/snapshot');
 const itemRegistry = require('./modules/shop/items');
-const quizEngine = require('./quiz/engine');
+const quizEngine = require('./modules/quiz/engine');
 
 bootstrap.initLocal();
 

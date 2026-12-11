@@ -20,9 +20,9 @@ const READY_TIMEOUT_MS = 60_000;
 // Dijalankan berurutan (bukan paralel) karena semuanya memakai satu database sementara.
 const TEST_FILES = [
   path.join(__dirname, 'db.pg.test.js'),
-  path.join(__dirname, 'social', 'chat.test.js'),
-  path.join(__dirname, 'snakes', 'snakes.restart.test.js'),
-  path.join(__dirname, 'chess', 'chess.restart.test.js'),
+  path.join(__dirname, 'modules', 'social', 'chat.test.js'),
+  path.join(__dirname, 'modules', 'snakes', 'snakes.restart.test.js'),
+  path.join(__dirname, 'modules', 'chess', 'chess.restart.test.js'),
   path.join(__dirname, 'modules', 'rewards', 'rewards.restart.test.js')
 ];
 

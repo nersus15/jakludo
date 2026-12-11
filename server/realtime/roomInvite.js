@@ -1,11 +1,11 @@
 // Event room:invite: undangan ke room Ludo, Quiz, Catur, Ular Tangga, atau Echo. Ditaruh di platform
 // karena menyentuh semua game. Urutan prioritas room dan pesan error dipertahankan seperti semula.
 const ludo = require('../modules/ludo');
-const social = require('../social/store');
-const quizEngine = require('../quiz/engine');
-const chessEngine = require('../chess/engine');
-const snakesEngine = require('../snakes/engine');
-const echoRaceEngine = require('../echo/raceEngine');
+const social = require('../modules/social/store');
+const quizEngine = require('../modules/quiz/engine');
+const chessEngine = require('../modules/chess/engine');
+const snakesEngine = require('../modules/snakes/engine');
+const echoRaceEngine = require('../modules/echo/raceEngine');
 const { on } = require('../core/realtime/handlers');
 
 function register(_io, socket) {

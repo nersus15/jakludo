@@ -2,7 +2,7 @@
 // Disconnect tidak dipasang di sini: realtime/socket.js memanggil handleDeparture secara eksplisit.
 // Berkas internal dipanggil lewat objeknya (store.x, lobby.x, engine.x) agar pembungkus tetap terpanggil.
 const authApi = () => require('../auth');
-const social = require('../../social/store');
+const social = require('../social/store');
 const events = require('../../core/events');
 const { on } = require('../../core/realtime/handlers');
 const { chatLimiter, reactionLimiter } = require('../../core/realtime/limiters');

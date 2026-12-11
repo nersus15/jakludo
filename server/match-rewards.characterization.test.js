@@ -18,10 +18,10 @@ const { io: ioClient } = require('socket.io-client');
 const { server, rooms, shutdown } = require('./index');
 const lobby = require('./modules/ludo/lobby');
 const leaderboard = require('./modules/leaderboard');
-const chessEngine = require('./chess/engine');
-const chessStore = require('./chess/store');
-const quizEngine = require('./quiz/engine');
-const snakesEngine = require('./snakes/engine');
+const chessEngine = require('./modules/chess/engine');
+const chessStore = require('./modules/chess/store');
+const quizEngine = require('./modules/quiz/engine');
+const snakesEngine = require('./modules/snakes/engine');
 const HUMAN_WIN_REWARD_COINS = require('./modules/rewards').getRule('snakes').win;
 
 let url;

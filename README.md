@@ -235,7 +235,8 @@ server/
       items/          registry item (index.js) dan satu file per item toko
     payments/         gateway DOKU, Duitku, Midtrans, dan route top-up Coins
     rewards/          aturan hadiah Coins (index.js)
-  email/routes.js     route berhenti berlangganan email
+  modules/email/routes.js  route berhenti berlangganan email
+  modules/{economy,chess,quiz,snakes,echo,social,weeklyRewards,feedback,email,admin}/  domain yang dipindah ke server/modules/ (lihat "Peta server" di docs/RENCANA-MODULAR-MONOLITH-PLAYGO.md)
 ```
 
 Impor antar-modul hanya boleh menuju lapisan yang sama atau lebih bawah: platform > admin > weeklyRewards > game (ludo, quiz, chess, snakes, echo) > shop > payments > economy > social > feedback > email > auth > users > leaderboard > rewards > core. Siklus impor tidak diizinkan; `server/architecture/layers.js` dan `server/architecture.test.js` menjaganya. Ekonomi tidak mengenal Ludo: skin dipasang oleh `modules/ludo/skins` lewat slice dan gateway yang disuntikkan di `bootstrap/state.js`.

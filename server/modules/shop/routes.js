@@ -28,7 +28,7 @@ function registerShopRoutes(api, { users, onUserItemsChanged }) {
 
     // Harga dan validasi item diproses langsung di database
     const result = await repo.purchaseItem({ userId: user.id, itemId });
-    if (result.error) return res.status(400).json({ success: false, error: result.error });
+    if (result.error) return res.status(result.status || 400).json({ success: false, error: result.error });
 
     // Sinkronkan stok jika user sedang berada di room aktif
     onUserItemsChanged(user.id);

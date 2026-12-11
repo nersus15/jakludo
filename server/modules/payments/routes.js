@@ -97,7 +97,10 @@ function registerPaymentsRoutes(api, { users }) {
       });
     } catch (err) {
       console.error('[TOPUP GATEWAY ERROR]', err.message);
-      res.status(err.status || 500).json({ success: false, error: err.message || 'Gagal memproses pembayaran.' });
+      // Galat 5xx (termasuk database) tidak diteruskan mentah ke klien; pesan aslinya sudah di log di atas
+      const status = Number(err.status) || 500;
+      const message = status >= 500 ? 'Gagal memproses pembayaran.' : (err.message || 'Gagal memproses pembayaran.');
+      res.status(status).json({ success: false, error: message });
     }
   }));
 

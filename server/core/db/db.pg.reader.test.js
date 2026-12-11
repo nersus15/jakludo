@@ -1,9 +1,9 @@
-// Pembaca state untuk tes karakterisasi PostgreSQL (server/db.pg.test.js).
+// Pembaca state untuk tes karakterisasi PostgreSQL (server/core/db/db.pg.test.js).
 // loadApi() menyusun objek API gabungan dari modul pemilik. Nama lama dipertahankan supaya isi tes tidak
 // berubah, tetapi setiap nama memanggil fungsi pemilik barunya (pemetaan lengkap ada di laporan Jalur A langkah 6).
 // collectReads dipakai dua kali: di proses tes (sebelum "restart") dan di proses baru yang memuat
 // ulang db.js dari PostgreSQL. Hasil keduanya harus identik. Jalankan langsung sebagai proses baru:
-//   JAKLUDO_PG_READ_OUT=<file-output> node server/db.pg.reader.test.js   (ctx JSON lewat stdin)
+//   JAKLUDO_PG_READ_OUT=<file-output> node server/core/db/db.pg.reader.test.js   (ctx JSON lewat stdin)
 'use strict';
 
 const fs = require('fs');
@@ -86,14 +86,14 @@ async function collectReads(db, economy, ctx, skins) {
 
 // Objek API gabungan untuk tes PostgreSQL. Hanya dipakai tes ini; bukan fasad produksi.
 function loadApi() {
-  const bootstrap = require('./bootstrap/state');
-  const coreDb = require('./core/db');
-  const rooms = require('./core/rooms/snapshot');
-  const users = require('./modules/users');
-  const auth = require('./modules/auth');
-  const leaderboard = require('./modules/leaderboard');
-  const shop = require('./modules/shop');
-  const payments = require('./modules/payments');
+  const bootstrap = require('../../bootstrap/state');
+  const coreDb = require('./index');
+  const rooms = require('../rooms/snapshot');
+  const users = require('../../modules/users');
+  const auth = require('../../modules/auth');
+  const leaderboard = require('../../modules/leaderboard');
+  const shop = require('../../modules/shop');
+  const payments = require('../../modules/payments');
   bootstrap.initLocal();
   return {
     DATA_DIR: coreDb.DATA_DIR,
@@ -188,8 +188,8 @@ if (require.main === module && process.env.JAKLUDO_PG_READ_OUT) {
   const ctx = JSON.parse(fs.readFileSync(0, 'utf8'));
   (async () => {
     const db = loadApi();
-    const economy = require('./modules/economy/store');
-    const skins = require('./modules/ludo/skins');
+    const economy = require('../../modules/economy/store');
+    const skins = require('../../modules/ludo/skins');
     await db.init({ env: { DATABASE_URL: process.env.JAKLUDO_TEST_DATABASE_URL } });
     const reads = await collectReads(db, economy, ctx, skins);
     fs.writeFileSync(outFile, JSON.stringify(reads));

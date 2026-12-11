@@ -3,7 +3,7 @@
 // dari regex di source. Snapshot di server/contract/ hanya memuat BENTUK (nama key dan tipe), bukan nilai.
 //
 // Memperbarui snapshot harus eksplisit, tidak ikut npm test (run-tests.cjs menyaring env):
-//   UPDATE_CONTRACT=1 node --test server/contract.test.js
+//   UPDATE_CONTRACT=1 node --test server/test/contract.test.js
 'use strict';
 
 const test = require('node:test');
@@ -16,8 +16,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const UPDATE = process.env.UPDATE_CONTRACT === '1';
-const CONTRACT_DIR = path.join(__dirname, 'contract');
-const UPDATE_HINT = 'Bila perubahan ini disengaja: UPDATE_CONTRACT=1 node --test server/contract.test.js';
+const CONTRACT_DIR = path.join(__dirname, '..', 'contract');
+const UPDATE_HINT = 'Bila perubahan ini disengaja: UPDATE_CONTRACT=1 node --test server/test/contract.test.js';
 
 // Isolasi: data sementara, dan konfigurasi DB/CORS dari lingkungan pemanggil tidak ikut masuk.
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jakludo-contract-'));
@@ -37,22 +37,22 @@ http.createServer = function (...args) {
   return realCreateServer.apply(this, args);
 };
 const { io: ioClient } = require('socket.io-client');
-const { server, io, shutdown } = require('./index');
+const { server, io, shutdown } = require('../index');
 // Fungsi pemilik data (pengganti fasad db.js); index.js sudah memuat state lokal.
-const usersApi = () => require('./modules/users');
-const authApi = () => require('./modules/auth');
-const leaderboardApi = () => require('./modules/leaderboard');
-const shopApi = () => require('./modules/shop');
-const coreDb = require('./core/db');
+const usersApi = () => require('../modules/users');
+const authApi = () => require('../modules/auth');
+const leaderboardApi = () => require('../modules/leaderboard');
+const shopApi = () => require('../modules/shop');
+const coreDb = require('../core/db');
 http.createServer = realCreateServer;
 
-const adminSpectator = require('./modules/admin/spectator');
-const social = require('./modules/social/store');
-const quizEngine = require('./modules/quiz/engine');
-const chessEngine = require('./modules/chess/engine');
-const snakesEngine = require('./modules/snakes/engine');
-const echoRaceEngine = require('./modules/echo/raceEngine');
-const lobby = require('./modules/ludo/lobby');
+const adminSpectator = require('../modules/admin/spectator');
+const social = require('../modules/social/store');
+const quizEngine = require('../modules/quiz/engine');
+const chessEngine = require('../modules/chess/engine');
+const snakesEngine = require('../modules/snakes/engine');
+const echoRaceEngine = require('../modules/echo/raceEngine');
+const lobby = require('../modules/ludo/lobby');
 
 let url;
 const clients = [];
@@ -237,7 +237,7 @@ function checkSnapshot(file, actual, compare) {
   }
   assert.ok(
     fs.existsSync(fullPath),
-    `Snapshot ${rel} belum ada. Buat dengan: UPDATE_CONTRACT=1 node --test server/contract.test.js`
+    `Snapshot ${rel} belum ada. Buat dengan: UPDATE_CONTRACT=1 node --test server/test/contract.test.js`
   );
   const expected = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
   const lines = compare(expected, actual);
@@ -715,12 +715,12 @@ test('mode fallback lokal: bentuk jakludo-state.json dan hasil baca setelah rest
     };
   };
   const before = readBack();
-  const script = `const bootstrap = require(${JSON.stringify(path.join(__dirname, 'bootstrap', 'state.js'))});
+  const script = `const bootstrap = require(${JSON.stringify(path.join(__dirname, '..', 'bootstrap', 'state.js'))});
     bootstrap.initLocal();
-    const users = require(${JSON.stringify(path.join(__dirname, 'modules', 'users'))});
-    const auth = require(${JSON.stringify(path.join(__dirname, 'modules', 'auth'))});
-    const leaderboard = require(${JSON.stringify(path.join(__dirname, 'modules', 'leaderboard'))});
-    const shop = require(${JSON.stringify(path.join(__dirname, 'modules', 'shop'))});
+    const users = require(${JSON.stringify(path.join(__dirname, '..', 'modules', 'users'))});
+    const auth = require(${JSON.stringify(path.join(__dirname, '..', 'modules', 'auth'))});
+    const leaderboard = require(${JSON.stringify(path.join(__dirname, '..', 'modules', 'leaderboard'))});
+    const shop = require(${JSON.stringify(path.join(__dirname, '..', 'modules', 'shop'))});
     const id = ${JSON.stringify(userId)};
     const token = ${JSON.stringify(reg.token)};
     const user = users.findUserById(id);

@@ -12,10 +12,10 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jakludo-ludo-restore-char
 process.env.JAKLUDO_DATA_DIR = dataDir;
 process.env.NODE_ENV = 'test';
 
-const registry = require('./core/rooms/registry');
-const roomSnapshot = require('./core/rooms/snapshot');
-const ludo = require('./modules/ludo');
-const { LOBBY_SEAT_GRACE_MS, ROOM_IDLE_TTL_MS } = require('./modules/ludo/config');
+const registry = require('./registry');
+const roomSnapshot = require('./snapshot');
+const ludo = require('../../modules/ludo');
+const { LOBBY_SEAT_GRACE_MS, ROOM_IDLE_TTL_MS } = require('../../modules/ludo/config');
 
 const RESTART_MESSAGE = '🔄 Server dimulai ulang. Menunggu pemain tersambung kembali...';
 

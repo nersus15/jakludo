@@ -15,7 +15,7 @@ process.env.NODE_ENV = 'test';
 process.env.REGISTER_RATE_LIMIT = '200';
 
 const { io: ioClient } = require('socket.io-client');
-const { server, shutdown } = require('./index');
+const { server, shutdown } = require('../../index');
 
 // Kode Ludo lama memakai base36 (0-9A-Z). Kode game lain memakai 32 karakter tanpa I, O, 0, dan 1.
 const LUDO_CODE = /^[A-Z0-9]{5}$/;

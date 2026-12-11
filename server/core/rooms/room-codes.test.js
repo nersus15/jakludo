@@ -17,12 +17,12 @@ process.env.REGISTER_RATE_LIMIT = '200';
 process.env.CHESS_LOBBY_EXPIRE_MS = '60';
 
 const { io: ioClient } = require('socket.io-client');
-const { server, shutdown } = require('./index');
-const registry = require('./core/rooms/registry');
-const ludo = require('./modules/ludo');
-const chessEngine = require('./modules/chess/engine');
-const quizEngine = require('./modules/quiz/engine');
-const snakesEngine = require('./modules/snakes/engine');
+const { server, shutdown } = require('../../index');
+const registry = require('./registry');
+const ludo = require('../../modules/ludo');
+const chessEngine = require('../../modules/chess/engine');
+const quizEngine = require('../../modules/quiz/engine');
+const snakesEngine = require('../../modules/snakes/engine');
 
 const { CODE_ALPHABET } = registry;
 let url;

@@ -11,16 +11,16 @@ process.env.JAKLUDO_DATA_DIR = dataDir;
 process.env.NODE_ENV = 'test';
 
 const { io: ioClient } = require('socket.io-client');
-const { server, rooms, shutdown } = require('./index');
-const bootstrap = require('./bootstrap/state');
+const { server, rooms, shutdown } = require('../index');
+const bootstrap = require('../bootstrap/state');
 bootstrap.initLocal();
-const leaderboardApi = () => require('./modules/leaderboard');
-const shopApi = () => require('./modules/shop');
-const duitku = require('./modules/payments/duitku');
-const { verifyGoogleIdToken } = require('./modules/auth/googleAuth');
-const chessEngine = require('./modules/chess/engine');
-const chessStore = require('./modules/chess/store');
-const snakesEngine = require('./modules/snakes/engine');
+const leaderboardApi = () => require('../modules/leaderboard');
+const shopApi = () => require('../modules/shop');
+const duitku = require('../modules/payments/duitku');
+const { verifyGoogleIdToken } = require('../modules/auth/googleAuth');
+const chessEngine = require('../modules/chess/engine');
+const chessStore = require('../modules/chess/store');
+const snakesEngine = require('../modules/snakes/engine');
 
 let url;
 const clients = [];

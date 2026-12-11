@@ -1,4 +1,4 @@
-// Menjalankan tes PostgreSQL sungguhan (server/db.pg.test.js) di container SEMENTARA.
+// Menjalankan tes PostgreSQL sungguhan (server/core/db/db.pg.test.js) di container SEMENTARA.
 //
 // Aturan keamanan:
 // - Image harus sudah ada di mesin (postgres:16-alpine). Skrip ini tidak melakukan docker pull.
@@ -19,7 +19,7 @@ const NAME_PREFIX = 'jakludo-test-';
 const READY_TIMEOUT_MS = 60_000;
 // Dijalankan berurutan (bukan paralel) karena semuanya memakai satu database sementara.
 const TEST_FILES = [
-  path.join(__dirname, 'db.pg.test.js'),
+  path.join(__dirname, 'core', 'db', 'db.pg.test.js'),
   path.join(__dirname, 'modules', 'social', 'chat.test.js'),
   path.join(__dirname, 'modules', 'snakes', 'snakes.restart.test.js'),
   path.join(__dirname, 'modules', 'chess', 'chess.restart.test.js'),

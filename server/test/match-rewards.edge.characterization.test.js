@@ -15,13 +15,13 @@ process.env.NODE_ENV = 'test';
 process.env.REGISTER_RATE_LIMIT = '200';
 
 const { io: ioClient } = require('socket.io-client');
-const { server, rooms, shutdown } = require('./index');
-const lobby = require('./modules/ludo/lobby');
-const leaderboard = require('./modules/leaderboard');
-const chessEngine = require('./modules/chess/engine');
-const chessStore = require('./modules/chess/store');
-const quizEngine = require('./modules/quiz/engine');
-const snakesEngine = require('./modules/snakes/engine');
+const { server, rooms, shutdown } = require('../index');
+const lobby = require('../modules/ludo/lobby');
+const leaderboard = require('../modules/leaderboard');
+const chessEngine = require('../modules/chess/engine');
+const chessStore = require('../modules/chess/store');
+const quizEngine = require('../modules/quiz/engine');
+const snakesEngine = require('../modules/snakes/engine');
 
 let url;
 const clients = [];

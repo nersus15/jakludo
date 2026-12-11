@@ -1,5 +1,5 @@
 // REST API: penyusun route. Setiap modul mendaftarkan route-nya sendiri lewat index.js.
-// Urutan pemanggilan di bawah harus tetap sama seperti sebelum dipecah (lihat server/contract.test.js).
+// Urutan pemanggilan di bawah harus tetap sama seperti sebelum dipecah (lihat server/test/contract.test.js).
 // Dependensi lintas lapisan (users, sinkron room, email, economy, gateway pembayaran, rute skin) diberikan
 // sebagai argumen, supaya tidak ada impor yang naik lapisan (lihat architecture/layers.js).
 

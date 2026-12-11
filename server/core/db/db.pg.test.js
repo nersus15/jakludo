@@ -71,9 +71,9 @@ if (PG_URL) {
   }
   process.env.JAKLUDO_DATA_DIR = rootDir;
   db = require('./db.pg.reader.test').loadApi();
-  economy = require('./modules/economy/store');
-  skins = require('./modules/ludo/skins');
-  migrate = require('./core/db/migrate');
+  economy = require('../../modules/economy/store');
+  skins = require('../../modules/ludo/skins');
+  migrate = require('./migrate');
   ({ collectReads } = require('./db.pg.reader.test'));
   if (ownsRootDir) test.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
 }
@@ -162,7 +162,7 @@ t('init di database kosong menerapkan semua migrasi dan menyemai bot quiz serta 
   assert.equal(await scalar('SELECT COUNT(*)::int AS n FROM schema_migrations'), expected);
 
   // Akun bot quiz disemai ke users (auth_type bot), sesuai BOT_PROFILES.
-  const { BOT_PROFILES } = require('./modules/quiz/monsters');
+  const { BOT_PROFILES } = require('../../modules/quiz/monsters');
   const botIds = (await q("SELECT id FROM users WHERE auth_type = 'bot'")).map(r => r.id);
   assert.deepEqual([...botIds].sort(), BOT_PROFILES.map(b => b.id).sort());
 

@@ -22,7 +22,7 @@ Buka http://localhost:5173. Untuk mencoba multiplayer, buka URL yang sama di beb
 npm test
 ```
 
-`npm test` menjalankan semua suite yang ditemukan oleh `node:test`, termasuk aturan main di `server/modules/ludo/rules.test.js` dan integrasi socket/HTTP di `server/server.test.js`. Runner mengabaikan konfigurasi aplikasi dari shell dan `.env` lokal. Tes integrasi memakai folder data sementara. GitHub Actions menjalankan tes dan build pada pull request serta push ke `main`.
+`npm test` menjalankan semua suite yang ditemukan oleh `node:test`, termasuk aturan main di `server/modules/ludo/rules.test.js` dan integrasi socket/HTTP di `server/test/server.test.js`. Runner mengabaikan konfigurasi aplikasi dari shell dan `.env` lokal. Tes integrasi memakai folder data sementara. GitHub Actions menjalankan tes dan build pada pull request serta push ke `main`.
 
 ## Production
 
@@ -239,7 +239,7 @@ server/
   modules/{economy,chess,quiz,snakes,echo,social,weeklyRewards,feedback,email,admin}/  domain yang dipindah ke server/modules/ (lihat "Peta server" di docs/RENCANA-MODULAR-MONOLITH-PLAYGO.md)
 ```
 
-Impor antar-modul hanya boleh menuju lapisan yang sama atau lebih bawah: platform > admin > weeklyRewards > game (ludo, quiz, chess, snakes, echo) > shop > payments > economy > social > feedback > email > auth > users > leaderboard > rewards > core. Siklus impor tidak diizinkan; `server/architecture/layers.js` dan `server/architecture.test.js` menjaganya. Ekonomi tidak mengenal Ludo: skin dipasang oleh `modules/ludo/skins` lewat slice dan gateway yang disuntikkan di `bootstrap/state.js`.
+Impor antar-modul hanya boleh menuju lapisan yang sama atau lebih bawah: platform > admin > weeklyRewards > game (ludo, quiz, chess, snakes, echo) > shop > payments > economy > social > feedback > email > auth > users > leaderboard > rewards > core. Siklus impor tidak diizinkan; `server/architecture/layers.js` dan `server/architecture/architecture.test.js` menjaganya. Ekonomi tidak mengenal Ludo: skin dipasang oleh `modules/ludo/skins` lewat slice dan gateway yang disuntikkan di `bootstrap/state.js`.
 
 Server mengirim daftar bidak yang boleh jalan (`room.movable`) dan katalog item (`/api/shop/items`) ke klien, jadi aturan dan item hanya didefinisikan di satu tempat.
 

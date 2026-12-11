@@ -16,15 +16,15 @@ process.env.NODE_ENV = 'test';
 process.env.REGISTER_RATE_LIMIT = '200';
 
 const { io: ioClient } = require('socket.io-client');
-const { server, rooms, shutdown } = require('./index');
-const bootstrap = require('./bootstrap/state');
-const ludo = require('./modules/ludo');
-const ludoEngine = require('./modules/ludo/engine');
-const ludoStore = require('./modules/ludo/store');
-const registry = require('./core/rooms/registry');
-const roomSnapshot = require('./core/rooms/snapshot');
-const itemRegistry = require('./modules/shop/items');
-const quizEngine = require('./modules/quiz/engine');
+const { server, rooms, shutdown } = require('../index');
+const bootstrap = require('../bootstrap/state');
+const ludo = require('../modules/ludo');
+const ludoEngine = require('../modules/ludo/engine');
+const ludoStore = require('../modules/ludo/store');
+const registry = require('../core/rooms/registry');
+const roomSnapshot = require('../core/rooms/snapshot');
+const itemRegistry = require('../modules/shop/items');
+const quizEngine = require('../modules/quiz/engine');
 
 bootstrap.initLocal();
 

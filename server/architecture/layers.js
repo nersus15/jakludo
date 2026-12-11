@@ -5,7 +5,7 @@
 'use strict';
 
 const LAYERS = [
-  ['index', 'bootstrap', 'scripts', 'architecture', 'run-tests', 'run-pg-tests'],
+  ['index', 'bootstrap', 'scripts', 'architecture', 'testing', 'run-tests', 'run-pg-tests'],
   ['modules/admin'],
   ['modules/weeklyRewards'],
   ['modules/ludo', 'modules/quiz', 'modules/chess', 'modules/snakes', 'modules/echo'],

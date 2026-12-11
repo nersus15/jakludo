@@ -8,10 +8,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { buildModuleGraph, findDomainLayerViolations, findCoreBoundaryViolations, moduleOf } = require('./architecture/graph');
-const { tierOf, findLayerViolations } = require('./architecture/layers');
+const { buildModuleGraph, findDomainLayerViolations, findCoreBoundaryViolations, moduleOf } = require('./graph');
+const { tierOf, findLayerViolations } = require('./layers');
 
-const BASELINE_PATH = path.join(__dirname, 'architecture', 'baseline.json');
+const BASELINE_PATH = path.join(__dirname, 'baseline.json');
 const BASELINE_NAME = path.relative(process.cwd(), BASELINE_PATH);
 const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
 const graph = buildModuleGraph();

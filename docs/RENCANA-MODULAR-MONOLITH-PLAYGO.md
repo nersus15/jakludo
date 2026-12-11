@@ -39,7 +39,7 @@ Di klien: `ShopModal.jsx` (2.944 baris: toko, top-up, skin, sekaligus panel admi
 Yang sudah tersedia sebagai modal:
 
 - `npm test` menjalankan seluruh file test (233 tes, semuanya lolos) tanpa daftar manual, dan workflow CI untuk build + test sudah ditulis.
-- `server/architecture.test.js` menggagalkan test bila muncul siklus atau impor lintas modul baru di luar `server/architecture/baseline.json`.
+- `server/architecture/architecture.test.js` menggagalkan test bila muncul siklus atau impor lintas modul baru di luar `server/architecture/baseline.json`.
 - Bus event sinkron sudah ada di `server/lib/events.js`, dan siaran penonton admin sudah memakainya. Tidak ada lagi domain yang mengimpor `admin`.
 
 Masalah yang paling terasa:
@@ -117,7 +117,7 @@ Pelanggaran yang sudah diketahui:
 
 ## Peta server
 
-Kolom **Asal** adalah lokasi sebelum pemindahan. Folder domain `economy`, `chess`, `quiz`, `snakes`, `echo`, `social`, `weeklyRewards`, `feedback`, `email`, dan `admin` sudah dipindah ke `server/modules/<nama>/` (A11a). `migrate.js`, `migrations/`, dan `backup.js` sudah pindah ke `server/core/db/`, serta `http/routes.js`, `http/activeRooms.js`, `realtime/socket.js`, dan `realtime/roomInvite.js` ke `server/bootstrap/` (A11b). Semua pemindahan memakai `git mv` supaya riwayat file tetap terlacak.
+Kolom **Asal** adalah lokasi sebelum pemindahan. Folder domain `economy`, `chess`, `quiz`, `snakes`, `echo`, `social`, `weeklyRewards`, `feedback`, `email`, dan `admin` sudah dipindah ke `server/modules/<nama>/` (A11a). `migrate.js`, `migrations/`, dan `backup.js` sudah pindah ke `server/core/db/`, serta `http/routes.js`, `http/activeRooms.js`, `realtime/socket.js`, dan `realtime/roomInvite.js` ke `server/bootstrap/` (A11b). Semua pemindahan memakai `git mv` supaya riwayat file tetap terlacak. Tes di root `server/` juga sudah pindah ke folder pemiliknya atau ke `server/test/` (A11c).
 
 ### core/
 
@@ -159,7 +159,7 @@ Kolom **Asal** adalah lokasi sebelum pemindahan. Folder domain `economy`, `chess
 | `admin/` | `admin/*`, event `admin:*` | Admin boleh memanggil banyak modul, tapi hanya lewat `index.js` masing-masing. Game tidak memanggil admin: siaran penonton lewat event `spectator:*` (sudah jalan). Sisanya, `admin` berhenti membaca Map room milik engine dan memakai API baca tiap game |
 | `rewards/` | `lib/rewards.js` | Atau digabung ke `leaderboard/`. Isinya aturan anti-farming Coins; saat ini baru dipakai Ludo (lewat `db.js`) dan Quiz |
 
-Test ikut pindah ke modulnya masing-masing. `server.test.js` (2.730 baris) dipecah: bagian Ludo ke `modules/ludo/`, bagian skin ke `modules/ludo/skins/`, bagian umum (SEO, restart, keamanan) ke `server/test/`.
+Test ikut pindah ke modulnya masing-masing. `server.test.js` (2.730 baris) dipecah: bagian Ludo ke `modules/ludo/`, bagian skin ke `modules/ludo/skins/`, bagian umum (SEO, restart, keamanan) ke `server/test/`. **Sudah dikerjakan (A11c):** `server.test.js` menjadi `server/test/server.test.js` (7 tes umum), `modules/ludo/ludo.test.js` (28 tes), `modules/ludo/skins/skins.skills.test.js` (11 tes), dan auth, users, payments, serta leaderboard ke modulnya masing-masing (14 tes).
 
 ## Pemecahan db.js
 
@@ -426,7 +426,7 @@ Semua file test ikut `npm test`, workflow CI, tes arsitektur dengan baseline, bu
 
 ### Jalur A: restruktur tanpa mengubah perilaku
 
-1. **Tes kontrak** (selesai: `server/contract.test.js`). Prasyarat untuk semua langkah berikutnya.
+1. **Tes kontrak** (selesai: `server/test/contract.test.js`). Prasyarat untuk semua langkah berikutnya.
    - Socket: snapshot nama 81 event yang diterima server (79 lewat `on()`, ditambah `network:ping` dan `disconnect`), serta bentuk ack dan payload untuk alur utama tiap game.
    - HTTP: snapshot daftar method + path, termasuk urutan middleware, dan bentuk respons route utama.
    - Urutan penanganan `disconnect`. Sekarang penonton admin dan `social.detachSocket` dijalankan sebelum engine game; urutan ini harus tetap eksplisit setelah dipecah.
@@ -479,6 +479,7 @@ Dipilih memakai rekomendasi supaya pekerjaan tidak berhenti. Belum direview.
 | B8 | Ditunda. Setelah B7, payload room Ludo sekitar 3 KB per pemain per update, dan belum ada data metrik produksi yang menunjukkan bandwidth upload jadi masalah. Dikerjakan bila grafik byte per event di admin menunjukkan `room:update` mendekati batas upload rumah | Lihat `/api/admin/metrics` setelah beberapa hari di produksi |
 | B9 | Izin baru `finance.view` dan `finance.update` untuk aturan Coins. Sebelumnya belum ada nama izin keuangan. Admin tanpa daftar izin eksplisit tetap punya semua izin. Struktur aturan (jenis hadiah, aturan bot, alasan selesai) tidak bisa diubah lewat API, hanya angkanya. Rating catur tetap memakai config kode. Audit perubahan masih di memori seperti audit admin lain | Ganti konstanta `FINANCE_*_PERMISSION` di `server/modules/admin/rewards.js` |
 | A11b | `http/routes.js`, `realtime/socket.js`, dan `roomInvite.js` ditaruh di `bootstrap/` (composition root) karena menyusun banyak modul sekaligus. Alternatifnya memecahnya ke `socket.js` dan `routes.js` tiap modul | Pecah per modul seperti langkah 4 dan 5 Jalur A, lalu file tiap modul pindah ke `modules/<nama>/` |
+| A11c | Tes root `server/*.test.js` pindah ke folder pemiliknya: `architecture/`, `core/db/`, dan `core/rooms/`. Tes lintas modul (contract, security, match-*, room-item-visibility yang mencakup Ludo dan Quiz) ke `server/test/`. `server.test.js` dipecah per modul. Helper bersama ada di `server/testing/helpers.js`, bukan `server/test/`, karena Node `--test` menjalankan semua berkas di dalam folder `test/` sebagai tes sehingga helper ikut dihitung | Tes baru ikut modul pemiliknya. Yang lintas modul ke `server/test/`. Berkas helper yang bukan tes ke `server/testing/`, yang sudah dimasukkan ke tier 0 di `architecture/layers.js` |
 | B10 | Tidak dikerjakan kecuali hasil ukur setelah B1 menunjukkan data user dan sesi memang membebani memori atau waktu start | Keputusan dari angka metrik |
 
 ### Bug lama yang ditemukan selama refactor

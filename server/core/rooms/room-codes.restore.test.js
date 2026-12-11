@@ -16,12 +16,12 @@ process.env.NODE_ENV = 'test';
 process.env.REGISTER_RATE_LIMIT = '200';
 
 const { io: ioClient } = require('socket.io-client');
-const { server, shutdown } = require('./index');
-const registry = require('./core/rooms/registry');
-const roomSnapshot = require('./core/rooms/snapshot');
-const ludo = require('./modules/ludo');
-const { ROOM_IDLE_TTL_MS } = require('./modules/ludo/config');
-const chessEngine = require('./modules/chess/engine');
+const { server, shutdown } = require('../../index');
+const registry = require('./registry');
+const roomSnapshot = require('./snapshot');
+const ludo = require('../../modules/ludo');
+const { ROOM_IDLE_TTL_MS } = require('../../modules/ludo/config');
+const chessEngine = require('../../modules/chess/engine');
 
 const { CODE_ALPHABET } = registry;
 let url;

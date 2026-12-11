@@ -1,5 +1,5 @@
 // Graf impor antar-modul untuk menegakkan batas arsitektur (lihat docs/RANCANGAN-MONOLITH-MODULAR.md).
-// Dipakai oleh server/architecture.test.js; juga bisa dijalankan langsung untuk melihat baseline:
+// Dipakai oleh server/architecture/architecture.test.js; juga bisa dijalankan langsung untuk melihat baseline:
 //   node server/architecture/graph.js
 'use strict';
 

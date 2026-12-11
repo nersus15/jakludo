@@ -1,7 +1,6 @@
 // Event socket Chess Master (chess:*). Dipasang oleh realtime/socket.js.
 const chessEngine = require('./engine');
 const chessStore = require('./store');
-const ludo = require('../modules/ludo');
 const { on, allowAction } = require('../core/realtime/handlers');
 const { chatLimiter, reactionLimiter } = require('../core/realtime/limiters');
 const { createLimiter } = require('../core/lib/limiter');
@@ -16,7 +15,7 @@ function register(_io, socket) {
 
   on(socket, 'chess:matchmaking:join', (payload, cb) => {
     if (!allowAction(chessActionLimiter, socket, cb)) return;
-    const res = chessEngine.joinMatchmaking(socket, payload, ludo.rooms);
+    const res = chessEngine.joinMatchmaking(socket, payload);
     if (cb) cb(res);
   });
 
@@ -28,7 +27,7 @@ function register(_io, socket) {
 
   on(socket, 'chess:room:create', (payload, cb) => {
     if (!allowAction(chessActionLimiter, socket, cb)) return;
-    const res = chessEngine.createRoom(socket, payload, ludo.rooms);
+    const res = chessEngine.createRoom(socket, payload);
     if (cb) cb(res);
   });
 
@@ -104,7 +103,7 @@ function register(_io, socket) {
 
   on(socket, 'chess:bot:play', (payload, cb) => {
     if (!allowAction(chessPlayLimiter, socket, cb)) return;
-    const res = chessEngine.playVsBot(socket, payload, ludo.rooms);
+    const res = chessEngine.playVsBot(socket, payload);
     if (cb) cb(res);
   });
 

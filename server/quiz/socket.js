@@ -10,18 +10,14 @@ const quizActionLimiter = createLimiter({ windowMs: 3000, max: 12 });
 // 15 detik; batas ini cukup longgar untuk itu tapi memotong spam event dari klien nakal.
 const quizPlayLimiter = createLimiter({ windowMs: 3000, max: 15 });
 
-// getLudoRooms dikirim realtime/socket.js (map room Ludo, dipakai untuk cek kode room yang bentrok)
-function register(_io, socket, { getLudoRooms } = {}) {
-  if (typeof getLudoRooms !== 'function') {
-    throw new Error('quiz/socket: getLudoRooms wajib dikirim oleh realtime/socket.js');
-  }
+function register(_io, socket) {
   // ==========================================
   // MONSTER QUIZ BATTLE SOCKET EVENTS
   // ==========================================
 
   on(socket, 'quiz:room:create', (payload, cb) => {
     if (!allowAction(quizActionLimiter, socket, cb)) return;
-    const res = quizEngine.createRoom(socket, payload, getLudoRooms());
+    const res = quizEngine.createRoom(socket, payload);
     if (cb) cb(res);
   });
 
@@ -33,7 +29,7 @@ function register(_io, socket, { getLudoRooms } = {}) {
 
   on(socket, 'quiz:matchmaking:join', (payload, cb) => {
     if (!allowAction(quizActionLimiter, socket, cb)) return;
-    const res = quizEngine.joinMatchmaking(socket, payload, getLudoRooms());
+    const res = quizEngine.joinMatchmaking(socket, payload);
     if (cb) cb(res);
   });
 

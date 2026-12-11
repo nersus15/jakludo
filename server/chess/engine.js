@@ -15,6 +15,7 @@ const {
 } = require('./bot');
 const { chooseBotMoveAsync } = require('./botPool');
 const events = require('../core/events');
+const roomCodes = require('../core/rooms/registry');
 
 const DISCONNECT_GRACE_MS = Number(process.env.CHESS_DISCONNECT_GRACE_MS || 60_000);
 const LOBBY_EXPIRE_MS = Number(process.env.CHESS_LOBBY_EXPIRE_MS || 5 * 60 * 1000);
@@ -59,20 +60,6 @@ function init(io) {
 
 function socketRoomName(code) {
   return `chess:${code}`;
-}
-
-function generateRoomCode(existingLudoRooms = null) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  for (let attempt = 0; attempt < 100; attempt++) {
-    let code = '';
-    for (let i = 0; i < 5; i++) {
-      code += chars[crypto.randomInt(0, chars.length)];
-    }
-    if (!chessRooms.has(code) && (!existingLudoRooms || !existingLudoRooms.has(code))) {
-      return code;
-    }
-  }
-  return `C${Date.now().toString(36).slice(-4).toUpperCase()}`;
 }
 
 function resolveUser(socket, payload = {}) {
@@ -336,6 +323,8 @@ function closeRoom(room, reason = 'Room ditutup.') {
     }
     roomsByMatchId.delete(room.match.id);
   }
+  // Kode hanya dilepas bila room ini masih pemegangnya; objek room lama tidak boleh melepas kode room baru
+  if (chessRooms.get(room.code) === room) roomCodes.release(room.code);
   chessRooms.delete(room.code);
 }
 
@@ -581,7 +570,7 @@ function completeMatch(room, { result, winnerUserId = null, terminationReason = 
 // QUICK MATCHMAKING & BOT MATCHING SERVICE
 // ==========================================
 
-function matchUserWithBot(userId, timeControlId = '5+0', existingLudoRooms = null) {
+function matchUserWithBot(userId, timeControlId = '5+0') {
   clearMatchmakingTimer(userId);
   const qEntry = matchmakingQueue.get(userId);
   matchmakingQueue.delete(userId);
@@ -600,7 +589,7 @@ function matchUserWithBot(userId, timeControlId = '5+0', existingLudoRooms = nul
   const myRating = prof?.rating || chessStore.DEFAULT_RATING;
   const botInfo = buildQuickMatchBotForRating(myRating);
 
-  const code = generateRoomCode(existingLudoRooms);
+  const code = roomCodes.reserve('chess');
   const now = Date.now();
   const room = {
     id: `croom_${now}_${crypto.randomBytes(3).toString('hex')}`,
@@ -664,7 +653,7 @@ function matchUserWithBot(userId, timeControlId = '5+0', existingLudoRooms = nul
   return room;
 }
 
-function playVsBot(socket, payload = {}, existingLudoRooms = null) {
+function playVsBot(socket, payload = {}) {
   const user = resolveUser(socket, payload);
   if (!user) return { ok: false, error: 'Silakan login terlebih dahulu untuk bermain Chess Master.' };
 
@@ -710,7 +699,7 @@ function playVsBot(socket, payload = {}, existingLudoRooms = null) {
         };
       })();
 
-  const code = generateRoomCode(existingLudoRooms);
+  const code = roomCodes.reserve('chess');
   const now = Date.now();
   const room = {
     id: `croom_${now}_${crypto.randomBytes(3).toString('hex')}`,
@@ -782,7 +771,7 @@ function playVsBot(socket, payload = {}, existingLudoRooms = null) {
   };
 }
 
-function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
+function joinMatchmaking(socket, payload = {}) {
   const user = resolveUser(socket, payload);
   if (!user) return { ok: false, error: 'Silakan login terlebih dahulu untuk bermain Chess Master.' };
 
@@ -853,7 +842,7 @@ function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
     const activeTc = chessStore.getTimeControl(bestCandidate.timeControl || tc.id);
 
     if (otherUser) {
-      const code = generateRoomCode(existingLudoRooms);
+      const code = roomCodes.reserve('chess');
       const now = Date.now();
       const room = {
         id: `croom_${now}_${crypto.randomBytes(3).toString('hex')}`,
@@ -942,7 +931,7 @@ function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
     const botTimer = setTimeout(() => {
       matchmakingTimers.delete(user.id);
       if (matchmakingQueue.has(user.id)) {
-        matchUserWithBot(user.id, tc.id, existingLudoRooms);
+        matchUserWithBot(user.id, tc.id);
       }
     }, timings.botMatchmakingDelayMs);
     if (botTimer.unref) botTimer.unref();
@@ -972,7 +961,7 @@ function leaveMatchmaking(socket, payload = {}) {
 // PRIVATE ROOM SERVICE
 // ==========================================
 
-function createRoom(socket, payload = {}, existingLudoRooms = null) {
+function createRoom(socket, payload = {}) {
   const user = resolveUser(socket, payload);
   if (!user) return { ok: false, error: 'Silakan login terlebih dahulu untuk membuat room Chess Master.' };
 
@@ -998,7 +987,7 @@ function createRoom(socket, payload = {}, existingLudoRooms = null) {
   const tc = chessStore.getTimeControl(payload.timeControl || '5+0');
   const rawPref = payload.preferredSide || payload.colorPreference;
   const pref = ['random', 'w', 'b'].includes(rawPref) ? rawPref : 'random';
-  const code = generateRoomCode(existingLudoRooms);
+  const code = roomCodes.reserve('chess');
   const now = Date.now();
 
   const room = {

@@ -12,6 +12,7 @@ const social = require('../social/store');
 const { INITIAL_HP, ATTACK_DAMAGE, getMonster, listMonsters, BOT_PROFILES } = require('./monsters');
 const { buildRoundQuestionPayload } = require('./questions');
 const events = require('../core/events');
+const roomCodes = require('../core/rooms/registry');
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 3;
@@ -54,18 +55,6 @@ function init(io) {
 
 function socketRoomName(code) {
   return `quiz:${code}`;
-}
-
-function makeQuizRoomCode(existingLudoRooms = null) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = '';
-  do {
-    code = '';
-    for (let i = 0; i < 5; i++) {
-      code += chars[crypto.randomInt(0, chars.length)];
-    }
-  } while (quizRooms.has(code) || (existingLudoRooms && existingLudoRooms.has(code)));
-  return code;
 }
 
 /**
@@ -408,7 +397,7 @@ function authenticateSocketUser(socket, payload = {}) {
 // PEMBUATAN ROOM, JOIN, & MATCHMAKING
 // ==========================================
 
-function createRoom(socket, payload = {}, existingLudoRooms = null) {
+function createRoom(socket, payload = {}) {
   const user = authenticateSocketUser(socket, payload);
   if (!user) {
     return { ok: false, error: 'Silakan login terlebih dahulu untuk bermain Monster Quiz Battle.' };
@@ -433,7 +422,7 @@ function createRoom(socket, payload = {}, existingLudoRooms = null) {
     }
   }
 
-  const code = makeQuizRoomCode(existingLudoRooms);
+  const code = roomCodes.reserve('quiz');
   const roomId = 'qroom_' + crypto.randomUUID();
   const now = Date.now();
   const p0 = buildPlayerEntry(user, socket.id, 0, payload.monsterId);
@@ -581,7 +570,7 @@ function joinRoom(socket, payload = {}) {
   return { ok: true, code: room.code, reconnected: false, room: statePayload };
 }
 
-function matchUserWithBot(socket, user, requestedMonsterId, existingLudoRooms = null) {
+function matchUserWithBot(socket, user, requestedMonsterId) {
   if (!matchmakingQueue.has(user.id)) return null;
   matchmakingQueue.delete(user.id);
   clearMatchmakingTimer(user.id);
@@ -593,7 +582,7 @@ function matchUserWithBot(socket, user, requestedMonsterId, existingLudoRooms = 
     ? candidates[crypto.randomInt(0, candidates.length)]
     : BOT_PROFILES[crypto.randomInt(0, BOT_PROFILES.length)];
 
-  const code = makeQuizRoomCode(existingLudoRooms);
+  const code = roomCodes.reserve('quiz');
   const roomId = 'qroom_' + crypto.randomUUID();
   const now = Date.now();
   const p0 = buildPlayerEntry(user, socket.id, 0, userMonster);
@@ -639,7 +628,7 @@ function matchUserWithBot(socket, user, requestedMonsterId, existingLudoRooms = 
   return room;
 }
 
-function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
+function joinMatchmaking(socket, payload = {}) {
   const user = authenticateSocketUser(socket, payload);
   if (!user) {
     return { ok: false, error: 'Silakan login terlebih dahulu untuk mencari lawan.' };
@@ -674,7 +663,7 @@ function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
     const otherUser = usersApi().findUserById(otherUserId);
     if (!otherUser) continue;
 
-    const code = makeQuizRoomCode(existingLudoRooms);
+    const code = roomCodes.reserve('quiz');
     const roomId = 'qroom_' + crypto.randomUUID();
     const now = Date.now();
     const p0 = buildPlayerEntry(otherUser, otherSocket.id, 0, entry.monsterId);
@@ -748,7 +737,7 @@ function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
       matchmakingQueue.delete(user.id);
       return;
     }
-    matchUserWithBot(sock, user, queuedEntry.monsterId, existingLudoRooms);
+    matchUserWithBot(sock, user, queuedEntry.monsterId);
   }, botDelay);
   matchmakingTimers.set(user.id, botTimer);
 
@@ -1592,6 +1581,8 @@ function closeAndDeleteRoom(room, reason = 'Room Monster Quiz telah ditutup.') {
       userRoomMap.delete(p.userId);
     }
   }
+  // Kode hanya dilepas bila room ini masih pemegangnya; objek room lama tidak boleh melepas kode room baru
+  if (quizRooms.get(room.code) === room) roomCodes.release(room.code);
   quizRooms.delete(room.code);
   quizStore.recordRoomStatus({ roomId: room.id, status: 'closed', closedAt: Date.now() });
 }

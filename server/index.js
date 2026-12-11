@@ -105,6 +105,7 @@ const PORT = process.env.PORT || 5172;
 if (require.main === module) {
   bootstrap.init()
     .then(async () => {
+      // Harus sebelum server.listen: kode room dari snapshot diklaim di registry sebelum room baru boleh dibuat
       ludo.restoreRooms({ onResume: ludo.triggerTurn });
       await socialEmailBackfill.backfillPendingFriendRequests({ triggeredBy: 'startup' }).catch(err => {
         console.error('[EMAIL BACKFILL]', err);

@@ -6,7 +6,6 @@
 // - Aksi Pertandingan (/api/chess/matches/:id/moves, resign, draw, rematch, history, pgn)
 const usersApi = () => require('../modules/users');
 const authApi = () => require('../modules/auth');
-const ludo = require('../modules/ludo');
 const chessStore = require('./store');
 const chessEngine = require('./engine');
 const { createLimiter } = require('../core/lib/limiter');
@@ -127,7 +126,7 @@ function registerChessRoutes(api) {
       return res.status(429).json({ success: false, error: 'Terlalu banyak permintaan dalam waktu singkat.' });
     }
     const token = bearerToken(req) || req.body?.token;
-    const result = chessEngine.joinMatchmaking(null, { ...req.body, token }, ludo.rooms);
+    const result = chessEngine.joinMatchmaking(null, { ...req.body, token });
     if (!result.ok) return res.status(400).json({ success: false, error: result.error });
     res.json({ success: true, ...result });
   });
@@ -149,7 +148,7 @@ function registerChessRoutes(api) {
       return res.status(429).json({ success: false, error: 'Terlalu banyak permintaan dalam waktu singkat.' });
     }
     const token = bearerToken(req) || req.body?.token;
-    const result = chessEngine.playVsBot(null, { ...req.body, token }, ludo.rooms);
+    const result = chessEngine.playVsBot(null, { ...req.body, token });
     if (!result.ok) return res.status(400).json({ success: false, error: result.error });
     res.json({ success: true, ...result });
   });
@@ -162,7 +161,7 @@ function registerChessRoutes(api) {
       return res.status(429).json({ success: false, error: 'Terlalu banyak permintaan dalam waktu singkat.' });
     }
     const token = bearerToken(req) || req.body?.token;
-    const result = chessEngine.createRoom(null, { ...req.body, token }, ludo.rooms);
+    const result = chessEngine.createRoom(null, { ...req.body, token });
     if (!result.ok) return res.status(400).json({ success: false, error: result.error });
     res.json({ success: true, ...result });
   });

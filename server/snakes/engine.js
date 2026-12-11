@@ -13,6 +13,7 @@ const snakesConfig = require('./config');
 const snakesRules = require('./rules');
 const snakesStore = require('./store');
 const events = require('../core/events');
+const roomCodes = require('../core/rooms/registry');
 
 const DEFAULT_TIMINGS = {
   humanSearchTimeoutMs: snakesConfig.HUMAN_SEARCH_TIMEOUT_MS,
@@ -74,20 +75,6 @@ function clearMatchmakingTimers(userId) {
     if (t.expiryTimer) clearTimeout(t.expiryTimer);
     matchmakingTimers.delete(userId);
   }
-}
-
-function generateRoomCode(existingLudoRooms = null) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  for (let attempt = 0; attempt < 120; attempt++) {
-    let code = '';
-    for (let i = 0; i < 5; i++) {
-      code += chars[crypto.randomInt(0, chars.length)];
-    }
-    if (!snakesRooms.has(code) && (!existingLudoRooms || !existingLudoRooms.has(code))) {
-      return code;
-    }
-  }
-  return `S${Date.now().toString(36).slice(-4).toUpperCase()}`;
 }
 
 function resolveUser(socket, payload = {}) {
@@ -330,6 +317,8 @@ function closeRoom(room, reason = 'Room ditutup.') {
     }
   }
   roomsById.delete(room.id);
+  // Kode hanya dilepas bila room ini masih pemegangnya; objek room lama tidak boleh melepas kode room baru
+  if (snakesRooms.get(room.code) === room) roomCodes.release(room.code);
   snakesRooms.delete(room.code);
 }
 
@@ -792,11 +781,10 @@ function createRoomInstance({
   hostUserId,
   players = [],
   maxPlayers = snakesConfig.MAX_PLAYERS,
-  groupId = null,
-  existingLudoRooms = null
+  groupId = null
 }) {
   const now = Date.now();
-  const code = generateRoomCode(existingLudoRooms);
+  const code = roomCodes.reserve('snakes');
   const room = {
     id: `snk_room_${now}_${crypto.randomBytes(4).toString('hex')}`,
     gameId: snakesConfig.GAME_ID,
@@ -850,7 +838,7 @@ function createRoomInstance({
   return room;
 }
 
-function triggerBotFallbackForUser(userId, existingLudoRooms = null) {
+function triggerBotFallbackForUser(userId) {
   clearMatchmakingTimers(userId);
   const qEntry = matchmakingQueue.get(userId);
   if (!qEntry) return null;
@@ -887,8 +875,7 @@ function triggerBotFallbackForUser(userId, existingLudoRooms = null) {
     roomType: 'quick',
     hostUserId: user.id,
     players: [humanPlayer, botPlayer],
-    maxPlayers: 2,
-    existingLudoRooms
+    maxPlayers: 2
   });
 
   const sock = findPlayerSocket(user.id);
@@ -909,7 +896,7 @@ function triggerBotFallbackForUser(userId, existingLudoRooms = null) {
   return room;
 }
 
-function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
+function joinMatchmaking(socket, payload = {}) {
   const user = resolveUser(socket, payload);
   if (!user) {
     return { ok: false, error: 'Silakan login terlebih dahulu untuk bermain Ular Tangga.' };
@@ -1016,8 +1003,7 @@ function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
       roomType: 'quick',
       hostUserId: otherUser.id,
       players: [p1, p2],
-      maxPlayers: 2,
-      existingLudoRooms
+      maxPlayers: 2
     });
 
     if (socket) {
@@ -1086,7 +1072,7 @@ function joinMatchmaking(socket, payload = {}, existingLudoRooms = null) {
 
   if (timings.botFallbackEnabled) {
     timers.fallbackTimer = setTimeout(() => {
-      triggerBotFallbackForUser(user.id, existingLudoRooms);
+      triggerBotFallbackForUser(user.id);
     }, timings.humanSearchTimeoutMs);
     if (timers.fallbackTimer.unref) timers.fallbackTimer.unref();
   }
@@ -1158,7 +1144,7 @@ function cancelMatchmaking(socket, payload = {}) {
 // PRIVATE ROOM (CREATE, JOIN, START)
 // ==========================================
 
-function createPrivateRoom(socket, payload = {}, existingLudoRooms = null) {
+function createPrivateRoom(socket, payload = {}) {
   const user = resolveUser(socket, payload);
   if (!user) return { ok: false, error: 'Silakan login terlebih dahulu untuk membuat Private Room.' };
 
@@ -1204,8 +1190,7 @@ function createPrivateRoom(socket, payload = {}, existingLudoRooms = null) {
     hostUserId: user.id,
     players: [hostPlayer],
     maxPlayers,
-    groupId,
-    existingLudoRooms
+    groupId
   });
 
   if (socket) {
@@ -1678,6 +1663,7 @@ function closeAllRoomsForShutdown() {
   matchmakingQueue.clear();
   for (const room of snakesRooms.values()) {
     clearRoomTimers(room);
+    roomCodes.release(room.code);
   }
   snakesRooms.clear();
   roomsById.clear();

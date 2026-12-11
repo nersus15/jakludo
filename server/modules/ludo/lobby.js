@@ -11,6 +11,7 @@ const { MAX_PLAYERS, BOT_NAMES, MATCHMAKING_TIMEOUT_MS } = require('./config');
 const { createOrganicBotPlayer } = require('./organicBots');
 const { expireSkinInvisible } = require('./skinSkills');
 const skins = require('./skins/store');
+const roomCodes = require('../../core/rooms/registry');
 
 const { rooms, addHistory, emitRoom } = store;
 
@@ -20,7 +21,6 @@ function setMatchmakingTimeoutMs(ms) {
   matchmakingTimeoutMs = Number.isFinite(n) && n > 0 ? n : MATCHMAKING_TIMEOUT_MS;
 }
 
-const makeRoomCode = () => Math.random().toString(36).slice(2, 7).toUpperCase();
 const makeSessionId = () => 'sess_' + crypto.randomBytes(12).toString('hex');
 
 function createRoom(socket, payload) {
@@ -33,10 +33,7 @@ function createRoom(socket, payload) {
     }
   }
 
-  let code;
-  do {
-    code = makeRoomCode();
-  } while (rooms.has(code));
+  const code = roomCodes.reserve('ludo');
 
   const room = {
     code,

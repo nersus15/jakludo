@@ -2,7 +2,6 @@
 // Mendukung prefix standar /api/games/snakes-and-ladders/* dan alias pendek /api/snakes/*
 const usersApi = () => require('../modules/users');
 const authApi = () => require('../modules/auth');
-const ludo = require('../modules/ludo');
 const snakesConfig = require('./config');
 const snakesStore = require('./store');
 const snakesEngine = require('./engine');
@@ -126,7 +125,7 @@ function registerSnakesRoutes(api) {
         return res.status(429).json({ success: false, error: 'Terlalu banyak permintaan dalam waktu singkat.' });
       }
       const token = bearerToken(req) || req.body?.token;
-      const result = snakesEngine.joinMatchmaking(null, { ...req.body, token }, ludo.rooms);
+      const result = snakesEngine.joinMatchmaking(null, { ...req.body, token });
       if (!result.ok) return res.status(400).json({ success: false, error: result.error, code: result.code, roomCode: result.roomCode, room: result.room });
       res.json({ success: true, ...result });
     });
@@ -150,7 +149,7 @@ function registerSnakesRoutes(api) {
         return res.status(429).json({ success: false, error: 'Terlalu banyak permintaan dalam waktu singkat.' });
       }
       const token = bearerToken(req) || req.body?.token;
-      const result = snakesEngine.createPrivateRoom(null, { ...req.body, token }, ludo.rooms);
+      const result = snakesEngine.createPrivateRoom(null, { ...req.body, token });
       if (!result.ok) return res.status(400).json({ success: false, error: result.error });
       res.json({ success: true, ...result });
     });

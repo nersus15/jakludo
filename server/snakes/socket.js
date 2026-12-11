@@ -1,7 +1,6 @@
 // Event socket Ular Tangga (snakes:*). Dipasang oleh realtime/socket.js.
 const snakesEngine = require('./engine');
 const snakesStore = require('./store');
-const ludo = require('../modules/ludo');
 const { on, allowAction } = require('../core/realtime/handlers');
 const { chatLimiter, reactionLimiter } = require('../core/realtime/limiters');
 const { createLimiter } = require('../core/lib/limiter');
@@ -16,7 +15,7 @@ function register(_io, socket) {
 
   on(socket, 'snakes:matchmaking:join', (payload, cb) => {
     if (!allowAction(snakesActionLimiter, socket, cb)) return;
-    const res = snakesEngine.joinMatchmaking(socket, payload, ludo.rooms);
+    const res = snakesEngine.joinMatchmaking(socket, payload);
     if (cb) cb(res);
   });
 
@@ -34,7 +33,7 @@ function register(_io, socket) {
 
   on(socket, 'snakes:room:create', (payload, cb) => {
     if (!allowAction(snakesActionLimiter, socket, cb)) return;
-    const res = snakesEngine.createPrivateRoom(socket, payload, ludo.rooms);
+    const res = snakesEngine.createPrivateRoom(socket, payload);
     if (cb) cb(res);
   });
 

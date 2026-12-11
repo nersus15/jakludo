@@ -1,5 +1,6 @@
 // State room di memori: broadcast ke klien, snapshot ke SQLite, dan siklus hidup room.
 const roomSnapshot = require('../../core/rooms/snapshot');
+const roomCodes = require('../../core/rooms/registry');
 const inventory = require('./inventory');
 const { publicSkinSkills, isSkinInvisibleActive, isPlayerInvisibleTo, migrateLegacyPlayerSkills, isSkinRadarActive } = require('./skinSkills');
 const { computeRadar } = require('./radar');
@@ -305,6 +306,11 @@ function restoreRooms({ onResume }) {
       room.animatingMove = null;
       room.dice = null;
     }
+    // Kode snapshot harus diklaim sebelum room baru boleh dibuat (restoreRooms dipanggil sebelum server listen)
+    if (!roomCodes.claim(code, 'ludo')) {
+      console.error(`[room ${code}] kode sudah dipakai game lain, snapshot dilewati`);
+      continue;
+    }
     rooms.set(code, room);
     addHistory(room, '🔄 Server dimulai ulang. Menunggu pemain tersambung kembali...');
 
@@ -324,13 +330,19 @@ function restoreRooms({ onResume }) {
 // SIKLUS HIDUP ROOM
 // ==========================================
 
+// Melepas room dari Map dan dari registry kode. Kode hanya dilepas bila room ini masih pemegangnya.
+function forgetRoom(room) {
+  if (rooms.get(room.code) === room) roomCodes.release(room.code);
+  rooms.delete(room.code);
+  queueRoomSave(room.code);
+}
+
 // reason: pesan untuk pemain yang masih membuka room ini, agar layarnya tidak membeku
 function deleteRoom(room, reason = 'Room sudah ditutup.') {
   clearRoomTimers(room);
   if (room.cleanupTimer) clearTimeout(room.cleanupTimer);
   for (const timer of room.lobbyRemovals.values()) clearTimeout(timer);
-  rooms.delete(room.code);
-  queueRoomSave(room.code);
+  forgetRoom(room);
   if (io) {
     io.to(room.code).emit('room:closed', { code: room.code, reason });
     io.in(room.code).socketsLeave(room.code);
@@ -345,8 +357,7 @@ function removeRoomQuietly(room) {
   room.cleanupTimer = null;
   for (const timer of room.lobbyRemovals.values()) clearTimeout(timer);
   room.lobbyRemovals.clear();
-  rooms.delete(room.code);
-  queueRoomSave(room.code);
+  forgetRoom(room);
 }
 
 function isCreator(room, player) {

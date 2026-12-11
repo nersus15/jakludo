@@ -15,8 +15,8 @@ const socket = require('./socket');
 const skins = require('./skins');
 
 module.exports = {
-  // Map room Ludo. Dipakai engine game lain hanya untuk cek kode room bentrok (lihat catatan
-  // rencana modular monolith, B2). Pemanggil tidak boleh menulisnya langsung.
+  // Map room Ludo, dibaca untuk admin dan HTTP. Kode room dicek lewat core/rooms/registry.
+  // Pemanggil tidak boleh menulisnya langsung.
   get rooms() {
     return store.rooms;
   },

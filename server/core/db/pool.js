@@ -24,20 +24,42 @@ function execPg(text, params = []) {
 
 function execPgTransaction(fn) {
   if (!pool || closed) return Promise.resolve();
-  const run = (async () => {
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await fn(client);
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw err;
-    } finally {
-      client.release();
-    }
-  })();
-  return trackQuery(run);
+  return trackQuery(withTransaction(pool, fn));
+}
+
+// Penulisan write-through: error diteruskan ke pemanggil dan tidak dicatat lalu ditelan. Pemanggil
+// memperbarui memori hanya setelah promise ini resolve. Tanpa pool (mode lokal) langsung resolve.
+// Tulisan tetap masuk ke pendingQueries supaya flush() menunggunya.
+function trackPromise(promise) {
+  const tracked = promise.catch(() => {}).finally(() => {
+    pendingQueries.delete(tracked);
+  });
+  pendingQueries.add(tracked);
+  return promise;
+}
+
+function runPg(text, params = []) {
+  if (!pool || closed) return Promise.resolve();
+  return trackPromise(pool.query(text, params));
+}
+
+function runPgTransaction(fn) {
+  if (!pool || closed) return Promise.resolve();
+  return trackPromise(withTransaction(pool, fn));
+}
+
+async function withTransaction(activePool, fn) {
+  const client = await activePool.connect();
+  try {
+    await client.query('BEGIN');
+    await fn(client);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 function getPool() {
@@ -97,6 +119,8 @@ async function close() {
 module.exports = {
   execPg,
   execPgTransaction,
+  runPg,
+  runPgTransaction,
   getPool,
   isLocalMode,
   isClosed,

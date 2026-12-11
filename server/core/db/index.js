@@ -12,6 +12,8 @@ module.exports = {
   LOCAL_STATE_FILE: paths.LOCAL_STATE_FILE,
   execPg: pool.execPg,
   execPgTransaction: pool.execPgTransaction,
+  runPg: pool.runPg,
+  runPgTransaction: pool.runPgTransaction,
   getPool: pool.getPool,
   isLocalMode: pool.isLocalMode,
   isClosed: pool.isClosed,

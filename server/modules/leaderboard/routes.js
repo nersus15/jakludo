@@ -1,5 +1,5 @@
 // Route leaderboard global dan leaderboard grup. requireUser dan getGroupLeaderboard diterima dari
-// http/routes.js lewat argumen `deps`, supaya modul ini tidak mengimpor modules/users dan modules/social/store
+// bootstrap/routes.js lewat argumen `deps`, supaya modul ini tidak mengimpor modules/users dan modules/social/store
 // dan tidak masuk siklus impor.
 
 const repo = require('./repository');

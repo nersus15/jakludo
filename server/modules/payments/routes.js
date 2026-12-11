@@ -1,5 +1,5 @@
 // Route top-up Coins: paket, pembuatan order, webhook gateway, riwayat, verifikasi, dan simulasi.
-// requireUser dan withKing diterima dari http/routes.js (argumen `users`), supaya modul ini tidak
+// requireUser dan withKing diterima dari bootstrap/routes.js (argumen `users`), supaya modul ini tidak
 // mengimpor modules/users dan tidak masuk siklus impor.
 
 const usersApi = () => require('../users');

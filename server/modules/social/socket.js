@@ -1,4 +1,4 @@
-// Event socket sosial (social:*): identifikasi sesi dan logout. Pelepasan saat disconnect ada di realtime/socket.js.
+// Event socket sosial (social:*): identifikasi sesi dan logout. Pelepasan saat disconnect ada di bootstrap/socket.js.
 const { on } = require('../../core/realtime/handlers');
 const social = require('./store');
 

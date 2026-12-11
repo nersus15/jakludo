@@ -1,7 +1,7 @@
 // Entry point server PlayGo: bootstrap yang menyusun core (Express, Socket.IO, SEO, env) dan state permainan (JakLudo & Monster Quiz).
 //   server/core/              infrastruktur bersama: http/app.js, http/seo.js, realtime/io.js, config/env.js, events.js, lib/
-//   server/http/routes.js     REST API (penyusun; route tiap modul didaftarkan modulnya sendiri)
-//   server/realtime/socket.js event Socket.IO
+//   server/bootstrap/routes.js     REST API (penyusun; route tiap modul didaftarkan modulnya sendiri)
+//   server/bootstrap/socket.js event Socket.IO
 //   server/modules/ludo/      JakLudo: state room, engine permainan, aturan, inventaris item (lewat index.js)
 //   server/modules/shop/items/ definisi item toko (tambah item baru di sini)
 //   server/bootstrap/state.js penyusun state: state lokal (dev/test) dan init PostgreSQL, dipanggil eksplisit di sini
@@ -22,8 +22,8 @@ const adminSpectator = require('./modules/admin/spectator');
 const emailQueue = require('./modules/email/queue');
 const social = require('./modules/social/store');
 const socialEmailBackfill = require('./modules/social/emailBackfill');
-const { createApiRouter } = require('./http/routes');
-const { registerSocketHandlers } = require('./realtime/socket');
+const { createApiRouter } = require('./bootstrap/routes');
+const { registerSocketHandlers } = require('./bootstrap/socket');
 const { createApp, parseCorsOrigin, attachErrorHandler, mountStaticRoutes } = require('./core/http/app');
 const { registerSeoRoutes, registerSsrRoutes } = require('./core/http/seo');
 const { createIo } = require('./core/realtime/io');

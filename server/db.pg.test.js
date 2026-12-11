@@ -73,7 +73,7 @@ if (PG_URL) {
   db = require('./db.pg.reader.test').loadApi();
   economy = require('./modules/economy/store');
   skins = require('./modules/ludo/skins');
-  migrate = require('./migrate');
+  migrate = require('./core/db/migrate');
   ({ collectReads } = require('./db.pg.reader.test'));
   if (ownsRootDir) test.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
 }

@@ -66,13 +66,13 @@ Variabel lingkungan:
 ## Migrasi Database (SQLite -> PostgreSQL)
 
 Saat pertama kali dijalankan dengan `DATABASE_URL`, server otomatis:
-1. Menerapkan seluruh file skema SQL di `server/migrations/*.sql` (dilacak pada tabel `schema_migrations` dengan PostgreSQL *advisory lock*).
+1. Menerapkan seluruh file skema SQL di `server/core/db/migrations/*.sql` (dilacak pada tabel `schema_migrations` dengan PostgreSQL *advisory lock*).
 2. Jika menemukan file SQLite lama (`server/data/jakludo.db`) atau JSON lama, seluruh data (`users`, `user_items`, `sessions`, `leaderboard`, `rooms`) otomatis dipindahkan ke PostgreSQL dalam satu transaksi idempoten, lalu file lama diubah namanya menjadi `jakludo.db.migrated-<timestamp>`.
 
 Kamu juga bisa menjalankan migrasi atau mengecek status secara manual:
 ```bash
 npm run db:migrate                              # jalankan skema + impor server/data/jakludo.db
-node server/migrate.js --from-sqlite path.db    # impor eksplisit dari file SQLite tertentu
+node server/core/db/migrate.js --from-sqlite path.db    # impor eksplisit dari file SQLite tertentu
 npm run db:status                               # cek versi migrasi & jumlah baris di PostgreSQL
 npm run backup                                  # backup PostgreSQL (pg_dump / JSON)
 ```
@@ -209,13 +209,13 @@ server/
   core/db/            pool PostgreSQL, antrean query, registri state write-through, dump/load file lokal
   core/rooms/         snapshot room (tabel rooms)
   modules/leaderboard/repository.js, modules/shop/repository.js, modules/payments/repository.js  tabel masing-masing
-  migrate.js          migrasi skema SQL berversi & migrasi data dari SQLite (jakludo.db) ke PostgreSQL
-  migrations/         file skema SQL berurutan (001_initial_schema.sql, dst.)
-  backup.js           backup database tanpa menghentikan server (npm run backup)
-  http/routes.js      penyusun REST API: tiap modul mendaftarkan route-nya lewat index.js
-  http/activeRooms.js route /rooms/active (platform, karena membaca beberapa game)
-  realtime/socket.js  penyusun Socket.IO: memanggil register() tiap domain, log koneksi, dan disconnect
-  realtime/roomInvite.js  event room:invite (lintas game), ditaruh di platform
+  core/db/migrate.js   migrasi skema SQL berversi & migrasi data dari SQLite (jakludo.db) ke PostgreSQL
+  core/db/migrations/  file skema SQL berurutan (001_initial_schema.sql, dst.)
+  core/db/backup.js    backup database tanpa menghentikan server (npm run backup)
+  bootstrap/routes.js  penyusun REST API: tiap modul mendaftarkan route-nya lewat index.js
+  bootstrap/activeRooms.js route /rooms/active (platform, karena membaca beberapa game)
+  bootstrap/socket.js  penyusun Socket.IO: memanggil register() tiap domain, log koneksi, dan disconnect
+  bootstrap/roomInvite.js  event room:invite (lintas game), ditaruh di platform
   modules/
     ludo/
       index.js        API publik JakLudo; satu-satunya pintu untuk kode di luar modules/ludo/

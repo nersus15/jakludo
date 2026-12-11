@@ -7,13 +7,13 @@ const fs = require('fs');
 const path = require('path');
 
 // Runtime data dan SQL bukan kode JS; hanya diabaikan pada level root server.
-const ROOT_IGNORED_DIRS = new Set(['node_modules', 'data', 'migrations']);
+const ROOT_IGNORED_DIRS = new Set(['node_modules', 'data']);
 
 // Modul bersama (core/) tidak wajib punya satu pintu masuk.
 const SHARED_MODULES = new Set(['core', 'kernel', 'modules/kernel']);
 
 const OPS_MODULES = new Set(['ops', 'modules/ops', 'modules/admin']);
-const PLATFORM_MODULES = new Set(['http', 'realtime', 'index', 'platform', 'modules/platform']);
+const PLATFORM_MODULES = new Set(['bootstrap', 'index', 'platform', 'modules/platform']);
 
 // Paket yang tidak boleh disentuh layer domain (I/O, transport, atau SDK eksternal).
 const FORBIDDEN_PACKAGES = [

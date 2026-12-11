@@ -1,4 +1,4 @@
-// Backup database PostgreSQL tanpa menghentikan server: node server/backup.js [file-tujuan]
+// Backup database PostgreSQL tanpa menghentikan server: node server/core/db/backup.js [file-tujuan]
 // Menggunakan pg_dump jika tersedia di sistem, atau mengekspor seluruh tabel ke format JSON terstruktur.
 const fs = require('fs');
 const path = require('path');
@@ -6,7 +6,7 @@ const { spawnSync } = require('child_process');
 const { Pool } = require('pg');
 const { getPoolConfig } = require('./migrate');
 
-const DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, 'data');
+const DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, '..', '..', 'data');
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 
 async function main() {

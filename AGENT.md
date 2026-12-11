@@ -50,6 +50,6 @@ Jawab ringkas dalam bahasa pengguna: apa yang berubah, file penting, hasil tes/b
 
 - `client/src`: aplikasi pemain; `client/src/admin`: aplikasi admin.
 - `server`: HTTP/socket, database, game, sosial, admin dan domain backend.
-- `server/migrations`: skema PostgreSQL berurutan.
+- `server/core/db/migrations`: skema PostgreSQL berurutan.
 - `server/**/*.test.js`: tes Node.js.
 - `DESIGN.md`, `README.md`, `DEPLOYMENT.md`: desain dan dokumentasi operasional.

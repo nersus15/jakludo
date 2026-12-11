@@ -1,4 +1,4 @@
-// Event socket Ular Tangga (snakes:*). Dipasang oleh realtime/socket.js.
+// Event socket Ular Tangga (snakes:*). Dipasang oleh bootstrap/socket.js.
 const snakesEngine = require('./engine');
 const snakesStore = require('./store');
 const { on, allowAction } = require('../../core/realtime/handlers');

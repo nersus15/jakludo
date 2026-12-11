@@ -1,5 +1,5 @@
 // Event socket admin: pantau live room (admin:watch:*) dan stream feedback (admin:feedback:*).
-// Dipasang oleh realtime/socket.js.
+// Dipasang oleh bootstrap/socket.js.
 const usersApi = () => require('../users');
 const authApi = () => require('../auth');
 const adminSpectator = require('./spectator');

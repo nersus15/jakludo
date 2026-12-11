@@ -117,7 +117,7 @@ Pelanggaran yang sudah diketahui:
 
 ## Peta server
 
-Kolom **Asal** adalah lokasi sebelum pemindahan. Folder domain `economy`, `chess`, `quiz`, `snakes`, `echo`, `social`, `weeklyRewards`, `feedback`, `email`, dan `admin` sudah dipindah ke `server/modules/<nama>/` dengan `git mv` supaya riwayat file tetap terlacak.
+Kolom **Asal** adalah lokasi sebelum pemindahan. Folder domain `economy`, `chess`, `quiz`, `snakes`, `echo`, `social`, `weeklyRewards`, `feedback`, `email`, dan `admin` sudah dipindah ke `server/modules/<nama>/` (A11a). `migrate.js`, `migrations/`, dan `backup.js` sudah pindah ke `server/core/db/`, serta `http/routes.js`, `http/activeRooms.js`, `realtime/socket.js`, dan `realtime/roomInvite.js` ke `server/bootstrap/` (A11b). Semua pemindahan memakai `git mv` supaya riwayat file tetap terlacak.
 
 ### core/
 
@@ -262,7 +262,7 @@ Memindahkan seluruh state room ke Redis bukan jalan yang baik. Setiap lemparan d
 **Risiko yang lebih nyata di home server: ketersediaan, bukan skala.**
 
 - **Server dan database hidup kembali sendiri** setelah listrik atau internet rumah padam: `restart: unless-stopped` sudah ada di `docker-compose.yml`; yang perlu dipastikan adalah BIOS mini PC diatur menyala otomatis setelah listrik kembali.
-- **Backup Postgres terjadwal ke penyimpanan di luar mini PC.** `server/backup.js` dan integrasi S3 sudah ada; yang perlu dipastikan adalah backup otomatis dan tidak hanya tersimpan di disk yang sama. Kalau disk mini PC rusak, data akun dan saldo pemain ikut hilang.
+- **Backup Postgres terjadwal ke penyimpanan di luar mini PC.** `server/core/db/backup.js` dan integrasi S3 sudah ada; yang perlu dipastikan adalah backup otomatis dan tidak hanya tersimpan di disk yang sama. Kalau disk mini PC rusak, data akun dan saldo pemain ikut hilang.
 - **Uptime check dari luar** ke endpoint `/health` yang sudah ada, supaya kita tahu server mati sebelum pemain yang melapor.
 - **Websocket lewat Cloudflare Tunnel** tidak perlu diubah: ping bawaan Socket.IO tiap 25 detik sudah menjaga koneksi tetap hidup.
 
@@ -433,8 +433,8 @@ Semua file test ikut `npm test`, workflow CI, tes arsitektur dengan baseline, bu
    - `core/metrics.js` (temuan 5) tidak dibutuhkan untuk memindah kode, jadi dikerjakan setelah jalur A server dan sebelum B1, B8, dan B10.
 2. **Kerangka `core/`**: `events`, `lib`, `config`, dan penyesuaian tes arsitektur.
 3. **Rename `game/` → `modules/ludo/`**, dengan `index.js` sebagai pintu publik. `admin` beralih ke API baca room.
-4. **Pecah `realtime/socket.js`** menjadi `socket.js` per modul dengan pola `register(io, socket)`, satu domain per PR.
-5. **Pecah `http/routes.js`** (34 route) menjadi `routes.js` per modul. Pola `registerXxxRoutes` sudah dipakai modul lain.
+4. **Pecah `bootstrap/socket.js`** menjadi `socket.js` per modul dengan pola `register(io, socket)`, satu domain per PR.
+5. **Pecah `bootstrap/routes.js`** (34 route) menjadi `routes.js` per modul. Pola `registerXxxRoutes` sudah dipakai modul lain.
 6. **Pecah `db.js` lewat fasad**, satu domain per PR: snapshot room, payments, shop, leaderboard, users, auth dan sesi.
 7. **Pindahkan skin ke `modules/ludo/skins/`** untuk memutus lingkaran `ludo` ↔ `economy`. Setelah itu putuskan sisa siklus, termasuk `ludo` ↔ `social` dan `email` ↔ `social`.
 8. **Klien:** `shared/` dan `features/ludo/` dulu, lalu fitur lain satu per satu. CSS di PR tersendiri.
@@ -478,6 +478,7 @@ Dipilih memakai rekomendasi supaya pekerjaan tidak berhenti. Belum direview.
 | B7 | Stok item juga dihapus dari tampilan pantau admin, karena panel admin tidak memakainya. Room Ludo sekarang dikirim per penerima: payload turun dari 4,4 KB ke 3,0 KB per pemain, dengan biaya CPU sekitar +50 µs per update untuk room 4 pemain | Tambahkan `withItems` untuk spectator bila panel admin butuh |
 | B8 | Ditunda. Setelah B7, payload room Ludo sekitar 3 KB per pemain per update, dan belum ada data metrik produksi yang menunjukkan bandwidth upload jadi masalah. Dikerjakan bila grafik byte per event di admin menunjukkan `room:update` mendekati batas upload rumah | Lihat `/api/admin/metrics` setelah beberapa hari di produksi |
 | B9 | Izin baru `finance.view` dan `finance.update` untuk aturan Coins. Sebelumnya belum ada nama izin keuangan. Admin tanpa daftar izin eksplisit tetap punya semua izin. Struktur aturan (jenis hadiah, aturan bot, alasan selesai) tidak bisa diubah lewat API, hanya angkanya. Rating catur tetap memakai config kode. Audit perubahan masih di memori seperti audit admin lain | Ganti konstanta `FINANCE_*_PERMISSION` di `server/modules/admin/rewards.js` |
+| A11b | `http/routes.js`, `realtime/socket.js`, dan `roomInvite.js` ditaruh di `bootstrap/` (composition root) karena menyusun banyak modul sekaligus. Alternatifnya memecahnya ke `socket.js` dan `routes.js` tiap modul | Pecah per modul seperti langkah 4 dan 5 Jalur A, lalu file tiap modul pindah ke `modules/<nama>/` |
 | B10 | Tidak dikerjakan kecuali hasil ukur setelah B1 menunjukkan data user dan sesi memang membebani memori atau waktu start | Keputusan dari angka metrik |
 
 ### Bug lama yang ditemukan selama refactor

@@ -1,5 +1,5 @@
 // Event socket Ludo (room:* dan game:*). Dipasang lewat modules/ludo/index.js (registerSocket).
-// Disconnect tidak dipasang di sini: realtime/socket.js memanggil handleDeparture secara eksplisit.
+// Disconnect tidak dipasang di sini: bootstrap/socket.js memanggil handleDeparture secara eksplisit.
 // Berkas internal dipanggil lewat objeknya (store.x, lobby.x, engine.x) agar pembungkus tetap terpanggil.
 const authApi = () => require('../auth');
 const social = require('../social/store');

@@ -1,4 +1,4 @@
-// Event socket Balap Mobil Echo (echo:race:*). Dipasang oleh realtime/socket.js.
+// Event socket Balap Mobil Echo (echo:race:*). Dipasang oleh bootstrap/socket.js.
 const echoRaceEngine = require('./raceEngine');
 const { on, allowAction } = require('../../core/realtime/handlers');
 const { createLimiter } = require('../../core/lib/limiter');

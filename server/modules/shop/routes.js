@@ -1,5 +1,5 @@
 // Route toko item dan koreksi stok/Coins pemain oleh admin.
-// Modul users, dan sinkron stok ke room game (onUserItemsChanged), diterima dari http/routes.js lewat argumen.
+// Modul users, dan sinkron stok ke room game (onUserItemsChanged), diterima dari bootstrap/routes.js lewat argumen.
 // Dengan begitu modul ini tidak mengimpor modul game atau users, dan tidak masuk siklus impor.
 
 const repo = require('./repository');
@@ -9,7 +9,7 @@ const { asyncRoute } = require('../../core/http/routeHelpers');
 
 function registerShopRoutes(api, { users, onUserItemsChanged }) {
   if (typeof onUserItemsChanged !== 'function') {
-    throw new Error('registerShopRoutes: onUserItemsChanged wajib dikirim http/routes.js');
+    throw new Error('registerShopRoutes: onUserItemsChanged wajib dikirim bootstrap/routes.js');
   }
   const { requireUser, requireAdmin, withKing } = users;
 

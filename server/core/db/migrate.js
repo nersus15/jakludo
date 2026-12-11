@@ -1,21 +1,21 @@
 // Mekanisme migrasi database PostgreSQL untuk JakLudo:
-// 1. Menjalankan migrasi skema SQL berurutan (server/migrations/*.sql) dengan advisory lock
+// 1. Menjalankan migrasi skema SQL berurutan (server/core/db/migrations/*.sql) dengan advisory lock
 // 2. Memigrasikan data lama dari SQLite (jakludo.db) dan/atau JSON lama ke PostgreSQL secara idempoten
 //
 // Penggunaan CLI:
-//   node server/migrate.js                           # jalankan migrasi skema + impor jakludo.db jika ada
-//   node server/migrate.js --from-sqlite <path.db>   # impor eksplisit dari file SQLite tertentu
-//   node server/migrate.js --status                  # lihat status migrasi & jumlah baris di PostgreSQL
+//   node server/core/db/migrate.js                           # jalankan migrasi skema + impor jakludo.db jika ada
+//   node server/core/db/migrate.js --from-sqlite <path.db>   # impor eksplisit dari file SQLite tertentu
+//   node server/core/db/migrate.js --status                  # lihat status migrasi & jumlah baris di PostgreSQL
 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { Pool } = require('pg');
-const { loadDotEnv, reloadDotEnvIfChanged } = require('./core/config/env');
+const { loadDotEnv, reloadDotEnvIfChanged } = require('../config/env');
 
 const MIGRATIONS_DIR = path.join(__dirname, 'migrations');
-const DEFAULT_DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, 'data');
+const DEFAULT_DATA_DIR = process.env.JAKLUDO_DATA_DIR || path.join(__dirname, '..', '..', 'data');
 // Kunci advisory lock khusus JakLudo agar migrasi paralel antar container aman
 const MIGRATION_LOCK_ID = 74656231;
 

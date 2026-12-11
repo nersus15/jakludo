@@ -15,7 +15,7 @@ const {
   migrateSqliteToPostgres,
   migrateLegacyJsonToPostgres,
   readSqliteDatabase
-} = require('../migrate');
+} = require('../core/db/migrate');
 const core = require('../core/db');
 const rooms = require('../core/rooms/snapshot');
 const users = require('../modules/users');

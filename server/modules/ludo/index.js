@@ -55,11 +55,11 @@ module.exports = {
   syncOwnedItems: (...args) => store.syncOwnedItems(...args),
   syncPlayerName: (...args) => store.syncPlayerName(...args),
 
-  // Dipakai di luar modul: pemutusan koneksi (realtime/socket.js) dan pemulihan room saat start
+  // Dipakai di luar modul: pemutusan koneksi (bootstrap/socket.js) dan pemulihan room saat start
   handleDeparture: (...args) => lobby.handleDeparture(...args),
   triggerTurn: (...args) => engine.triggerTurn(...args),
 
-  // Event socket Ludo (room:* dan game:*) dipasang realtime/socket.js lewat sini
+  // Event socket Ludo (room:* dan game:*) dipasang bootstrap/socket.js lewat sini
   registerSocket: (io, socketInstance) => socket.register(io, socketInstance),
 
   // Stok item pemain (dipakai saat memuat profil dan setelah hadiah)

@@ -64,7 +64,7 @@ function verifyBasicAuthRegister(req, res) {
   return { authenticatedUser: expectedUser };
 }
 
-// sendAccountVerificationEmail dan adjustDiamonds dikirim http/routes.js (modul auth tidak mengimpor economy & email).
+// sendAccountVerificationEmail dan adjustDiamonds dikirim bootstrap/routes.js (modul auth tidak mengimpor economy & email).
 function registerAuthRoutes(api, { recordAdminAudit, sendAccountVerificationEmail, adjustDiamonds }) {
   if (typeof sendAccountVerificationEmail !== 'function' || typeof adjustDiamonds !== 'function') {
     throw new Error('registerAuthRoutes: sendAccountVerificationEmail dan adjustDiamonds wajib dikirim');

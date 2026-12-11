@@ -183,7 +183,7 @@ async function runRestartScenario({ dataDir, pgUrl }) {
         assert.equal(mig.rows.length, 1, 'migrasi 039 tercatat');
 
         // Migrasi 039 idempotent, dan baris snapshot format lama (tanpa game) dibaca sebagai ludo
-        const migrationSql = fs.readFileSync(path.join(SERVER_ROOT, 'migrations', '039_room_snapshot_game.sql'), 'utf8');
+        const migrationSql = fs.readFileSync(path.join(SERVER_ROOT, 'core', 'db', 'migrations', '039_room_snapshot_game.sql'), 'utf8');
         await db.query(migrationSql);
         await db.query(`INSERT INTO rooms (code, state, updated_at) VALUES ('LEGAC', '{}'::jsonb, $1)`, [Date.now()]);
         const legacy = await db.query(`SELECT game FROM rooms WHERE code = 'LEGAC'`);

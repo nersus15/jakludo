@@ -8,11 +8,11 @@
     "dev:server": "node --watch server/index.js",
     "build": "vite build",
     "start": "node server/index.js",
-    "db:migrate": "node server/migrate.js",
-    "db:status": "node server/migrate.js --status",
+    "db:migrate": "node server/core/db/migrate.js",
+    "db:status": "node server/core/db/migrate.js --status",
     "test": "node server/run-tests.cjs",
     "test:pg": "node server/run-pg-tests.cjs",
-    "backup": "node server/backup.js"
+    "backup": "node server/core/db/backup.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1165.0",

@@ -1,4 +1,4 @@
-// Event socket leaderboard:get. Dipasang realtime/socket.js lewat index.js modul leaderboard.
+// Event socket leaderboard:get. Dipasang bootstrap/socket.js lewat index.js modul leaderboard.
 const repo = require('./repository');
 const { on } = require('../../core/realtime/handlers');
 

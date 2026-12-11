@@ -5,7 +5,7 @@
 'use strict';
 
 const LAYERS = [
-  ['index', 'http', 'realtime', 'bootstrap', 'scripts', 'architecture', 'run-tests', 'run-pg-tests'],
+  ['index', 'bootstrap', 'scripts', 'architecture', 'run-tests', 'run-pg-tests'],
   ['modules/admin'],
   ['modules/weeklyRewards'],
   ['modules/ludo', 'modules/quiz', 'modules/chess', 'modules/snakes', 'modules/echo'],
@@ -19,7 +19,7 @@ const LAYERS = [
   ['modules/users'],
   ['modules/leaderboard'],
   ['modules/rewards'],
-  ['core', 'migrate', 'backup']
+  ['core']
 ];
 
 const TIER_OF = new Map();

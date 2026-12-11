@@ -1,4 +1,4 @@
-// Event socket Monster Quiz Battle (quiz:*). Dipasang oleh realtime/socket.js.
+// Event socket Monster Quiz Battle (quiz:*). Dipasang oleh bootstrap/socket.js.
 const quizEngine = require('./engine');
 const quizStore = require('./store');
 const { on, allowAction } = require('../../core/realtime/handlers');

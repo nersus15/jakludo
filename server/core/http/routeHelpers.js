@@ -1,4 +1,4 @@
-// Helper Express tanpa logika domain, dipakai route di modules/ dan http/.
+// Helper Express tanpa logika domain, dipakai route di modules/ dan bootstrap/.
 
 const crypto = require('crypto');
 

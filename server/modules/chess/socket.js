@@ -1,4 +1,4 @@
-// Event socket Chess Master (chess:*). Dipasang oleh realtime/socket.js.
+// Event socket Chess Master (chess:*). Dipasang oleh bootstrap/socket.js.
 const chessEngine = require('./engine');
 const chessStore = require('./store');
 const { on, allowAction } = require('../../core/realtime/handlers');

@@ -20,10 +20,12 @@ const LEGACY_KEYS = Object.freeze(['botOpponent', 'winnerMustBeHuman']);
 const OPTIONAL_KEYS = Object.freeze(['countBotMatches', 'soloBots']);
 
 class RewardRulesError extends Error {
-  constructor(message, status = 400) {
+  constructor(message, status = 400, reason = message) {
     super(message);
     this.name = 'RewardRulesError';
     this.status = status;
+    // Alasan singkat untuk peringatan di panel admin, mis. "placement.4 harus berupa daftar 4 angka ...".
+    this.reason = reason;
   }
 }
 
@@ -40,7 +42,8 @@ function deepFreeze(value) {
 }
 
 function fail(path, message) {
-  throw new RewardRulesError(`Aturan tidak valid di ${path || 'root'}: ${message}`);
+  const reason = path ? `${path} ${message}` : message;
+  throw new RewardRulesError(`Aturan tidak valid di ${path || 'root'}: ${message}`, 400, reason);
 }
 
 function checkInteger(value, path) {
@@ -124,13 +127,19 @@ function validateRules(game, input) {
   return deepFreeze(cloneJson(normalized));
 }
 
-// Baca aturan dari snapshot atau baris database. Mengembalikan null bila tidak valid (tanpa melempar).
-function parseStoredRules(game, raw) {
+// Baca aturan dari snapshot atau baris database tanpa melempar. Mengembalikan { rules, reason }:
+// rules null dan reason berisi alasan bila tidak valid. Kunci format lama tidak dianggap alasan (tidak ada peringatan).
+function readStoredRules(game, raw) {
   try {
-    return validateRules(game, raw);
-  } catch {
-    return null;
+    return { rules: validateRules(game, raw), reason: null };
+  } catch (err) {
+    return { rules: null, reason: err.reason || err.message };
   }
+}
+
+// Sama seperti readStoredRules, tetapi hanya mengembalikan aturan (atau null).
+function parseStoredRules(game, raw) {
+  return readStoredRules(game, raw).rules;
 }
 
 module.exports = {
@@ -140,5 +149,6 @@ module.exports = {
   defaultTemplate,
   deepFreeze,
   parseStoredRules,
+  readStoredRules,
   validateRules
 };

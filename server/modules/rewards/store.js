@@ -12,6 +12,9 @@ const schema = require('./schema');
 
 const overrides = new Map(); // game -> { rules (beku), updatedAt, updatedBy }
 const defaults = new Map(); // game -> config kode sebagai objek beku
+// game -> override tersimpan yang dibuang saat dibaca karena tidak valid lagi (mis. struktur aturan berubah).
+// Game itu memakai config kode, dan admin melihat peringatan ini di panel. Dihapus saat aturan disimpan atau direset.
+const droppedOverrides = new Map(); // game -> { reason, droppedAt, savedAt }
 
 function assertGame(game) {
   if (!Object.prototype.hasOwnProperty.call(GAMES, game)) {
@@ -38,13 +41,16 @@ function isOverridden(game) {
 
 function describeRule(game) {
   const override = overrides.get(game);
+  const dropped = droppedOverrides.get(game);
   return {
     game,
     rules: getRules(game),
     defaults: getDefaultRules(game),
     source: override ? 'database' : 'config',
     updatedAt: override ? override.updatedAt : null,
-    updatedBy: override ? override.updatedBy : null
+    updatedBy: override ? override.updatedBy : null,
+    // Override yang dibuang dan nilai default dipakai. null bila tidak ada.
+    droppedOverride: dropped ? { ...dropped } : null
   };
 }
 
@@ -81,30 +87,37 @@ async function updateRules(game, input, { adminUser = null } = {}) {
   const updatedBy = adminUser?.id || null;
   await persistUpsert(game, rules, updatedBy);
   overrides.set(game, { rules, updatedAt: new Date().toISOString(), updatedBy });
+  droppedOverrides.delete(game);
   coreDb.persistLocalFallback();
   return { previous, current: rules };
 }
 
-// Kembali ke config kode untuk satu game: baris override dihapus.
+// Kembali ke config kode untuk satu game: baris override dihapus (termasuk override yang sempat dibuang).
 async function resetRules(game) {
   const previous = getRules(game);
   await persistDelete(game);
   overrides.delete(game);
+  droppedOverrides.delete(game);
   coreDb.persistLocalFallback();
   return { previous, current: getDefaultRules(game) };
 }
 
-// Isi override dari sebuah baris/objek yang tersimpan. Baris yang tidak valid dilewati dan dicatat di log.
+// Isi override dari sebuah baris/objek yang tersimpan. Baris yang tidak valid dibuang: game memakai config kode,
+// alasannya dicatat di log dan di droppedOverrides supaya admin melihatnya.
 function loadOverride(game, rules, updatedAt, updatedBy) {
   if (!Object.prototype.hasOwnProperty.call(GAMES, game)) return false;
-  const parsed = schema.parseStoredRules(game, rules);
+  const savedAt = updatedAt ? new Date(updatedAt).toISOString() : null;
+  const { rules: parsed, reason } = schema.readStoredRules(game, rules);
   if (!parsed) {
-    console.error(`[rewards] aturan ${game} di penyimpanan tidak valid, memakai config kode`);
+    console.error(`[rewards] aturan ${game} di penyimpanan tidak valid, memakai config kode: ${reason}`);
+    overrides.delete(game);
+    droppedOverrides.set(game, { reason, droppedAt: new Date().toISOString(), savedAt });
     return false;
   }
+  droppedOverrides.delete(game);
   overrides.set(game, {
     rules: parsed,
-    updatedAt: updatedAt ? new Date(updatedAt).toISOString() : null,
+    updatedAt: savedAt,
     updatedBy: updatedBy || null
   });
   return true;
@@ -130,6 +143,7 @@ const stateSlice = {
   fetch: activePool => activePool.query('SELECT game, rules, updated_at, updated_by FROM reward_rules'),
   apply: res => {
     overrides.clear();
+    droppedOverrides.clear();
     for (const row of res.rows) {
       loadOverride(row.game, row.rules, row.updated_at, row.updated_by);
     }
@@ -138,6 +152,7 @@ const stateSlice = {
 
 function resetForTests() {
   overrides.clear();
+  droppedOverrides.clear();
 }
 
 module.exports = {

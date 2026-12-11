@@ -111,6 +111,8 @@ if (require.main === module) {
     .then(async () => {
       // Harus sebelum server.listen: semua game dipulihkan dan kode snapshot diklaim di registry sebelum room baru boleh dibuat
       roomRestore.restoreAllRooms();
+      // Setelah room dipulihkan: match 'active' yang tidak punya room hidup ditutup, lalu dibersihkan tiap jam
+      chessEngine.startStaleMatchSweep();
       await socialEmailBackfill.backfillPendingFriendRequests({ triggeredBy: 'startup' }).catch(err => {
         console.error('[EMAIL BACKFILL]', err);
       });
@@ -127,6 +129,7 @@ if (require.main === module) {
     });
 } else {
   roomRestore.restoreAllRooms();
+  chessEngine.startStaleMatchSweep();
   emailQueue.startWorker();
 }
 

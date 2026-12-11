@@ -911,6 +911,43 @@ function cancelMatchRecord(matchId, reason = 'cancelled') {
   return match;
 }
 
+// Tutup rekaman match yang masih berjalan (waiting/active) tanpa room hidup: snapshot kedaluwarsa, snapshot gagal
+// dipulihkan, atau sisa match 'active' yang ditinggal room-nya. Status 'cancelled' dipakai karena itu nilai yang
+// diizinkan CHECK di migrasi 018. Tidak ada Coins atau Elo: match tidak selesai, hanya dibatalkan. Memori ikut
+// diperbarui bila match termuat; baris database yang sudah completed tidak disentuh.
+function expireStoredMatch(matchId, reason) {
+  const now = Date.now();
+  const match = state.matches.get(matchId);
+  if (match && (match.status === 'waiting' || match.status === 'active')) {
+    match.status = 'cancelled';
+    match.terminationReason = reason;
+    match.finishedAt = now;
+    match.updatedAt = now;
+    persistLocalChess();
+  }
+  return coreDb.execPg(
+    `UPDATE chess_matches SET status = 'cancelled', termination_reason = $1, finished_at = $2, updated_at = $2
+     WHERE id = $3 AND status IN ('waiting', 'active')`,
+    [reason, now, matchId]
+  );
+}
+
+// Id match 'active' yang belum diperbarui sejak cutoffMs (epoch ms). Dibaca dari database bila ada, jadi match di
+// luar 300 match yang dimuat saat start ikut terbaca; mode lokal membaca memori. Memakai chess_matches_status_idx.
+async function listStaleActiveMatchIds(cutoffMs) {
+  const pool = coreDb.getPool();
+  if (!pool) {
+    return Array.from(state.matches.values())
+      .filter(m => m.status === 'active' && (Number(m.updatedAt) || 0) < cutoffMs)
+      .map(m => m.id);
+  }
+  const res = await pool.query(
+    `SELECT id FROM chess_matches WHERE status = 'active' AND updated_at < $1`,
+    [cutoffMs]
+  );
+  return res.rows.map(r => r.id);
+}
+
 function decorateMatchSummary(m, viewerUserId = null) {
   if (!m) return null;
   const wUser = resolveUserOrBot(m.whitePlayerId, m.whiteRatingBefore);
@@ -1063,6 +1100,8 @@ module.exports = {
   recordMove,
   finalizeMatchRecord,
   cancelMatchRecord,
+  expireStoredMatch,
+  listStaleActiveMatchIds,
   getStoredMatchStatus,
   getPlayerMatches,
   getMatchDetail,

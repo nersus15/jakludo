@@ -808,17 +808,6 @@
   border: 2px solid var(--ink-line);
 }
 
-.lobby__invite {
-  display: grid;
-  gap: var(--space-3);
-}
-
-@media (min-width: 768px) {
-  .lobby__invite {
-    grid-column: 1 / -1;
-  }
-}
-
 /* ---------- Toast Undangan Room ---------- */
 
 .toast--invite {
@@ -842,12 +831,6 @@
 }
 
 /* ---------- Link Card Badge ---------- */
-
-.link-card__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
 
 /* ---------- Ikon Vektor Bertema Papan ---------- */
 

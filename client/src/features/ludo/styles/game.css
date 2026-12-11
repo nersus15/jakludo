@@ -301,14 +301,9 @@
   animation: rise-in 0.2s var(--ease);
 }
 
-.notice--good,
 .notice--item {
   background: var(--brand-soft);
   border-color: var(--ink-line);
-}
-
-.notice--warn {
-  background: var(--danger-soft);
 }
 
 .notice__icon {

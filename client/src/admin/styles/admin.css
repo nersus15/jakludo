@@ -2369,11 +2369,6 @@ textarea:focus-visible {
   text-transform: uppercase;
 }
 
-.adm-wr-streak-card__icon {
-  font-size: 22px;
-  line-height: 1;
-}
-
 .adm-wr-streak-card__img {
   width: 28px;
   height: 28px;

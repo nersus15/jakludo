@@ -1264,12 +1264,6 @@
   gap: 6px;
 }
 
-.cm-ply-counter {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--text-muted);
-}
-
 .cm-moves-list {
   max-height: 290px;
   overflow-y: auto;

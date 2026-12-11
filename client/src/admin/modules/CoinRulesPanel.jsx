@@ -24,7 +24,7 @@ const GAME_META = {
   },
   chess: {
     label: 'Catur',
-    note: 'Hadiah untuk pemenang, hadiah seri, dan syarat menyerah atau abandon dini.',
+    note: 'Hadiah untuk pemenang, hadiah seri, dan syarat menyerah atau abandon dini. Rating Elo catur tidak diatur di sini dan tidak pernah berubah melawan bot.',
     botToggle: true,
     botLabel: 'Hitung pertandingan lawan bot (satu pemain manusia)'
   },

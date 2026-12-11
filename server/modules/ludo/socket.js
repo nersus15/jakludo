@@ -29,6 +29,10 @@ invites.registerInviteGame({
 const ludoActionLimiter = createLimiter({ windowMs: 3000, max: 25 });
 const ludoPlayLimiter = createLimiter({ windowMs: 3000, max: 35 });
 
+function logUseItemError(err) {
+  console.error('[ludo] useItem gagal:', err.message);
+}
+
 // Target eliminasi: format baru { target: { playerId, pawnIdx } }, format lama { targetPlayerId, targetPawnIdx }
 function readTarget(payload) {
   if (payload.target && typeof payload.target === 'object') return payload.target;
@@ -144,7 +148,7 @@ function register(io, socket) {
   // Satu event untuk semua item aktif: { itemId, target }
   on(socket, 'game:use_item', ({ itemId, target }) => {
     if (!ludoPlayLimiter(socket.id)) return;
-    engine.useItem(socket, currentRoom(), { itemId, target });
+    engine.useItem(socket, currentRoom(), { itemId, target }).catch(logUseItemError);
   });
   on(socket, 'game:use_skin_skill', payload => {
     if (!ludoPlayLimiter(socket.id)) return;
@@ -153,7 +157,7 @@ function register(io, socket) {
   // Kompatibilitas klien lama yang masih terbuka saat deploy. Hapus setelah semua klien diperbarui.
   on(socket, 'game:use_force_return', payload => {
     if (!ludoPlayLimiter(socket.id)) return;
-    engine.useItem(socket, currentRoom(), { itemId: 'forceReturn', target: readTarget(payload) });
+    engine.useItem(socket, currentRoom(), { itemId: 'forceReturn', target: readTarget(payload) }).catch(logUseItemError);
   });
 
   on(socket, 'game:reaction', ({ emoji }) => {

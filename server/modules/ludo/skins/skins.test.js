@@ -65,7 +65,7 @@ async function registerPlayer(prefix) {
 
 // Tambah 20 Diamonds lewat konversi Coins (3.000 Coins -> 20 Diamonds), sama seperti tes economy.
 async function fundTwentyDiamonds(player) {
-  leaderboardApi().awardUserPoints(player.user.id, 3000);
+  await leaderboardApi().awardUserPoints(player.user.id, 3000);
   const conv = await api('/api/economy/convert', {
     method: 'POST',
     token: player.token,
@@ -137,7 +137,7 @@ test('idempotency key sama: saldo dipotong sekali dan replay mengembalikan trans
 test('ganti skin: di lobby berhasil, saat pertandingan berjalan ditolak 409 dan skin tetap', async () => {
   const player = await registerPlayer('skin_ganti');
   await fundTwentyDiamonds(player);
-  leaderboardApi().awardUserPoints(player.user.id, 3000);
+  await leaderboardApi().awardUserPoints(player.user.id, 3000);
   await api('/api/economy/convert', {
     method: 'POST',
     token: player.token,

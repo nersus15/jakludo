@@ -386,7 +386,7 @@ test('admin menghapus item lewat endpoint: stok di room aktif ikut hilang tanpa 
 
 test('batas pembelian item: maksimal 10 per item per bulan, pembelian ke-11 ditolak tanpa memotong Coins', async () => {
   const u = await register();
-  leaderboardApi().awardUserPoints(u.user.id, 5000);
+  await leaderboardApi().awardUserPoints(u.user.id, 5000);
   for (let i = 1; i <= shopApi().MONTHLY_ITEM_PURCHASE_LIMIT; i++) {
     const res = await buy(u.token, 'blackholeShield');
     assert.equal(res.success, true, `pembelian ke-${i}: ${res.error}`);

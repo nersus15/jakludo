@@ -486,7 +486,7 @@ function handleDeparture(socket, r, { intentional }) {
     if (!r.winner && wasActive) {
       const activeRemaining = r.players.filter(p => !p.isOut);
       if (activeRemaining.length === 1) {
-        engine.declareWinner(r, activeRemaining[0], { endReason: 'forfeit' });
+        engine.declareWinner(r, activeRemaining[0], { endReason: 'forfeit' }).catch(err => console.error('[ludo] declareWinner gagal:', err.message));
       } else if (r.players[r.turn]?.id === departing.id) {
         engine.advanceTurn(r);
       } else {

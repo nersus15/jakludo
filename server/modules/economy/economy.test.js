@@ -81,7 +81,7 @@ test('Diamonds & Coins: konversi Diamonds ke Coins ditutup, saldo tidak berubah'
   const aliceToken = aliceAuth.token;
 
   // Beri Alice 50 Diamonds via konversi Coins -> Diamonds (5.000 Coins -> 50 Diamonds)
-  leaderboardApi().awardUserPoints(aliceId, 5000);
+  await leaderboardApi().awardUserPoints(aliceId, 5000);
   const setupConv = await apiJson('/api/economy/convert', {
     method: 'POST',
     token: aliceToken,
@@ -648,7 +648,7 @@ test('JakLudo Skin Shop & Integrasi Bidak: beli skin, validasi kepemilikan, equi
   const token = playerAuth.token;
 
   // Konversi 20 Diamonds dari Coins (2.000 Coins -> 20 Diamonds)
-  leaderboardApi().awardUserPoints(playerAuth.user.id, 3000);
+  await leaderboardApi().awardUserPoints(playerAuth.user.id, 3000);
   await apiJson('/api/economy/convert', {
     method: 'POST',
     token,

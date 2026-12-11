@@ -27,7 +27,7 @@ async function registerWithSkin(prefix, skinId = null) {
   const uname = `${prefix}_${Date.now().toString(36).slice(-5)}_${Math.random().toString(36).slice(2, 5)}`;
   const auth = await register(uname);
   if (skinId) {
-    leaderboardApi().awardUserPoints(auth.user.id, 6000);
+    await leaderboardApi().awardUserPoints(auth.user.id, 6000);
     await fetch(`${url}/api/economy/convert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
@@ -540,7 +540,7 @@ test('Fire Phoenix & Legendary Diamond menggabungkan seluruh skill, Diamond lebi
   const registerCombo = async (prefix, skinId) => {
     const uname = `${prefix}_${Date.now().toString(36).slice(-5)}_${Math.random().toString(36).slice(2, 5)}`;
     const auth = await register(uname);
-    leaderboardApi().awardUserPoints(auth.user.id, 10000);
+    await leaderboardApi().awardUserPoints(auth.user.id, 10000);
     const convRes = await fetch(`${url}/api/economy/convert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },

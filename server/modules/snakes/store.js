@@ -251,7 +251,7 @@ function saveRoomAndPlayers(room) {
 // PENYELESAIAN PERTANDINGAN & RIWAYAT (game_match_history)
 // ==========================================
 
-function recordCompletedMatch(room) {
+async function recordCompletedMatch(room) {
   if (!room || !room.id || room.historyRecorded) return [];
   room.historyRecorded = true;
 
@@ -295,8 +295,16 @@ function recordCompletedMatch(room) {
     const isWinner = room.winnerPlayerId === p.id || (room.winnerUserId && room.winnerUserId === p.user_id);
     const result = isWinner ? 'win' : 'loss';
 
-    const rewardCoins = rewardAwards[p.id] ? rewardAwards[p.id].points : 0;
-    if (rewardCoins) leaderboard.awardUserPoints(p.user_id, rewardCoins);
+    let rewardCoins = rewardAwards[p.id] ? rewardAwards[p.id].points : 0;
+    if (rewardCoins) {
+      // Coins ditulis dulu ke database; jika gagal, riwayat tetap dicatat tanpa Coins (error dicatat)
+      try {
+        await leaderboard.awardUserPoints(p.user_id, rewardCoins);
+      } catch (err) {
+        console.error(`[snakes room ${room.code}] hadiah Coins untuk ${p.user_id} gagal dicatat:`, err.message);
+        rewardCoins = 0;
+      }
+    }
 
     const rec = {
       id: `snk_hist_${now}_${p.user_id}_${crypto.randomBytes(3).toString('hex')}`,

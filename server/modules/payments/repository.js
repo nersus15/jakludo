@@ -3,7 +3,7 @@
 // Data user (findUserById, sanitizeUser) disuntik sekali lewat bindUsers oleh bootstrap/state.js.
 'use strict';
 
-const { execPg, persistLocalFallback, getPool } = require('../../core/db');
+const { execPg, runPgTransaction, persistLocalFallback, getPool } = require('../../core/db');
 const leaderboard = require('../leaderboard');
 
 const DEFAULT_DIAMOND_PACKAGES = [
@@ -240,27 +240,42 @@ async function completeTopupOrder(orderId, paymentType = 'duitku') {
 
   const now = new Date().toISOString();
   const chosenPayment = paymentType || order.paymentType || 'duitku';
+  const coins = Math.floor(Number(order.diamonds) || 0);
 
-  // Atomic update di database PostgreSQL untuk mencegah race condition (double credit)
+  // Atomic update di database PostgreSQL untuk mencegah race condition (double credit).
+  // Status order dan penambahan Coins ditulis dalam satu transaksi: keduanya berhasil atau dibatalkan bersama,
+  // jadi order tidak pernah tercatat sukses tanpa Coins-nya (dan bisa diulang bila gagal).
   const activePool = getPool();
   if (activePool) {
+    let alreadyCompleted = false;
     try {
-      const res = await activePool.query(
-        `UPDATE topup_orders
-         SET status = 'success', payment_type = $1, updated_at = $2
-         WHERE order_id = $3 AND status != 'success'
-         RETURNING *`,
-        [chosenPayment, now, orderId]
-      );
-      if (res.rowCount === 0) {
-        // Order sudah diselesaikan sebelumnya oleh request lain (idempotent)
-        const existing = await getTopupOrder(orderId);
-        const user = deps.findUserById(existing ? existing.userId : order.userId);
-        return { success: true, alreadyCompleted: true, order: existing || order, user: deps.sanitizeUser(user) };
-      }
+      await runPgTransaction(async client => {
+        const res = await client.query(
+          `UPDATE topup_orders
+           SET status = 'success', payment_type = $1, updated_at = $2
+           WHERE order_id = $3 AND status != 'success'
+           RETURNING *`,
+          [chosenPayment, now, orderId]
+        );
+        if (res.rowCount === 0) {
+          // Order sudah diselesaikan sebelumnya oleh request lain (idempotent)
+          alreadyCompleted = true;
+          return;
+        }
+        const user = deps.findUserById(order.userId);
+        if (user && coins > 0) {
+          await leaderboard.ensureGlobalLeaderboardRow(client, user);
+          await leaderboard.addPointsTx(client, order.userId, coins);
+        }
+      });
     } catch (err) {
       console.error('[DB COMPLETE ORDER ERROR]', err.message);
       return { error: 'Gagal menyelesaikan order di database.' };
+    }
+    if (alreadyCompleted) {
+      const existing = await getTopupOrder(orderId);
+      const user = deps.findUserById(existing ? existing.userId : order.userId);
+      return { success: true, alreadyCompleted: true, order: existing || order, user: deps.sanitizeUser(user) };
     }
   } else {
     if (order.status === 'success') {
@@ -269,19 +284,20 @@ async function completeTopupOrder(orderId, paymentType = 'duitku') {
     }
   }
 
+  // Database sudah berhasil (atau mode lokal): memori ikut berubah.
   order.status = 'success';
   order.paymentType = chosenPayment;
   order.updatedAt = now;
   topupOrders.set(orderId, order);
   persistLocalFallback();
+  if (coins > 0) leaderboard.adjustUserPointsInState(order.userId, coins);
 
-  const awardResult = leaderboard.awardUserPoints(order.userId, order.diamonds);
   return {
     success: true,
     order,
     diamondsAwarded: order.diamonds,
     coinsAwarded: order.diamonds,
-    user: awardResult ? awardResult.user : deps.sanitizeUser(deps.findUserById(order.userId))
+    user: deps.sanitizeUser(deps.findUserById(order.userId))
   };
 }
 

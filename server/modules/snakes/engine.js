@@ -739,7 +739,15 @@ function executeAuthoritativeRoll(room, actingPlayer, options = {}) {
   }
 }
 
+// Penyelesaian pertandingan: status berubah di memori seketika, hadiah ditulis lewat settleGameInRoom.
+// Pemanggil tidak menunggu; galat ditangani di dalam dan dicatat.
 function finishGameInRoom(room, winnerPlayer, reason = 'reached_100') {
+  const settled = settleGameInRoom(room, winnerPlayer, reason);
+  settled.catch(err => console.error(`[snakes room ${room?.code}] penyelesaian pertandingan gagal:`, err.message));
+  return room;
+}
+
+async function settleGameInRoom(room, winnerPlayer, reason = 'reached_100') {
   if (!room || room.status === 'finished') return room;
 
   clearRoomTimers(room);
@@ -753,7 +761,7 @@ function finishGameInRoom(room, winnerPlayer, reason = 'reached_100') {
   room.winner = winnerPlayer ? serializePlayer(winnerPlayer) : null;
   room.finishReason = reason;
 
-  const historyRecords = snakesStore.recordCompletedMatch(room);
+  const historyRecords = await snakesStore.recordCompletedMatch(room);
   const winnerRec = historyRecords.find(r => r.result === 'win');
   room.rewardCoins = winnerRec ? winnerRec.rewardCoins : 0;
   saveSnapshot(room);

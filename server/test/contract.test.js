@@ -692,7 +692,7 @@ test('mode fallback lokal: bentuk jakludo-state.json dan hasil baca setelah rest
   });
   assert.equal(reg.error, undefined, 'registrasi lokal harus berhasil');
   const userId = reg.user.id;
-  leaderboardApi().awardUserPoints(userId, 25);
+  await leaderboardApi().awardUserPoints(userId, 25);
   await shopApi().setUserItemQuantities(userId, { blackholeShield: 2 });
   await coreDb.flush();
 

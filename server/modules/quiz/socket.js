@@ -75,8 +75,13 @@ function register(_io, socket) {
 
   on(socket, 'quiz:hint:use', (payload, cb) => {
     if (!allowAction(quizPlayLimiter, socket, cb)) return;
-    const res = quizEngine.useHint(socket, payload);
-    if (cb) cb(res);
+    quizEngine
+      .useHint(socket, payload)
+      .then(res => cb && cb(res))
+      .catch(err => {
+        console.error('[quiz hint]', err);
+        if (cb) cb({ ok: false, error: 'Gagal memakai Hint. Coba lagi.' });
+      });
   });
 
   on(socket, 'quiz:room:leave', (payload, cb) => {

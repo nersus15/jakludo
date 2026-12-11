@@ -1060,7 +1060,7 @@ function scheduleBotAnswers(room, round) {
   }
 }
 
-function useHint(socket, payload = {}) {
+async function useHint(socket, payload = {}) {
   const user = authenticateSocketUser(socket, payload);
   if (!user) return { ok: false, error: 'Silakan login terlebih dahulu.' };
 
@@ -1098,9 +1098,19 @@ function useHint(socket, payload = {}) {
     return { ok: false, error: 'Kamu sudah menggunakan Hint Jawaban pada ronde ini.' };
   }
 
-  const consumed = shop.consumeUserItem({ userId: user.id, itemId: 'quizHint' });
+  // Penanda sementara agar permintaan kedua di ronde yang sama tidak ikut memakai item selama database ditulis
+  round.hintsUsed.set(user.id, []);
+  // Stok dikurangi di database dulu. Gagal (stok habis atau tulisan gagal) = hint tidak dipakai.
+  const consumed = await shop.consumeUserItem({ userId: user.id, itemId: 'quizHint' });
   if (!consumed) {
+    round.hintsUsed.delete(user.id);
     return { ok: false, error: 'Kamu tidak memiliki item Hints Jawaban. Beli dulu di Toko Item!' };
+  }
+  // Ronde bisa saja selesai oleh timer selama menunggu database. Stok sudah terpakai, jadi dicatat.
+  if (room.match?.currentRound !== round || round.resolved || room.phase !== 'question') {
+    console.warn(`[quiz room ${room.code}] hint terbayar tetapi ronde sudah selesai saat dipakai (user ${user.id})`);
+    round.hintsUsed.delete(user.id);
+    return { ok: false, error: 'Waktu menjawab sudah habis.' };
   }
 
   // Pilih 2 indeks opsi yang salah untuk dieliminasi (50:50)
@@ -1463,7 +1473,15 @@ function markPlayerDeparted(room, player) {
   }
 }
 
+// Pertandingan selesai: status diubah di memori dulu, lalu hadiah ditulis (lihat settleFinishedMatch).
+// Pemanggil di timer tidak menunggu; galat ditangani di dalam dan dicatat.
 function finishMatch(room, endReason = 'knockout', forcedWinnerUserId = null) {
+  const settled = settleFinishedMatch(room, endReason, forcedWinnerUserId);
+  settled.catch(err => console.error('[quiz] finishMatch gagal:', err.message));
+  return settled;
+}
+
+async function settleFinishedMatch(room, endReason = 'knockout', forcedWinnerUserId = null) {
   if (!room || !room.match || room.match.finished) return;
   room.match.finished = true;
   clearRoomTimers(room);
@@ -1497,13 +1515,10 @@ function finishMatch(room, endReason = 'knockout', forcedWinnerUserId = null) {
     reason: endReason
   }, room.match?.rewardRules);
   const winnerAward = winnerUserId ? rewardAwards[winnerUserId] : undefined;
-  const reward = winnerAward ? leaderboard.awardUserPoints(winnerUserId, winnerAward.points) : null;
-  const rewardPoints = winnerAward ? winnerAward.points : 0;
 
   room.phase = 'finished';
   room.match.status = 'finished';
   room.match.winnerUserId = winnerUserId;
-  room.match.rewardPoints = rewardPoints;
   room.match.endReason = endReason;
   room.match.finishedAt = now;
   room.match.currentRound = null;
@@ -1534,6 +1549,19 @@ function finishMatch(room, endReason = 'knockout', forcedWinnerUserId = null) {
   for (const p of participants) {
     statsByUser[p.userId] = quizStore.getPlayerStats(p.userId);
   }
+
+  // Hadiah ditulis ke database dulu. Gagal = pertandingan tetap selesai tanpa hadiah (error dicatat),
+  // dan payload di bawah tidak memuat hadiah yang gagal.
+  let reward = null;
+  if (winnerAward) {
+    try {
+      reward = await leaderboard.awardUserPoints(winnerUserId, winnerAward.points);
+    } catch (err) {
+      console.error(`[quiz room ${room.code}] hadiah pemenang gagal dicatat:`, err.message);
+    }
+  }
+  const rewardPoints = reward ? winnerAward.points : 0;
+  room.match.rewardPoints = rewardPoints;
 
   emitToRoom(room, 'game.finished', {
     roomCode: room.code,

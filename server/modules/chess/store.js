@@ -673,7 +673,7 @@ function recordMove({
   return moveRecord;
 }
 
-function finalizeMatchRecord({
+async function finalizeMatchRecord({
   matchId,
   result,
   winnerUserId = null,
@@ -788,7 +788,7 @@ function finalizeMatchRecord({
   // Hadiah Coins PlayGo (menang, seri, lawan bot, dan resign/abandonment dini) ditentukan modules/rewards.
   // Lawan bot ikut dihitung hanya bila countBotMatches menyala (lihat config.js). awards hanya berisi
   // penerima yang mendapat hadiah (dipakai payload match:finished).
-  const { awards } = rewards.evaluateMatch('chess', {
+  const { awards: evaluated } = rewards.evaluateMatch('chess', {
     players: [match.whitePlayerId, match.blackPlayerId]
       .filter(Boolean)
       .map(id => ({ id, userId: id, isBot: isBotUserId(id) })),
@@ -797,8 +797,17 @@ function finalizeMatchRecord({
     steps: moves.length,
     draw: result === '1/2-1/2'
   }, rewardRules || undefined);
-  for (const [userId, award] of Object.entries(awards)) {
-    leaderboard.awardUserPoints(userId, award.points);
+  // Status sudah 'completed' di atas, jadi penyelesaian ganda tidak bisa menulis hadiah dua kali.
+  // Hadiah ditulis ke database dulu; penerima yang gagal dikeluarkan dari awards (error dicatat),
+  // pertandingan tetap selesai.
+  const awards = {};
+  for (const [userId, award] of Object.entries(evaluated)) {
+    try {
+      await leaderboard.awardUserPoints(userId, award.points);
+      awards[userId] = award;
+    } catch (err) {
+      console.error(`[chess match ${matchId}] hadiah untuk ${userId} gagal dicatat:`, err.message);
+    }
   }
   const rewardCoins = Object.values(awards).reduce((max, award) => Math.max(max, award.points), 0);
   match.rewardCoins = rewardCoins;

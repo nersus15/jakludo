@@ -162,7 +162,8 @@ test('Force Return butuh minimal 1 bidak sendiri di luar markas', async () => {
   pa.items.forceReturn = { owned: 0, earned: 1, state: {} };
   room.pawns[pb.id] = [12, 0, 0, 0];
   room.pawns[pa.id] = [0, 0, 0, 44]; // bidak yang sudah finish tidak dihitung
-  assert.match(require('../../ludo/store').publicRoom(room).players[0].items.forceReturn.blocked, /keluarkan dulu/);
+  // Stok (dan alasan blocked) hanya ikut di payload pemiliknya, jadi penerimanya diberikan sebagai viewerId
+  assert.match(require('../../ludo/store').publicRoom(room, { viewerId: pa.id }).players[0].items.forceReturn.blocked, /keluarkan dulu/);
   let err = once(host, 'room:error');
   host.emit('game:use_item', { itemId: 'forceReturn', target: { playerId: pb.id, pawnIdx: 0 } });
   assert.match(await err, /keluarkan dulu minimal 1 bidakmu/);
@@ -170,7 +171,7 @@ test('Force Return butuh minimal 1 bidak sendiri di luar markas', async () => {
   assert.equal(pa.items.forceReturn.earned, 1, 'stok tidak berkurang');
 
   room.pawns[pa.id] = [3, 0, 0, 44];
-  assert.equal(require('../../ludo/store').publicRoom(room).players[0].items.forceReturn.blocked, null);
+  assert.equal(require('../../ludo/store').publicRoom(room, { viewerId: pa.id }).players[0].items.forceReturn.blocked, null);
   host.emit('game:use_item', { itemId: 'forceReturn', target: { playerId: pb.id, pawnIdx: 0 } });
   await wait(80);
   assert.equal(room.pawns[pb.id][0], 0, 'setelah ada bidak di luar markas, Force Return bisa dipakai');

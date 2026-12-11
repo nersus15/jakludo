@@ -64,7 +64,7 @@
             "isHost": "boolean",
             "isLudoKing": "boolean",
             "isOut": "boolean",
-            "items": {
+            "items?": {
               "blackholeShield": {
                 "blocked": "null",
                 "count": "number",

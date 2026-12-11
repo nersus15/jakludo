@@ -2,7 +2,7 @@
 const roomRestore = require('../../core/rooms/restore');
 const roomCodes = require('../../core/rooms/registry');
 const inventory = require('./inventory');
-const { publicSkinSkills, isSkinInvisibleActive, isPlayerInvisibleTo, migrateLegacyPlayerSkills, isSkinRadarActive } = require('./skinSkills');
+const { publicSkinSkills, isPlayerInvisibleTo, migrateLegacyPlayerSkills, isSkinRadarActive } = require('./skinSkills');
 const { computeRadar } = require('./radar');
 const social = require('../../social/store');
 const events = require('../../core/events');
@@ -45,9 +45,10 @@ function publicEquippedSkin(skin) {
   return { id: skin.id, name: skin.name, rarity: skin.rarity, assetKey: skin.assetKey, accentColor: skin.accentColor };
 }
 
-function publicPlayer(p, room, { includeBotFlag = false } = {}) {
+// withItems: hanya true untuk pemain yang menerima payload ini sendiri. Stok item pemain lain tidak dikirim.
+function publicPlayer(p, room, { includeBotFlag = false, withItems = false } = {}) {
   // sessionId adalah rahasia reconnect; catatan dadu tidak dikirim agar lemparan tidak bisa dihitung;
-  // stok item dikirim dalam bentuk ringkasan; bot organik disamarkan bagi klien pemain
+  // stok item (hanya milik sendiri) dikirim dalam bentuk ringkasan; bot organik disamarkan bagi klien pemain
   const {
     sessionId,
     items,
@@ -58,15 +59,17 @@ function publicPlayer(p, room, { includeBotFlag = false } = {}) {
     ...rest
   } = p;
   const isBot = includeBotFlag ? Boolean(p.isBot) : (organicBot ? false : Boolean(p.isBot));
-  return {
+  const out = {
     ...rest,
     isBot,
     equippedSkin: publicEquippedSkin(equippedSkin),
-    skinSkills: publicSkinSkills(p, room),
-    items: inventory.publicItems(p, room)
+    skinSkills: publicSkinSkills(p, room)
   };
+  if (withItems) out.items = inventory.publicItems(p, room);
+  return out;
 }
 
+// viewerId: id socket penerima. Hanya pemain dengan id itu yang stoknya ikut; tanpa viewerId tidak ada stok sama sekali.
 function publicRoom(r, { includeBotFlag = false, viewerId = undefined, revealInvisible = false } = {}) {
   const current = r.players[r.turn];
   const shouldProject = !revealInvisible && viewerId !== undefined;
@@ -104,7 +107,10 @@ function publicRoom(r, { includeBotFlag = false, viewerId = undefined, revealInv
     code: r.code,
     group: r.groupId ? social.getGroupBasic(r.groupId) : null,
     host: r.host,
-    players: r.players.map(p => publicPlayer(p, r, { includeBotFlag })),
+    players: r.players.map(p => publicPlayer(p, r, {
+      includeBotFlag,
+      withItems: viewerId !== undefined && p.id === viewerId
+    })),
     started: r.started,
     turn: r.turn,
     dice: r.dice,
@@ -161,16 +167,13 @@ function publicRoom(r, { includeBotFlag = false, viewerId = undefined, revealInv
 
 function emitRoom(room) {
   if (!room) return;
-  const hasInvisible = room.players.some(p => isSkinInvisibleActive(p));
-  if (!hasInvisible) {
-    io.to(room.code).emit('room:update', publicRoom(room));
-  } else {
-    const roomSockets = io?.sockets?.adapter?.rooms?.get(room.code);
-    if (roomSockets) {
-      for (const sid of roomSockets) {
-        const sock = io.sockets.sockets.get(sid);
-        if (sock) sock.emit('room:update', publicRoom(room, { viewerId: sid }));
-      }
+  // Satu room:update per penerima, karena stok item hanya boleh terlihat oleh pemiliknya (lihat publicRoom).
+  // Setiap socket di room dapat satu payload; urutan dan frekuensi emit tidak berubah.
+  const roomSockets = io?.sockets?.adapter?.rooms?.get(room.code);
+  if (roomSockets) {
+    for (const sid of roomSockets) {
+      const sock = io.sockets.sockets.get(sid);
+      if (sock) sock.emit('room:update', publicRoom(room, { viewerId: sid }));
     }
   }
   // Hasil Radar Ancaman hanya untuk pemiliknya, dihitung ulang tiap perubahan state selama radar aktif

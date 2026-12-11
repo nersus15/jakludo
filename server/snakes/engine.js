@@ -769,6 +769,20 @@ function finishGameInRoom(room, winnerPlayer, reason = 'reached_100') {
     ioInstance.emit('snakes:leaderboard:update', snakesStore.getSnakesLeaderboard({ limit: 50, page: 1 }));
   }
 
+  // Setelah hadiah tercatat di recordCompletedMatch. Awards hanya berisi record yang mendapat Coins.
+  const awards = {};
+  for (const rec of historyRecords) {
+    if (rec.rewardCoins > 0) awards[rec.userId] = { points: rec.rewardCoins };
+  }
+  events.emit('match:finished', {
+    game: 'snakes',
+    roomCode: room.code,
+    players: room.players.filter(p => p.player_type === 'human' && p.user_id).map(p => p.user_id),
+    winnerIds: room.winnerUserId ? [room.winnerUserId] : [],
+    reason,
+    awards
+  });
+
   return room;
 }
 

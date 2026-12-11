@@ -1565,6 +1565,18 @@ function finishMatch(room, endReason = 'knockout', forcedWinnerUserId = null) {
   if (ioInstance) {
     ioInstance.emit('quiz:leaderboard:update', quizStore.getQuizLeaderboard());
   }
+
+  // Setelah hadiah tercatat (awardUserPoints di atas). Hanya akun manusia yang masuk payload.
+  const humans = participants.filter(p => !p.isBot && p.userId);
+  const humanIds = humans.map(p => p.userId);
+  events.emit('match:finished', {
+    game: 'quiz',
+    roomCode: room.code,
+    players: humanIds,
+    winnerIds: winnerUserId && humanIds.includes(winnerUserId) ? [winnerUserId] : [],
+    reason: endReason,
+    awards: reward ? { [winnerUserId]: { points: rewardPoints } } : {}
+  });
 }
 
 // ==========================================

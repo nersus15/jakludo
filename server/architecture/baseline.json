@@ -116,6 +116,7 @@
     "index.js -> chess/engine.js",
     "index.js -> email/queue.js",
     "index.js -> http/routes.js",
+    "index.js -> modules/leaderboard/index.js",
     "index.js -> modules/ludo/index.js",
     "index.js -> quiz/engine.js",
     "index.js -> realtime/socket.js",

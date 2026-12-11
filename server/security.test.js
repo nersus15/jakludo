@@ -178,7 +178,7 @@ test('Security 4: Chess Master memblokir farming Coins & Elo dari Bot maupun Res
     result: '1-0',
     winnerUserId: p1.user.id,
     terminationReason: 'checkmate'
-  });
+  }).match;
   assert.equal(botMatchRec.rewardCoins, 0, 'Menang melawan bot tidak boleh memberi Coins');
   assert.equal(botMatchRec.whiteRatingChange, 0, 'Menang melawan bot tidak boleh menaikkan Elo');
   assert.equal(leaderboardApi().getUserPoints(p1.user.id), initialCoins1);

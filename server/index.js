@@ -14,6 +14,7 @@ const coreDb = require('./core/db');
 // Muat state lokal (seed dan jakludo-state.json) sekali per proses. Init PostgreSQL menyusul di bawah.
 bootstrap.initLocal();
 const ludo = require('./modules/ludo');
+const leaderboard = require('./modules/leaderboard');
 const quizEngine = require('./quiz/engine');
 const chessEngine = require('./chess/engine');
 const snakesEngine = require('./snakes/engine');
@@ -36,6 +37,8 @@ const io = createIo(server, { corsOrigin });
 
 ludo.init(io);
 social.init(io);
+// Pendengar match:finished untuk siaran leaderboard:update global (semua game)
+leaderboard.init(io);
 quizEngine.init(io);
 chessEngine.init(io);
 snakesEngine.init(io);

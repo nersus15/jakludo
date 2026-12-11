@@ -681,7 +681,7 @@ function finalizeMatchRecord({
 }) {
   const match = state.matches.get(matchId);
   if (!match) return null;
-  if (match.status === 'completed') return match;
+  if (match.status === 'completed') return { match, awards: {} };
 
   const now = Date.now();
   const whiteUser = resolveUserOrBot(match.whitePlayerId, match.whiteRatingBefore);
@@ -780,19 +780,24 @@ function finalizeMatchRecord({
     });
   }
 
-  // Hadiah Coins PlayGo hanya untuk pertandingan kompetitif antar-manusia dan bukan resign/abandonment instan
+  // Hadiah Coins PlayGo hanya untuk pertandingan kompetitif antar-manusia dan bukan resign/abandonment instan.
+  // awards mencatat penerima yang benar-benar mendapat hadiah (dipakai payload match:finished).
   let rewardCoins = 0;
+  const awards = {};
   if (isCompetitiveMatch) {
     if (winnerUserId && !isBotUserId(winnerUserId)) {
       rewardCoins = WIN_REWARD_COINS;
       leaderboard.awardUserPoints(winnerUserId, WIN_REWARD_COINS);
+      awards[winnerUserId] = { points: WIN_REWARD_COINS };
     } else if (result === '1/2-1/2' && moves.length >= 6) {
       rewardCoins = DRAW_REWARD_COINS;
       if (match.whitePlayerId && !isBotUserId(match.whitePlayerId)) {
         leaderboard.awardUserPoints(match.whitePlayerId, DRAW_REWARD_COINS);
+        awards[match.whitePlayerId] = { points: DRAW_REWARD_COINS };
       }
       if (match.blackPlayerId && !isBotUserId(match.blackPlayerId)) {
         leaderboard.awardUserPoints(match.blackPlayerId, DRAW_REWARD_COINS);
+        awards[match.blackPlayerId] = { points: DRAW_REWARD_COINS };
       }
     }
   }
@@ -886,7 +891,7 @@ function finalizeMatchRecord({
     }
   });
 
-  return match;
+  return { match, awards };
 }
 
 function cancelMatchRecord(matchId, reason = 'cancelled') {

@@ -528,7 +528,7 @@ function completeMatch(room, { result, winnerUserId = null, terminationReason = 
   });
 
   if (finalized) {
-    Object.assign(m, finalized);
+    Object.assign(m, finalized.match);
   }
   m.winnerId = m.winnerUserId;
   m.resultReason = m.terminationReason;
@@ -562,6 +562,18 @@ function completeMatch(room, { result, winnerUserId = null, terminationReason = 
   if (ioInstance) {
     ioInstance.emit('chess:leaderboard:update', chessStore.getChessLeaderboard({ limit: 50, page: 1 }));
   }
+
+  // Setelah hadiah tercatat di finalizeMatchRecord. Penerima awards hanya akun manusia.
+  const humanIds = [m.whitePlayerId, m.blackPlayerId].filter(id => id && !isBotUserId(id));
+  const winnerIds = m.winnerUserId && humanIds.includes(m.winnerUserId) ? [m.winnerUserId] : [];
+  events.emit('match:finished', {
+    game: 'chess',
+    roomCode: room.code,
+    players: humanIds,
+    winnerIds,
+    reason: m.terminationReason,
+    awards: finalized ? finalized.awards : {}
+  });
 
   return m;
 }

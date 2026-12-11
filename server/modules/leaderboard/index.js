@@ -4,8 +4,21 @@
 'use strict';
 
 const repo = require('./repository');
+const events = require('../../core/events');
+
+// Siaran leaderboard global setelah pertandingan selesai di game mana pun (event match:finished).
+// Didaftarkan sekali dari server/index.js; game tidak mengimpor modul ini untuk siaran tersebut.
+// Pendengar hanya membaca: tidak menulis Coins. Error pendengar ditelan bus event (core/events).
+let unbindMatchFinished = null;
 
 module.exports = {
+  init(io) {
+    if (unbindMatchFinished) unbindMatchFinished();
+    unbindMatchFinished = events.on('match:finished', () => {
+      io.emit('leaderboard:update', repo.getLeaderboard());
+    });
+  },
+
   // Penyusunan (bootstrap/state.js): data user disuntik sekali dan potongan state didaftarkan ke core/db
   bindUsers: repo.bindUsers,
   stateSlice: repo.stateSlice,

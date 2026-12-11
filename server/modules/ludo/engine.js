@@ -6,6 +6,7 @@ const items = require('../shop');
 const inventory = require('./inventory');
 const store = require('./store');
 const social = require('../../social/store');
+const events = require('../../core/events');
 const {
   SKIN_ANTI_ELIMINATION_ID,
   SKIN_INVISIBLE_ID,
@@ -95,6 +96,28 @@ function restartGame(r) {
   return null;
 }
 
+// Payload match:finished. awards dipetakan dari id pemain (socket) ke userId; hanya pemain yang benar-benar
+// mendapat poin atau bonus harian. Pemain tanpa akun (tamu, bot) tidak punya entri.
+function buildMatchFinishedPayload(room, winnerPlayer, endReason, awards) {
+  const awardsByUser = {};
+  for (const [playerId, award] of Object.entries(awards)) {
+    const p = room.players.find(x => x.id === playerId);
+    if (!p?.userId || p.isBot) continue;
+    if (!award.points && !award.dailyBonus) continue;
+    awardsByUser[p.userId] = { points: award.points, dailyBonus: award.dailyBonus };
+  }
+  const humanIds = room.players.filter(p => p.userId && !p.isBot).map(p => p.userId);
+  const winnerUserId = winnerPlayer.userId && !winnerPlayer.isBot ? winnerPlayer.userId : null;
+  return {
+    game: 'ludo',
+    roomCode: room.code,
+    players: humanIds,
+    winnerIds: winnerUserId ? [winnerUserId] : [],
+    reason: endReason || 'finished',
+    awards: awardsByUser
+  };
+}
+
 function declareWinner(room, winnerPlayer, { endReason = null } = {}) {
   if (!room || room.winner) return;
   clearRoomTimers(room);
@@ -120,7 +143,9 @@ function declareWinner(room, winnerPlayer, { endReason = null } = {}) {
     p.isLudoKing = leaderboard.checkIsLudoKing(p.userId);
     clearPlayerSkinSkills(p);
   });
-  store.getIo().emit('leaderboard:update', leaderboard.getLeaderboard());
+  // Setelah hadiah tercatat. Siaran leaderboard:update global dilakukan pendengar modul leaderboard.
+  events.emit('match:finished', buildMatchFinishedPayload(room, winnerPlayer, endReason, awards));
+  // Leaderboard grup tetap disiarkan di sini: payload match:finished tidak memuat groupId
   if (room.groupId) {
     social.notifyGroupLeaderboardUpdated(room.groupId);
   }

@@ -26,8 +26,7 @@ export default function EchoScreen({
   currentUser,
   authToken,
   socket,
-  friends = [],
-  onInviteFriend,
+  social,
   pendingRaceCode = '',
   onClearPendingRaceCode,
   onUpdateUser,
@@ -641,8 +640,7 @@ export default function EchoScreen({
                 socket={socket}
                 authToken={authToken}
                 currentUser={currentUser}
-                friends={friends}
-                onInviteFriend={onInviteFriend}
+                social={social}
                 pendingRaceCode={pendingRaceCode}
                 onClearPendingRaceCode={onClearPendingRaceCode}
                 onInteract={handleInteract}

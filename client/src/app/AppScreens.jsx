@@ -174,8 +174,7 @@ export default function AppScreens({
         currentUser={auth.currentUser}
         authToken={auth.authToken}
         socket={game.socket}
-        friends={social.friends}
-        onInviteFriend={social.actions.inviteToRoom}
+        social={social}
         pendingRaceCode={pendingEchoRaceCode}
         onClearPendingRaceCode={() => setPendingEchoRaceCode('')}
         onUpdateUser={auth.setCurrentUser}

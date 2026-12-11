@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EchoCreatureSvg } from './EchoArtwork';
 import { sound } from '../../../shared/audio/sound';
+import { RoomInvitePanel } from '../../social';
+import { copyOrShareRoom } from '../../../shared/utils/shareRoom';
 
 const SPECIES_COLORS = {
   lumi: { ear: '#A78BFA', head: '#EDE9FE' },
@@ -161,8 +163,7 @@ export default function EchoCarRaceGame({
   companion,
   habitatId = 'cozy_garden',
   soundEnabled = true,
-  friends = [],
-  onInviteFriend,
+  social,
   pendingRaceCode = '',
   onClearPendingRaceCode,
   playCooldownSec = 0,
@@ -188,7 +189,7 @@ export default function EchoCarRaceGame({
   const [searchingQuick, setSearchingQuick] = useState(false);
   const [raceError, setRaceError] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
-  const [inviteState, setInviteState] = useState({});
+  const [shareStatus, setShareStatus] = useState('');
   const [countdownNum, setCountdownNum] = useState(3);
   const [hudStats, setHudStats] = useState({
     rank: 1,
@@ -232,11 +233,6 @@ export default function EchoCarRaceGame({
   simRef.current.myUserId = myUserId;
   simRef.current.soundEnabled = soundEnabled;
   simRef.current.habitatId = habitatId;
-
-  const onlineFriends = useMemo(
-    () => (Array.isArray(friends) ? friends.filter(f => f && f.online && f.userId !== myUserId) : []),
-    [friends, myUserId]
-  );
 
   const applyServerSnapshot = useCallback(nextRoom => {
     setRoom(nextRoom);
@@ -1048,17 +1044,15 @@ export default function EchoCarRaceGame({
     }
   };
 
-  const handleInviteFriend = async friendUserId => {
-    if (!onInviteFriend || !friendUserId) return;
+  // Link room ke clipboard atau menu bagikan HP; status singkat ditampilkan di tombol.
+  const handleShareRoom = async () => {
+    if (!room?.code) return;
     if (soundEnabled) sound.playClick();
-    setInviteState(prev => ({ ...prev, [friendUserId]: 'sending' }));
-    try {
-      await onInviteFriend(friendUserId);
-      setInviteState(prev => ({ ...prev, [friendUserId]: 'sent' }));
-    } catch (err) {
-      setRaceError(err?.message || 'Gagal mengundang teman.');
-      setInviteState(prev => ({ ...prev, [friendUserId]: 'error' }));
-    }
+    const res = await copyOrShareRoom({ game: 'echo', roomCode: room.code });
+    if (res.status === 'copied') setShareStatus('Link tersalin!');
+    else if (res.status === 'shared') setShareStatus('Link dibagikan!');
+    else return;
+    setTimeout(() => setShareStatus(''), 2500);
   };
 
   const handleCloseScreen = () => {
@@ -1150,9 +1144,14 @@ export default function EchoCarRaceGame({
                   <span className="echo-muted" style={{ fontSize: '0.78rem' }}>Kode Room Balapan</span>
                   <strong className="echo-race-code">{room.code}</strong>
                 </div>
-                <button type="button" className="echo-btn echo-btn--secondary echo-btn--sm" onClick={handleCopyCode}>
-                  {copiedCode ? 'Tersalin ✓' : 'Salin Kode'}
-                </button>
+                <div className="echo-race-code-box__actions">
+                  <button type="button" className="echo-btn echo-btn--secondary echo-btn--sm" onClick={handleCopyCode}>
+                    {copiedCode ? 'Tersalin ✓' : 'Salin Kode'}
+                  </button>
+                  <button type="button" className="echo-btn echo-btn--secondary echo-btn--sm" onClick={handleShareRoom}>
+                    {shareStatus || 'Bagikan Link'}
+                  </button>
+                </div>
               </div>
 
               <div className="echo-race-slots">
@@ -1181,33 +1180,18 @@ export default function EchoCarRaceGame({
                 </div>
               </div>
 
-              {!p2 && (
+              {!p2 && social && (
                 <div className="echo-race-friends">
                   <strong>Undang Teman PlayGo Online</strong>
-                  {onlineFriends.length === 0 ? (
-                    <p className="echo-muted" style={{ margin: '4px 0 0', fontSize: '0.82rem' }}>
-                      Belum ada teman yang sedang online. Bagikan kode room <strong>{room.code}</strong> agar temanmu bisa langsung bergabung!
-                    </p>
-                  ) : (
-                    <div className="echo-race-friends__list">
-                      {onlineFriends.map(f => {
-                        const status = inviteState[f.userId];
-                        return (
-                          <div key={f.userId} className="echo-race-friend-row">
-                            <span>🟢 {f.name}</span>
-                            <button
-                              type="button"
-                              className="echo-btn echo-btn--secondary echo-btn--sm"
-                              disabled={status === 'sending' || status === 'sent'}
-                              onClick={() => handleInviteFriend(f.userId)}
-                            >
-                              {status === 'sent' ? 'Terkirim ✓' : status === 'sending' ? '...' : 'Undang'}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <RoomInvitePanel
+                    social={social}
+                    game="echo"
+                    roomCode={room.code}
+                    myUserId={myUserId || null}
+                    memberUserIds={playersList.map(p => p.userId)}
+                    seatsUsed={playersList.length}
+                    seatsMax={2}
+                  />
                 </div>
               )}
 

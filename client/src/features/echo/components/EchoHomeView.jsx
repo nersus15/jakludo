@@ -51,8 +51,7 @@ export default function EchoHomeView({
   socket = null,
   authToken = '',
   currentUser = null,
-  friends = [],
-  onInviteFriend,
+  social,
   pendingRaceCode = '',
   onClearPendingRaceCode,
   onInteract,
@@ -839,8 +838,7 @@ export default function EchoHomeView({
             companion={companion}
             habitatId={customization?.habitatId || 'cozy_garden'}
             soundEnabled={soundEnabled}
-            friends={friends}
-            onInviteFriend={onInviteFriend}
+            social={social}
             pendingRaceCode={pendingRaceCode}
             onClearPendingRaceCode={onClearPendingRaceCode}
             playCooldownSec={Number(cooldowns.play || 0)}

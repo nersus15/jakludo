@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { storage } from '../../../shared/utils/storage';
 import { sound } from '../../../shared/audio/sound';
 import { notify } from '../../../shared/utils/notifications';
+import { normalizeRoomGameType, roomGameLabel } from '../../../shared/utils/roomGames';
 import {
   isAvatarUrl,
   uploadDirectMedia,
@@ -334,37 +335,8 @@ export function useSocial({ socket, authToken, currentUser, onUpdateUser, onCrop
     const onRoomInvite = payload => {
       if (!payload?.code) return;
       sound.playJoinNotification();
-      const rawType = payload.gameType;
-      const gameType =
-        rawType === 'quiz'
-          ? 'quiz'
-          : rawType === 'chess'
-          ? 'chess'
-          : rawType === 'snakes'
-          ? 'snakes'
-          : rawType === 'echo_race'
-          ? 'echo_race'
-          : 'ludo';
-      const gameName =
-        gameType === 'quiz'
-          ? 'Monster Quiz Battle'
-          : gameType === 'chess'
-          ? 'Chess Master'
-          : gameType === 'snakes'
-          ? 'Ular Tangga'
-          : gameType === 'echo_race'
-          ? 'Balap Mobil Echo'
-          : 'JakLudo';
-      const gameEmoji =
-        gameType === 'quiz'
-          ? '🐉'
-          : gameType === 'chess'
-          ? '♟️'
-          : gameType === 'snakes'
-          ? '🐍'
-          : gameType === 'echo_race'
-          ? '🏎️'
-          : '🎲';
+      const gameType = normalizeRoomGameType(payload.gameType);
+      const { name: gameName, emoji: gameEmoji } = roomGameLabel(gameType);
       const invite = {
         id: Date.now() + Math.random(),
         code: payload.code,
@@ -691,6 +663,31 @@ export function useSocial({ socket, authToken, currentUser, onUpdateUser, onCrop
     });
   }, [socket]);
 
+  // Undang semua teman online (atau anggota grup online) ke room aktif; server membatasi sesuai kursi kosong.
+  const inviteAllToRoom = useCallback(() => {
+    return new Promise(resolve => {
+      if (!socket || !socket.connected) {
+        resolve({ ok: false, error: 'Koneksi terputus. Coba lagi sebentar.', invitedCount: 0 });
+        return;
+      }
+      socket.emit('room:invite_friends', {}, res => resolve(res || { ok: false, invitedCount: 0 }));
+    });
+  }, [socket]);
+
+  // Kirim link room ke grup (type 'group') atau chat pribadi teman (type 'dm').
+  const shareRoomToChat = useCallback(target => {
+    return new Promise((resolve, reject) => {
+      if (!socket || !socket.connected) {
+        reject(new Error('Koneksi terputus. Coba lagi sebentar.'));
+        return;
+      }
+      socket.emit('room:share_chat', { target }, res => {
+        if (res?.ok) resolve(res);
+        else reject(new Error(res?.error || 'Gagal mengirim link room.'));
+      });
+    });
+  }, [socket]);
+
   const dismissRoomInvite = useCallback(() => {
     if (roomInviteTimerRef.current) clearTimeout(roomInviteTimerRef.current);
     setRoomInvite(null);
@@ -735,6 +732,8 @@ export function useSocial({ socket, authToken, currentUser, onUpdateUser, onCrop
       sendMedia,
       getGroupLeaderboard,
       inviteToRoom,
+      inviteAllToRoom,
+      shareRoomToChat,
       dismissRoomInvite
     }),
     [
@@ -765,6 +764,8 @@ export function useSocial({ socket, authToken, currentUser, onUpdateUser, onCrop
       sendMedia,
       getGroupLeaderboard,
       inviteToRoom,
+      inviteAllToRoom,
+      shareRoomToChat,
       dismissRoomInvite
     ]
   );

@@ -36,6 +36,15 @@ export const ADMIN_MODULES = [
     ready: true
   },
   {
+    id: 'economy',
+    path: '/admin/economy',
+    group: 'Operasional Inti',
+    label: 'Ekonomi Toko',
+    subtitle: 'Kurs Coins ↔ Diamonds, paket top-up, skin Ludo, penyesuaian saldo, dan log pembayaran',
+    icon: 'layers',
+    ready: true
+  },
+  {
     id: 'email-queue',
     path: '/admin/email-queue',
     group: 'Operasional Inti',

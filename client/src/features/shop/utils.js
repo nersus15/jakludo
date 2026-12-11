@@ -1,8 +1,5 @@
 // Helper murni fitur toko: format angka/tanggal, label status, dan penentuan tab awal. Tanpa state React.
 
-// Nama parameter skill skin di form admin
-export const SKIN_SKILL_PARAM_LABELS = { charges: 'Kesempatan awal', max: 'Maksimal' };
-
 export function formatIdr(value) {
   return `Rp ${Number(value || 0).toLocaleString('id-ID')}`;
 }
@@ -80,7 +77,7 @@ export function resolveInitialTab(initialTab, initialGame, activeRoomGame = null
   const allowSkins = !activeRoomGame || activeRoomGame === 'ludo';
   if (initialTab === 'diamonds') return { tab: 'topup', mode: 'diamonds' };
   if (initialTab === 'coins') return { tab: 'topup', mode: 'coins' };
-  if (['skins', 'items', 'topup', 'wallet', 'admin'].includes(initialTab)) {
+  if (['skins', 'items', 'topup', 'wallet'].includes(initialTab)) {
     if (initialTab === 'skins' && !allowSkins) {
       return { tab: 'items', mode: 'diamonds' };
     }

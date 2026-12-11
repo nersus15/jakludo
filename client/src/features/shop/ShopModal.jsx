@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../../shared/components/Icon';
 import { useItemCatalogState } from './items';
 import { sound } from '../../shared/audio/sound';
@@ -9,17 +9,6 @@ import SkinsTab from './tabs/SkinsTab';
 import ItemsTab from './tabs/ItemsTab';
 import TopupTab from './tabs/TopupTab';
 import WalletTab from './tabs/WalletTab';
-
-// Panel admin ekonomi hanya dimuat saat tab Admin dibuka, supaya pemain biasa tidak mengunduh kodenya.
-const AdminTab = lazy(() => import('./tabs/AdminTab'));
-
-const adminTabFallback = (
-  <section className="shop-section" aria-label="Dashboard Admin Ekonomi">
-    <div className="card shop-empty">
-      <p className="muted">Memuat panel admin...</p>
-    </div>
-  </section>
-);
 
 export default function ShopModal({
   isOpen = true,
@@ -36,7 +25,6 @@ export default function ShopModal({
 }) {
   const catalog = useItemCatalogState();
   const token = authToken || storage.get('token') || '';
-  const isAdmin = Boolean(currentUser?.isAdmin || currentUser?.role === 'admin');
   const showSkinsTab = !activeRoomGame || activeRoomGame === 'ludo';
 
   const initResolved = resolveInitialTab(initialTab, initialGame, activeRoomGame, inActiveLudoMatch);
@@ -107,45 +95,6 @@ export default function ShopModal({
   const [coinPaymentOrders, setCoinPaymentOrders] = useState([]);
   const [buyingLegacyId, setBuyingLegacyId] = useState('');
   const [topupLegacyId, setTopupLegacyId] = useState('');
-
-  // Admin state
-  const [adminOverview, setAdminOverview] = useState(null);
-  const [adminLoading, setAdminLoading] = useState(false);
-  const [adminSubTab, setAdminSubTab] = useState('config');
-  const [adminSettingsForm, setAdminSettingsForm] = useState({
-    coinsPerDiamond: 100,
-    minConvertDiamonds: 10,
-    maxConvertDiamonds: 50,
-    conversionEnabled: true
-  });
-  const [adminPkgForm, setAdminPkgForm] = useState({
-    id: '',
-    name: '',
-    diamonds: 10,
-    bonusDiamonds: 0,
-    priceIdr: 5000,
-    badge: '',
-    sortOrder: 5,
-    isActive: true
-  });
-  const [adminSkinForm, setAdminSkinForm] = useState({
-    id: '',
-    name: '',
-    description: '',
-    priceDiamonds: 25,
-    rarity: 'Rare',
-    assetKey: 'classic_gold',
-    accentColor: '#38bdf8',
-    sortOrder: 8,
-    isActive: true,
-    skills: []
-  });
-  const [adminAdjustForm, setAdminAdjustForm] = useState({
-    userId: '',
-    amount: 10,
-    txType: 'ADMIN_ADJUSTMENT',
-    reason: ''
-  });
 
   const authHeaders = useCallback(() => {
     const h = { 'Content-Type': 'application/json' };
@@ -258,32 +207,12 @@ export default function ShopModal({
     } catch {}
   }, []);
 
-  const loadAdminOverview = useCallback(async () => {
-    if (!token || !isAdmin) return;
-    setAdminLoading(true);
-    try {
-      const res = await fetch('/api/admin/economy/overview?limit=80', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.success) {
-        setAdminOverview(data);
-        if (data.settings) setAdminSettingsForm(data.settings);
-      }
-    } catch {} finally {
-      setAdminLoading(false);
-    }
-  }, [token, isAdmin]);
-
   useEffect(() => {
     if (!isOpen) return;
     window.scrollTo({ top: 0, behavior: 'smooth' });
     loadEconomyData();
     loadLegacyTopup();
-    if (isAdmin && activeTab === 'admin') {
-      loadAdminOverview();
-    }
-  }, [isOpen, loadEconomyData, loadLegacyTopup, isAdmin, activeTab, loadAdminOverview]);
+  }, [isOpen, loadEconomyData, loadLegacyTopup]);
 
   const selectedPkg =
     diamondPackages.find(p => p.id === selectedPkgId) ||
@@ -799,119 +728,6 @@ export default function ShopModal({
     }
   };
 
-  // ---- ADMIN ACTIONS ----
-  const saveAdminSettings = async e => {
-    e.preventDefault();
-    setFeedback(null);
-    try {
-      const res = await fetch('/api/admin/economy/settings', {
-        method: 'PUT',
-        headers: authHeaders(),
-        body: JSON.stringify({
-          coinsPerDiamond: Number(adminSettingsForm.coinsPerDiamond),
-          minConvertDiamonds: Number(adminSettingsForm.minConvertDiamonds),
-          maxConvertDiamonds: Number(adminSettingsForm.maxConvertDiamonds),
-          conversionEnabled: Boolean(adminSettingsForm.conversionEnabled)
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) throw new Error(data.error || 'Gagal menyimpan pengaturan konversi.');
-      setFeedback({ type: 'success', message: 'Pengaturan konversi Coins → Diamonds diperbarui.' });
-      await Promise.all([loadAdminOverview(), loadEconomyData()]);
-    } catch (err) {
-      setFeedback({ type: 'error', message: err.message });
-    }
-  };
-
-  const saveAdminPackage = async e => {
-    e.preventDefault();
-    setFeedback(null);
-    try {
-      const url = adminPkgForm.id
-        ? `/api/admin/economy/packages/${encodeURIComponent(adminPkgForm.id)}`
-        : '/api/admin/economy/packages';
-      const method = adminPkgForm.id ? 'PUT' : 'POST';
-      const res = await fetch(url, {
-        method,
-        headers: authHeaders(),
-        body: JSON.stringify({
-          name: adminPkgForm.name,
-          diamonds: Number(adminPkgForm.diamonds),
-          bonusDiamonds: Number(adminPkgForm.bonusDiamonds || 0),
-          priceIdr: Number(adminPkgForm.priceIdr),
-          badge: adminPkgForm.badge,
-          sortOrder: Number(adminPkgForm.sortOrder || 10),
-          isActive: Boolean(adminPkgForm.isActive)
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) throw new Error(data.error || 'Gagal menyimpan paket Diamond.');
-      setFeedback({ type: 'success', message: `Paket "${data.package?.name}" berhasil disimpan.` });
-      await Promise.all([loadAdminOverview(), loadEconomyData()]);
-    } catch (err) {
-      setFeedback({ type: 'error', message: err.message });
-    }
-  };
-
-  const saveAdminSkin = async e => {
-    e.preventDefault();
-    setFeedback(null);
-    try {
-      const url = adminSkinForm.id
-        ? `/api/admin/economy/skins/${encodeURIComponent(adminSkinForm.id)}`
-        : '/api/admin/economy/skins';
-      const method = adminSkinForm.id ? 'PUT' : 'POST';
-      const res = await fetch(url, {
-        method,
-        headers: authHeaders(),
-        body: JSON.stringify({
-          name: adminSkinForm.name,
-          description: adminSkinForm.description,
-          priceDiamonds: Number(adminSkinForm.priceDiamonds),
-          rarity: adminSkinForm.rarity,
-          assetKey: adminSkinForm.assetKey,
-          accentColor: adminSkinForm.accentColor,
-          sortOrder: Number(adminSkinForm.sortOrder || 10),
-          isActive: Boolean(adminSkinForm.isActive),
-          skills: adminSkinForm.skills || []
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) throw new Error(data.error || 'Gagal menyimpan Skin Ludo.');
-      setFeedback({ type: 'success', message: `Skin "${data.skin?.name}" berhasil disimpan.` });
-      await Promise.all([loadAdminOverview(), loadEconomyData()]);
-    } catch (err) {
-      setFeedback({ type: 'error', message: err.message });
-    }
-  };
-
-  const submitAdminAdjustment = async e => {
-    e.preventDefault();
-    setFeedback(null);
-    try {
-      const res = await fetch('/api/admin/economy/wallets/adjust', {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify({
-          username: adminAdjustForm.userId,
-          amount: Number(adminAdjustForm.amount),
-          txType: adminAdjustForm.txType,
-          reason: adminAdjustForm.reason
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) throw new Error(data.error || 'Gagal menyesuaikan saldo Diamonds.');
-      setFeedback({
-        type: 'success',
-        message: `Saldo Diamonds pemain berhasil disesuaikan (${data.transaction?.amount > 0 ? '+' : ''}${data.transaction?.amount} Diamonds).`
-      });
-      setAdminAdjustForm(prev => ({ ...prev, reason: '' }));
-      await Promise.all([loadAdminOverview(), loadEconomyData()]);
-    } catch (err) {
-      setFeedback({ type: 'error', message: err.message });
-    }
-  };
-
   const queryLower = skinQuery.trim().toLowerCase();
   const visibleSkins = skins.filter(s => {
     if (skinFilter === 'owned' && !s.owned) return false;
@@ -988,8 +804,7 @@ export default function ShopModal({
     ...(showSkinsTab ? [{ id: 'skins', icon: 'pawn', label: 'Skin' }] : []),
     { id: 'items', icon: 'shop', label: 'Item' },
     { id: 'topup', icon: 'diamond', label: 'Top-Up' },
-    { id: 'wallet', icon: 'trophy', label: 'Riwayat', badge: pendingOrdersCount > 0 ? pendingOrdersCount : null },
-    ...(isAdmin ? [{ id: 'admin', icon: 'crown', label: 'Admin' }] : [])
+    { id: 'wallet', icon: 'trophy', label: 'Riwayat', badge: pendingOrdersCount > 0 ? pendingOrdersCount : null }
   ];
 
   const switchToTopup = mode => {
@@ -1219,31 +1034,6 @@ export default function ShopModal({
           verifyOrderFromHistory={verifyOrderFromHistory}
           cancelOrderFromHistory={cancelOrderFromHistory}
         />
-      )}
-
-      {/* ================= TAB 5: ADMIN ECONOMY DASHBOARD ================= */}
-      {activeTab === 'admin' && isAdmin && (
-        <Suspense fallback={adminTabFallback}>
-          <AdminTab
-          adminOverview={adminOverview}
-          adminLoading={adminLoading}
-          loadAdminOverview={loadAdminOverview}
-          adminSubTab={adminSubTab}
-          setAdminSubTab={setAdminSubTab}
-          adminSettingsForm={adminSettingsForm}
-          setAdminSettingsForm={setAdminSettingsForm}
-          saveAdminSettings={saveAdminSettings}
-          adminPkgForm={adminPkgForm}
-          setAdminPkgForm={setAdminPkgForm}
-          saveAdminPackage={saveAdminPackage}
-          adminSkinForm={adminSkinForm}
-          setAdminSkinForm={setAdminSkinForm}
-          saveAdminSkin={saveAdminSkin}
-          adminAdjustForm={adminAdjustForm}
-          setAdminAdjustForm={setAdminAdjustForm}
-          submitAdminAdjustment={submitAdminAdjustment}
-          />
-        </Suspense>
       )}
     </main>
   );

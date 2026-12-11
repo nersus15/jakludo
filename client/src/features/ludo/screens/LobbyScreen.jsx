@@ -1,14 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../../../shared/components/Icon';
 import PlayerAvatar from '../../../shared/components/PlayerAvatar';
-import { isAvatarUrl } from '../../social';
-import { sound } from '../../../shared/audio/sound';
+import { RoomInvitePanel } from '../../social';
 import { copyOrShareRoom } from '../../../shared/utils/shareRoom';
-
-async function copyOrShare(room) {
-  const res = await copyOrShareRoom({ game: 'ludo', roomCode: room.code });
-  return res.status;
-}
+import { sound } from '../../../shared/audio/sound';
 
 async function copyTextSafe(text) {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -109,12 +104,7 @@ export default function LobbyScreen({
   onViewProfile
 }) {
   const [copyState, setCopyState] = useState('');
-  const [groupMembers, setGroupMembers] = useState([]);
-  const [inviteStatus, setInviteStatus] = useState({});
-  const [inviteError, setInviteError] = useState('');
   const [selectedTarget, setSelectedTarget] = useState(null);
-  const [invitingAll, setInvitingAll] = useState(false);
-  const [quickInviteMsg, setQuickInviteMsg] = useState('');
   const [matchmakingBusy, setMatchmakingBusy] = useState(false);
   const [matchmakingError, setMatchmakingError] = useState('');
   const [recruitTab, setRecruitTab] = useState(() => (social ? 'friends' : 'random'));
@@ -175,79 +165,24 @@ export default function LobbyScreen({
     return () => clearInterval(id);
   }, [room.matchmaking?.active, room.matchmaking?.targetPlayers, room.matchmaking?.remainingMs]);
 
-  // Jika ini Match Grup, ambil daftar anggota grup agar bisa diundang langsung dari lobby
-  const getGroupFn = social?.actions?.getGroup;
-  useEffect(() => {
-    const groupId = room.group?.id;
-    if (!groupId || !getGroupFn) {
-      setGroupMembers([]);
-      return undefined;
-    }
-    let cancelled = false;
-    getGroupFn(groupId)
-      .then(detail => {
-        if (!cancelled && Array.isArray(detail?.members)) {
-          setGroupMembers(detail.members);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [room.group?.id, getGroupFn]);
-
-  const onInviteUser = async userId => {
-    if (!social?.actions?.inviteToRoom) return;
-    sound.playClick();
-    setInviteError('');
-    setInviteStatus(prev => ({ ...prev, [userId]: 'sending' }));
-    try {
-      await social.actions.inviteToRoom(userId);
-      setInviteStatus(prev => ({ ...prev, [userId]: 'sent' }));
-      setTimeout(() => {
-        setInviteStatus(prev => {
-          const next = { ...prev };
-          delete next[userId];
-          return next;
-        });
-      }, 4000);
-    } catch (err) {
-      setInviteStatus(prev => {
-        const next = { ...prev };
-        delete next[userId];
-        return next;
-      });
-      setInviteError(err.message);
-    }
-  };
-
-  // Kandidat yang bisa diundang: anggota grup (jika Match Grup) atau daftar teman, online didahulukan
+  // Badge jumlah teman online pada tab Undang Teman. Daftar dan undangan ada di RoomInvitePanel.
   const playerUserIds = new Set(room.players.map(p => p.userId).filter(Boolean));
-  const playerUsernames = new Set(room.players.map(p => p.username?.toLowerCase()).filter(Boolean));
-  const rawPool = room.group ? groupMembers : social?.friends || [];
-  const invitableList = rawPool
-    .filter(u => {
-      if (!u?.userId) return false;
-      if (currentUser && u.userId === currentUser.id) return false;
-      if (playerUserIds.has(u.userId)) return false;
-      if (u.username && playerUsernames.has(u.username.toLowerCase())) return false;
-      return true;
-    })
-    .sort((a, b) => Number(!!b.online) - Number(!!a.online));
-  const onlineInvitableCount = invitableList.filter(u => u.online).length;
+  const onlineInvitableCount = room.group
+    ? 0
+    : (social?.friends || []).filter(
+        u => u?.online && u.userId && u.userId !== currentUser?.id && !playerUserIds.has(u.userId)
+      ).length;
 
   const onCopyCode = async () => {
     sound.playClick();
-    setQuickInviteMsg('');
     const ok = await copyTextSafe(room.code);
     showStatusFeedback(ok ? `Kode ${room.code} tersalin!` : `Salin kode: ${room.code}`);
   };
 
   const onShare = async () => {
     sound.playClick();
-    setQuickInviteMsg('');
     try {
-      const result = await copyOrShare(room);
+      const { status: result } = await copyOrShareRoom({ game: 'ludo', roomCode: room.code });
       if (result === 'copied') {
         showStatusFeedback('Link undangan tersalin!');
       } else if (result === 'shared') {
@@ -255,38 +190,6 @@ export default function LobbyScreen({
       }
     } catch {
       showStatusFeedback('Gagal menyalin. Salin link dari bilah alamat browser.');
-    }
-  };
-
-  const onQuickInvite = async () => {
-    sound.playClick();
-    setQuickInviteMsg('');
-    setCopyState('');
-    setInvitingAll(true);
-    try {
-      const res = actions.inviteAllFriends ? await actions.inviteAllFriends() : { ok: false, invitedCount: 0 };
-      if (res?.ok && res.invitedCount > 0) {
-        setQuickInviteMsg(`Undangan dikirim ke ${res.invitedCount} teman online!`);
-        setTimeout(() => setQuickInviteMsg(''), 3500);
-        return;
-      }
-      const shareRes = await copyOrShare(room);
-      if (shareRes === 'copied') {
-        setQuickInviteMsg('Tidak ada teman online — link undangan tersalin!');
-        setTimeout(() => setQuickInviteMsg(''), 3500);
-      }
-    } catch {
-      try {
-        const shareRes = await copyOrShare(room);
-        if (shareRes === 'copied') {
-          setQuickInviteMsg('Link undangan tersalin — bagikan ke temanmu!');
-          setTimeout(() => setQuickInviteMsg(''), 3500);
-        }
-      } catch {
-        showStatusFeedback('Gagal menyalin. Salin link dari bilah alamat browser.');
-      }
-    } finally {
-      setInvitingAll(false);
     }
   };
 
@@ -365,9 +268,9 @@ export default function LobbyScreen({
             </button>
           </div>
         </div>
-        {(quickInviteMsg || copyState) && (
+        {copyState && (
           <p className="lobby-codebar__status" role="status">
-            {quickInviteMsg || copyState}
+            {copyState}
           </p>
         )}
         {isSearching && (
@@ -631,98 +534,19 @@ export default function LobbyScreen({
                   role={canHostMatchmaking ? 'tabpanel' : undefined}
                   aria-labelledby={canHostMatchmaking ? 'tab-friends' : undefined}
                 >
-                  <div className="lobby-recruit__toolbar">
-                    <button
-                      type="button"
-                      className="btn btn--secondary btn--sm"
-                      disabled={invitingAll || count >= 4}
-                      onClick={onQuickInvite}
-                    >
-                      <Icon name="user-plus" size={16} />
-                      <span>{invitingAll ? 'Mengundang...' : 'Undang Semua Online'}</span>
-                    </button>
-                    {!room.group && onOpenFriends && (
-                      <button type="button" className="btn btn--ghost btn--sm" onClick={onOpenFriends}>
-                        <Icon name="friends" size={16} />
-                        <span>Kelola Teman</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {inviteError && (
-                    <p className="alert alert--error" role="alert">
-                      {inviteError}
-                    </p>
-                  )}
-
-                  {invitableList.length === 0 ? (
-                    <p className="social-empty muted">
-                      {room.group
-                        ? 'Semua anggota grup sudah berada di room ini atau belum ada anggota lain.'
-                        : 'Belum ada teman untuk diundang. Tambah teman di menu Teman atau bagikan kode room.'}
-                    </p>
-                  ) : (
-                    <ul className="social-list lobby-friend-list">
-                      {invitableList.map(u => {
-                        const state = inviteStatus[u.userId];
-                        return (
-                          <li key={u.userId} className="social-row">
-                            <div className="social-avatar-wrap">
-                              {isAvatarUrl(u.avatar) ? (
-                                <img src={u.avatar} alt="" width="38" height="38" className="social-avatar" />
-                              ) : (
-                                <span className="social-avatar" aria-hidden="true">
-                                  {u.name?.slice(0, 1).toUpperCase() || <Icon name="pawn" size={16} />}
-                                </span>
-                              )}
-                              <span
-                                className={`status-dot ${u.online ? 'status-dot--online' : 'status-dot--offline'}`}
-                                aria-hidden="true"
-                              />
-                            </div>
-                            <div className="social-row__info">
-                              <strong>
-                                {onViewProfile ? (
-                                  <button
-                                    type="button"
-                                    className="user-link"
-                                    onClick={() => {
-                                      sound.playClick();
-                                      onViewProfile(u.userId);
-                                    }}
-                                  >
-                                    {u.name}
-                                  </button>
-                                ) : (
-                                  u.name
-                                )}
-                              </strong>
-                              <span className="muted">
-                                @{u.username} ·{' '}
-                                <span className={u.online ? 'text-online' : ''}>
-                                  {u.online ? 'Online' : 'Offline'}
-                                </span>
-                              </span>
-                            </div>
-                            <div className="social-row__actions">
-                              <button
-                                type="button"
-                                className="btn btn--secondary btn--sm"
-                                disabled={!!state || count >= 4}
-                                onClick={() => onInviteUser(u.userId)}
-                              >
-                                {state === 'sending'
-                                  ? 'Mengirim...'
-                                  : state === 'sent'
-                                  ? 'Terkirim ✓'
-                                  : 'Undang'}
-                              </button>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
+                  <RoomInvitePanel
+                    social={social}
+                    game="ludo"
+                    roomCode={room.code}
+                    myUserId={currentUser?.id || null}
+                    groupId={room.group?.id || null}
+                    groupName={room.group?.name || ''}
+                    memberUserIds={room.players.map(p => p.userId)}
+                    seatsUsed={count}
+                    seatsMax={4}
+                    onOpenFriends={onOpenFriends}
+                    onViewProfile={onViewProfile}
+                  />
                 </div>
               )}
 

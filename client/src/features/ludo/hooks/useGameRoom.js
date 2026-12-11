@@ -5,7 +5,14 @@ import { sound } from '../../../shared/audio/sound';
 import { triggerConfetti } from '../../../shared/utils/confetti';
 import { notify } from '../../../shared/utils/notifications';
 
-const roomFromUrl = () => new URLSearchParams(location.search).get('room') || '';
+// Kode room Ludo dari link (?game=ludo&room=KODE, atau ?room=KODE untuk link lama). Link room game lain
+// (quiz, catur, ular tangga, echo) punya ?game= sendiri dan tidak boleh memicu join Ludo.
+const roomFromUrl = () => {
+  const params = new URLSearchParams(location.search);
+  const game = String(params.get('game') || '').toLowerCase();
+  if (game && game !== 'ludo' && game !== 'jakludo') return '';
+  return params.get('room') || '';
+};
 
 // Koneksi socket, state room, chat, notifikasi permainan, dan semua aksi pemain
 export function useGameRoom({ authToken, currentUser, onUpdateUser, onNeedLogin }) {
@@ -361,10 +368,6 @@ export function useGameRoom({ authToken, currentUser, onUpdateUser, onNeedLogin 
     setCode,
     addBot: undefined,
     removeBot: undefined,
-    inviteAllFriends: () =>
-      new Promise(resolve => {
-        socket.emit('room:invite_friends', {}, res => resolve(res || { ok: false, invitedCount: 0 }));
-      }),
     findRandomPlayers: targetPlayers =>
       new Promise(resolve => {
         socket.emit('room:find_random', { targetPlayers }, res => resolve(res || { ok: false }));

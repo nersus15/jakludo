@@ -56,6 +56,8 @@ async function registerUser({ username, email, password, name, referralCode, req
   const createdAt = new Date().toISOString();
   const myReferralCode = users.generateUniqueReferralCode();
   const referredByUserId = referrer ? referrer.id : null;
+  // Satu id untuk baris referrals di memori dan di database.
+  const referralId = referrer ? 'ref_' + crypto.randomUUID() : null;
   const mustVerify =
     requireEmailVerification !== undefined ? Boolean(requireEmailVerification) : isEmailVerificationRequired();
   const verif = mustVerify ? createVerificationTokenRecord() : null;
@@ -76,6 +78,7 @@ async function registerUser({ username, email, password, name, referralCode, req
       emailVerifiedAt,
       verif,
       referrerId: referrer ? referrer.id : null,
+      referralId,
       refCode: cleanRefCode
     });
   } catch (err) {
@@ -122,7 +125,7 @@ async function registerUser({ username, email, password, name, referralCode, req
 
   if (referrer) {
     const refRecord = {
-      id: 'ref_' + crypto.randomUUID(),
+      id: referralId,
       referrerId: referrer.id,
       referredUserId: id,
       referralCode: cleanRefCode,
@@ -244,6 +247,8 @@ async function loginOrRegisterGoogleUser({ googleId, email, name, avatar, referr
   const userGoogleId = googleId ? String(googleId) : null;
   const myReferralCode = users.generateUniqueReferralCode();
   const referredByUserId = referrer ? referrer.id : null;
+  // Satu id untuk baris referrals di memori dan di database.
+  const referralId = referrer ? 'ref_' + crypto.randomUUID() : null;
 
   try {
     await users.persistGoogleAccount({
@@ -257,6 +262,7 @@ async function loginOrRegisterGoogleUser({ googleId, email, name, avatar, referr
       referralCode: myReferralCode,
       referredBy: referredByUserId,
       referrerId: referrer ? referrer.id : null,
+      referralId,
       refCode: cleanRefCode
     });
   } catch (err) {
@@ -302,7 +308,7 @@ async function loginOrRegisterGoogleUser({ googleId, email, name, avatar, referr
 
   if (referrer) {
     const refRecord = {
-      id: 'ref_' + crypto.randomUUID(),
+      id: referralId,
       referrerId: referrer.id,
       referredUserId: id,
       referralCode: cleanRefCode,

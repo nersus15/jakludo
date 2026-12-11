@@ -414,9 +414,9 @@ t('referral saat registrasi: hadiah 50 Coins ke pengundang di tabel dan memori',
   const [refRow] = await q('SELECT id, referrer_id, referred_user_id, reward_points FROM referrals WHERE referred_user_id = $1', [acc.frank]);
   assert.equal(refRow.referrer_id, acc.alice);
   assert.equal(Number(refRow.reward_points), 50);
-  // BUG (dikunci): registerUser membuat id referral dua kali (db.js:1049 untuk DB, db.js:1107 untuk memori).
-  // Id di memori tidak sama dengan id di tabel referrals, dan baru sama lagi setelah restart (hidrasi).
-  assert.notEqual(db.getReferralInfo(acc.alice).history[0].id, refRow.id);
+  // Dulu (bug): registerUser membuat id referral dua kali, sehingga id di memori tidak sama dengan id di tabel
+  // referrals sampai restart. Sekarang satu id dipakai untuk keduanya.
+  assert.equal(db.getReferralInfo(acc.alice).history[0].id, refRow.id);
   const [frankRow] = await q('SELECT referred_by FROM users WHERE id = $1', [acc.frank]);
   assert.equal(frankRow.referred_by, acc.alice);
   const pointsAfter = Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.alice]))[0].points);

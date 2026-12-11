@@ -295,7 +295,8 @@ function hasUser(id) {
 // ==========================================
 
 // Akun password baru: users, starter leaderboard, dan referral dalam satu transaksi.
-// acc.verif = null atau { tokenHash, expiresAt, sentAt }. Error diteruskan ke pemanggil.
+// acc.verif = null atau { tokenHash, expiresAt, sentAt }. acc.referralId wajib diisi bila ada referrerId
+// (id dibuat sekali di auth/accounts.js dan dipakai juga untuk memori). Error diteruskan ke pemanggil.
 async function persistPasswordAccount(acc) {
   if (!getPool()) return;
   await execPgTransaction(async client => {
@@ -330,7 +331,7 @@ async function persistPasswordAccount(acc) {
       authType: 'password'
     });
     if (acc.referrerId) {
-      const refId = 'ref_' + crypto.randomUUID();
+      const refId = acc.referralId; // id yang sama dengan yang dicatat di memori (accounts.js)
       await client.query(
         `INSERT INTO referrals (id, referrer_id, referred_user_id, referral_code, reward_points, created_at)
          VALUES ($1, $2, $3, $4, $5, $6)
@@ -360,7 +361,7 @@ async function persistGoogleAccount(acc) {
       authType: 'google'
     });
     if (acc.referrerId) {
-      const refId = 'ref_' + crypto.randomUUID();
+      const refId = acc.referralId; // id yang sama dengan yang dicatat di memori (accounts.js)
       await client.query(
         `INSERT INTO referrals (id, referrer_id, referred_user_id, referral_code, reward_points, created_at)
          VALUES ($1, $2, $3, $4, $5, $6)

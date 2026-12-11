@@ -8,11 +8,6 @@
 
 const fs = require('fs');
 
-function referralsWithoutId(info) {
-  if (!info) return null;
-  return { ...info, history: info.history.map(({ id, ...rest }) => rest) };
-}
-
 // Kepemilikan dan skin terpasang user, dibaca dari memori (sudah termuat dari PostgreSQL saat start).
 function skinsRead(skins, userId) {
   const inventory = skins.getUserSkinInventory(userId);
@@ -34,9 +29,7 @@ async function collectReads(db, economy, ctx, skins) {
           user: db.sanitizeUser(u),
           items: db.getUserItems(id),
           monthly: db.getMonthlyPurchases(id),
-          // Id referral dikecualikan: id di memori dan di DB berbeda untuk referral saat registrasi (BUG,
-          // dikunci di db.pg.test.js). Yang dibandingkan hanya isi lainnya.
-          referrals: referralsWithoutId(db.getReferralInfo(id)),
+          referrals: db.getReferralInfo(id),
           sessions: db.countUserSessions(id),
           diamonds: economy.getDiamondBalanceSync(id),
           transactions: economy.listUserTransactions(id).length,

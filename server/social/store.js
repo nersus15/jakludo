@@ -37,6 +37,217 @@ function pairOrder(a, b) {
   return a < b ? [a, b] : [b, a];
 }
 
+// Riwayat chat (direct_messages dan group_messages). Dengan PostgreSQL, pesan dibaca per percakapan lewat query
+// (indeks direct_messages_pair_time_idx dan group_messages_group_time_idx) dan tidak dimuat ke memori saat start.
+// Tanpa PostgreSQL (mode lokal/tes), pesan tetap ada di state.directMessages dan state.groupMessages.
+function usesPgChat() {
+  return Boolean(coreDb.getPool());
+}
+
+// Stempel waktu pesan naik ketat dalam satu proses. Dengan begitu urutan (created_at, id) di PostgreSQL
+// sama dengan urutan kirim, walaupun dua pesan jatuh pada milidetik yang sama.
+let lastMessageStamp = 0;
+function nextMessageStamp() {
+  lastMessageStamp = Math.max(Date.now(), lastMessageStamp + 1);
+  return lastMessageStamp;
+}
+
+function dmFromRow(r) {
+  return {
+    id: r.id,
+    pairKey: r.pair_key || pairKey(r.sender_id, r.recipient_id),
+    senderId: r.sender_id,
+    recipientId: r.recipient_id,
+    type: r.type,
+    text: r.text || '',
+    mediaKey: r.media_key || null,
+    mediaMime: r.media_mime || null,
+    mediaSize: r.media_size ? Number(r.media_size) : null,
+    mediaWidth: r.media_width ? Number(r.media_width) : null,
+    mediaHeight: r.media_height ? Number(r.media_height) : null,
+    mediaDurationMs: r.media_duration_ms ? Number(r.media_duration_ms) : null,
+    replyToId: r.reply_to_id || null,
+    createdAt: Number(r.created_at)
+  };
+}
+
+function groupMsgFromRow(r) {
+  return {
+    id: r.id,
+    groupId: r.group_id,
+    senderId: r.sender_id || null,
+    type: r.type,
+    text: r.text || '',
+    mediaKey: r.media_key || null,
+    mediaMime: r.media_mime || null,
+    mediaSize: r.media_size ? Number(r.media_size) : null,
+    mediaWidth: r.media_width ? Number(r.media_width) : null,
+    mediaHeight: r.media_height ? Number(r.media_height) : null,
+    mediaDurationMs: r.media_duration_ms ? Number(r.media_duration_ms) : null,
+    matchCode: r.match_code || null,
+    replyToId: r.reply_to_id || null,
+    createdAt: Number(r.created_at)
+  };
+}
+
+// Halaman dari memori. before tidak ditemukan berarti halaman terbaru (perilaku lama, tidak diubah).
+function pageInMemory(all, before, cap) {
+  let endIdx = all.length;
+  if (before) {
+    const foundIdx = all.findIndex(m => m.id === before);
+    if (foundIdx !== -1) endIdx = foundIdx;
+  }
+  const startIdx = Math.max(0, endIdx - cap);
+  return { rows: all.slice(startIdx, endIdx), hasMore: startIdx > 0 };
+}
+
+// Halaman dari PostgreSQL: cap+1 baris terbaru sebelum (created_at, id) milik `before`, lalu dibalik ke urut lama -> baru.
+// Baris ekstra (yang paling lama) hanya dipakai untuk menentukan hasMore. Tabel dan kolom berasal dari kode, bukan input.
+async function pageRowsPg(table, scopeColumn, scopeValue, before, cap, mapRow) {
+  const pool = coreDb.getPool();
+  const params = [scopeValue];
+  let where = `${scopeColumn} = $1`;
+  if (before) {
+    const anchor = await pool.query(
+      `SELECT created_at, id FROM ${table} WHERE ${scopeColumn} = $1 AND id = $2`,
+      [scopeValue, before]
+    );
+    if (anchor.rows[0]) {
+      params.push(anchor.rows[0].created_at, anchor.rows[0].id);
+      where += ' AND (created_at, id) < ($2, $3)';
+    }
+  }
+  params.push(cap + 1);
+  const { rows } = await pool.query(
+    `SELECT * FROM ${table} WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
+    params
+  );
+  return { rows: rows.slice(0, cap).reverse().map(mapRow), hasMore: rows.length > cap };
+}
+
+// Pesan yang dibalas, dicari dalam satu percakapan. Hasil: Map id -> baris pesan (yang ditemukan saja).
+async function replyTargetsDirect(pk, replyIds) {
+  const want = new Set(replyIds.filter(Boolean));
+  const found = new Map();
+  if (want.size === 0) return found;
+  const pool = coreDb.getPool();
+  if (pool) {
+    const { rows } = await pool.query(
+      'SELECT * FROM direct_messages WHERE pair_key = $1 AND id = ANY($2::text[])',
+      [pk, [...want]]
+    );
+    for (const r of rows) found.set(r.id, dmFromRow(r));
+  } else {
+    for (const m of state.directMessages.get(pk) || []) {
+      if (want.has(m.id)) found.set(m.id, m);
+    }
+  }
+  return found;
+}
+
+async function replyTargetsGroup(groupId, replyIds) {
+  const want = new Set(replyIds.filter(Boolean));
+  const found = new Map();
+  if (want.size === 0) return found;
+  const pool = coreDb.getPool();
+  if (pool) {
+    const { rows } = await pool.query(
+      'SELECT * FROM group_messages WHERE group_id = $1 AND id = ANY($2::text[])',
+      [groupId, [...want]]
+    );
+    for (const r of rows) found.set(r.id, groupMsgFromRow(r));
+  } else {
+    for (const m of state.groupMessages.get(groupId) || []) {
+      if (want.has(m.id)) found.set(m.id, m);
+    }
+  }
+  return found;
+}
+
+// Pesan terakhir tiap percakapan, satu query untuk semua. Hasil: Map pairKey -> baris pesan.
+async function lastDirectMessageMap(pairKeys) {
+  const out = new Map();
+  if (pairKeys.length === 0) return out;
+  const pool = coreDb.getPool();
+  if (pool) {
+    const { rows } = await pool.query(
+      `SELECT DISTINCT ON (pair_key) * FROM direct_messages
+       WHERE pair_key = ANY($1::text[])
+       ORDER BY pair_key, created_at DESC, id DESC`,
+      [pairKeys]
+    );
+    for (const r of rows) out.set(r.pair_key, dmFromRow(r));
+  } else {
+    for (const pk of pairKeys) {
+      const list = state.directMessages.get(pk);
+      if (list && list.length > 0) out.set(pk, list[list.length - 1]);
+    }
+  }
+  return out;
+}
+
+// Pesan terakhir tiap grup, satu query untuk semua. Hasil: Map groupId -> baris pesan.
+async function lastGroupMessageMap(groupIds) {
+  const out = new Map();
+  if (groupIds.length === 0) return out;
+  const pool = coreDb.getPool();
+  if (pool) {
+    const { rows } = await pool.query(
+      `SELECT DISTINCT ON (group_id) * FROM group_messages
+       WHERE group_id = ANY($1::text[])
+       ORDER BY group_id, created_at DESC, id DESC`,
+      [groupIds]
+    );
+    for (const r of rows) out.set(r.group_id, groupMsgFromRow(r));
+  } else {
+    for (const groupId of groupIds) {
+      const list = state.groupMessages.get(groupId);
+      if (list && list.length > 0) out.set(groupId, list[list.length - 1]);
+    }
+  }
+  return out;
+}
+
+// Kunci media semua pesan grup (dibaca sebelum grup dihapus, karena baris pesannya ikut terhapus).
+async function groupMediaKeys(groupId) {
+  const pool = coreDb.getPool();
+  if (pool) {
+    const { rows } = await pool.query(
+      'SELECT media_key FROM group_messages WHERE group_id = $1 AND media_key IS NOT NULL',
+      [groupId]
+    );
+    return rows.map(r => r.media_key);
+  }
+  return (state.groupMessages.get(groupId) || []).filter(m => m.mediaKey).map(m => m.mediaKey);
+}
+
+// Pesan voice note satu percakapan (dicari berdasarkan id, hanya tipe audio).
+async function findAudioDirectMessage(messageId) {
+  const pool = coreDb.getPool();
+  if (pool) {
+    const { rows } = await pool.query("SELECT * FROM direct_messages WHERE id = $1 AND type = 'audio'", [messageId]);
+    return rows[0] ? dmFromRow(rows[0]) : null;
+  }
+  for (const list of state.directMessages.values()) {
+    const m = list.find(item => item.id === messageId && item.type === 'audio');
+    if (m) return m;
+  }
+  return null;
+}
+
+async function findAudioGroupMessage(groupId, messageId) {
+  const pool = coreDb.getPool();
+  if (pool) {
+    const { rows } = await pool.query(
+      "SELECT * FROM group_messages WHERE group_id = $1 AND id = $2 AND type = 'audio'",
+      [groupId, messageId]
+    );
+    return rows[0] ? groupMsgFromRow(rows[0]) : null;
+  }
+  const list = state.groupMessages.get(groupId) || [];
+  return list.find(m => m.id === messageId && m.type === 'audio') || null;
+}
+
 function persistLocalSocial() {
   if (coreDb.getPool()) return;
   try {
@@ -106,13 +317,12 @@ async function hydrateFromPostgres() {
   state.groupInvites.clear();
   state.groupMessages.clear();
 
-  const [friendsRes, dmRes, groupsRes, membersRes, invitesRes, msgsRes] = await Promise.all([
+  // Riwayat chat tidak dimuat di sini. Pesan dibaca per percakapan saat dibutuhkan (lihat usesPgChat).
+  const [friendsRes, groupsRes, membersRes, invitesRes] = await Promise.all([
     pool.query('SELECT * FROM friendships'),
-    pool.query('SELECT * FROM direct_messages ORDER BY created_at ASC, id ASC'),
     pool.query('SELECT * FROM groups'),
     pool.query('SELECT * FROM group_members'),
-    pool.query('SELECT * FROM group_invites'),
-    pool.query('SELECT * FROM group_messages ORDER BY created_at ASC, id ASC')
+    pool.query('SELECT * FROM group_invites')
   ]);
 
   for (const r of friendsRes.rows) {
@@ -125,26 +335,6 @@ async function hydrateFromPostgres() {
       updatedAt: Number(r.updated_at)
     });
   }
-  for (const r of dmRes.rows) {
-    const pk = r.pair_key || pairKey(r.sender_id, r.recipient_id);
-    if (!state.directMessages.has(pk)) state.directMessages.set(pk, []);
-    state.directMessages.get(pk).push({
-      id: r.id,
-      pairKey: pk,
-      senderId: r.sender_id,
-      recipientId: r.recipient_id,
-      type: r.type,
-      text: r.text || '',
-      mediaKey: r.media_key || null,
-      mediaMime: r.media_mime || null,
-      mediaSize: r.media_size ? Number(r.media_size) : null,
-      mediaWidth: r.media_width ? Number(r.media_width) : null,
-      mediaHeight: r.media_height ? Number(r.media_height) : null,
-      mediaDurationMs: r.media_duration_ms ? Number(r.media_duration_ms) : null,
-      replyToId: r.reply_to_id || null,
-      createdAt: Number(r.created_at)
-    });
-  }
   for (const r of groupsRes.rows) {
     state.groups.set(r.id, {
       id: r.id,
@@ -154,7 +344,6 @@ async function hydrateFromPostgres() {
       createdAt: Number(r.created_at)
     });
     state.groupMembers.set(r.id, new Map());
-    state.groupMessages.set(r.id, []);
   }
   for (const r of membersRes.rows) {
     if (!state.groupMembers.has(r.group_id)) state.groupMembers.set(r.group_id, new Map());
@@ -171,25 +360,6 @@ async function hydrateFromPostgres() {
       groupId: r.group_id,
       inviterId: r.inviter_id,
       inviteeId: r.invitee_id,
-      createdAt: Number(r.created_at)
-    });
-  }
-  for (const r of msgsRes.rows) {
-    if (!state.groupMessages.has(r.group_id)) state.groupMessages.set(r.group_id, []);
-    state.groupMessages.get(r.group_id).push({
-      id: r.id,
-      groupId: r.group_id,
-      senderId: r.sender_id || null,
-      type: r.type,
-      text: r.text || '',
-      mediaKey: r.media_key || null,
-      mediaMime: r.media_mime || null,
-      mediaSize: r.media_size ? Number(r.media_size) : null,
-      mediaWidth: r.media_width ? Number(r.media_width) : null,
-      mediaHeight: r.media_height ? Number(r.media_height) : null,
-      mediaDurationMs: r.media_duration_ms ? Number(r.media_duration_ms) : null,
-      matchCode: r.match_code || null,
-      replyToId: r.reply_to_id || null,
       createdAt: Number(r.created_at)
     });
   }
@@ -233,7 +403,9 @@ function emitToUser(userId, event, payload = {}) {
   const io = getIo();
   if (!io || !userId) return;
   if (event === 'friends:changed' && (!payload || Object.keys(payload).length === 0)) {
-    io.to(`user:${userId}`).emit(event, listFriends(userId));
+    listFriends(userId)
+      .then(data => io.to(`user:${userId}`).emit(event, data))
+      .catch(err => console.error('[SOCIAL] friends:changed', err.message));
     return;
   }
   if (event === 'groups:changed' && (!payload || Object.keys(payload).length === 0)) {
@@ -314,10 +486,10 @@ function identifySocket(socket, token) {
   if (!wasOnline) notifyAcceptedFriendsPresence(user.id);
 
   // Kirim snapshot awal via WebSocket agar klien tidak perlu spam HTTP fetch
-  Promise.resolve(listUserGroups(user.id))
-    .then(grpData => {
+  Promise.all([listFriends(user.id), listUserGroups(user.id)])
+    .then(([friendData, grpData]) => {
       socket.emit('social:sync', {
-        ...listFriends(user.id),
+        ...friendData,
         ...grpData,
         ...listUserGroupInvites(user.id)
       });
@@ -357,7 +529,8 @@ function areFriends(userA, userB) {
   return Boolean(f && f.status === 'accepted');
 }
 
-function listFriends(userId) {
+// Daftar teman tanpa pesan terakhir. Dipakai jalur yang tidak butuh riwayat (misalnya undangan room Ludo).
+function listFriendSummaries(userId) {
   const friends = [];
   const incoming = [];
   const outgoing = [];
@@ -369,18 +542,7 @@ function listFriends(userId) {
     if (!summary) continue;
 
     if (f.status === 'accepted') {
-      const dmList = state.directMessages.get(pairKey(userId, otherId)) || [];
-      const lastRaw = dmList.length > 0 ? dmList[dmList.length - 1] : null;
-      const lastMessage = lastRaw
-        ? {
-            id: lastRaw.id,
-            senderId: lastRaw.senderId,
-            type: lastRaw.type,
-            text: lastRaw.text || '',
-            createdAt: new Date(lastRaw.createdAt).toISOString()
-          }
-        : null;
-      friends.push({ ...summary, lastMessage });
+      friends.push({ ...summary });
     } else if (f.requesterId === userId) {
       outgoing.push({ ...summary, requestedAt: new Date(f.createdAt).toISOString() });
     } else {
@@ -390,6 +552,26 @@ function listFriends(userId) {
 
   friends.sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
   return { friends, incoming, outgoing };
+}
+
+// Daftar teman dengan pesan terakhir tiap teman (satu query untuk semua teman).
+async function listFriends(userId) {
+  const list = listFriendSummaries(userId);
+  const lastByPair = await lastDirectMessageMap(list.friends.map(f => pairKey(userId, f.userId)));
+  list.friends = list.friends.map(f => {
+    const raw = lastByPair.get(pairKey(userId, f.userId)) || null;
+    const lastMessage = raw
+      ? {
+          id: raw.id,
+          senderId: raw.senderId,
+          type: raw.type,
+          text: raw.text || '',
+          createdAt: new Date(raw.createdAt).toISOString()
+        }
+      : null;
+    return { ...f, lastMessage };
+  });
+  return list;
 }
 
 function requestFriend(userId, rawUsername) {
@@ -536,16 +718,18 @@ function getGroupBasic(groupId) {
   return g ? { id: g.id, name: g.name, avatar: g.avatar || null } : null;
 }
 
-function resolveReplyId(list, replyToId) {
+// Balasan hanya sah bila pesan yang dibalas ada di percakapan yang sama. Selain itu balasan diabaikan (null).
+// lookup(ids) mengembalikan Map id -> baris pesan yang ditemukan.
+async function resolveReplyId(lookup, replyToId) {
   if (!replyToId) return null;
   const cleanId = String(replyToId).trim();
   if (!cleanId) return null;
-  return (list || []).some(m => m.id === cleanId) ? cleanId : null;
+  const found = await lookup([cleanId]);
+  return found.has(cleanId) ? cleanId : null;
 }
 
-function buildReplySummary(list, replyToId) {
+function buildReplySummary(target, replyToId) {
   if (!replyToId) return null;
-  const target = (list || []).find(m => m.id === replyToId);
   if (!target) {
     return { id: replyToId, type: 'text', senderId: null, sender: null, text: '' };
   }
@@ -565,7 +749,8 @@ function buildReplySummary(list, replyToId) {
   };
 }
 
-async function formatMessage(msg) {
+// Format pesan grup untuk klien. replyTargets: Map id -> baris pesan yang dibalas (dari replyTargetsGroup).
+async function formatGroupMessage(msg, replyTargets) {
   if (!msg) return null;
   let mediaObj = null;
   if (msg.mediaKey) {
@@ -581,7 +766,7 @@ async function formatMessage(msg) {
     };
   }
   const replyTo = msg.replyToId
-    ? buildReplySummary(state.groupMessages.get(msg.groupId), msg.replyToId)
+    ? buildReplySummary(replyTargets?.get(msg.replyToId) || null, msg.replyToId)
     : null;
   let matchObj = null;
   if (msg.matchCode) {
@@ -615,9 +800,17 @@ async function formatMessage(msg) {
   };
 }
 
-function appendRawGroupMessage({ groupId, senderId = null, type, text = '', mediaKey = null, mediaMime = null, mediaSize = null, mediaWidth = null, mediaHeight = null, mediaDurationMs = null, matchCode = null, replyToId = null }) {
+// Format banyak pesan satu grup dengan satu pencarian balasan.
+async function formatGroupMessages(groupId, rows) {
+  const replyTargets = await replyTargetsGroup(groupId, rows.map(r => r.replyToId));
+  return Promise.all(rows.map(r => formatGroupMessage(r, replyTargets)));
+}
+
+// Menulis satu pesan grup. Di PostgreSQL baris ditulis dan ditunggu selesai sebelum pesan dikirim ke klien,
+// supaya pembacaan berikutnya pasti melihatnya.
+async function appendRawGroupMessage({ groupId, senderId = null, type, text = '', mediaKey = null, mediaMime = null, mediaSize = null, mediaWidth = null, mediaHeight = null, mediaDurationMs = null, matchCode = null, replyToId = null }) {
   const id = 'msg_' + crypto.randomUUID();
-  const createdAt = Date.now();
+  const createdAt = nextMessageStamp();
   const row = {
     id,
     groupId,
@@ -634,11 +827,13 @@ function appendRawGroupMessage({ groupId, senderId = null, type, text = '', medi
     replyToId: replyToId || null,
     createdAt
   };
-  if (!state.groupMessages.has(groupId)) state.groupMessages.set(groupId, []);
-  state.groupMessages.get(groupId).push(row);
-  persistLocalSocial();
+  if (!usesPgChat()) {
+    if (!state.groupMessages.has(groupId)) state.groupMessages.set(groupId, []);
+    state.groupMessages.get(groupId).push(row);
+    persistLocalSocial();
+  }
 
-  coreDb.execPg(
+  await coreDb.execPg(
     `INSERT INTO group_messages
       (id, group_id, sender_id, type, text, media_key, media_mime, media_size, media_width, media_height, media_duration_ms, match_code, reply_to_id, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
@@ -649,22 +844,27 @@ function appendRawGroupMessage({ groupId, senderId = null, type, text = '', medi
 }
 
 async function broadcastNewGroupMessage(row) {
-  const formatted = await formatMessage(row);
+  const [formatted] = await formatGroupMessages(row.groupId, [row]);
   emitToGroup(row.groupId, 'group:message', formatted);
   emitToGroup(row.groupId, 'groups:changed');
   return formatted;
 }
 
 async function listUserGroups(userId) {
-  const summaries = [];
+  const mine = [];
   for (const [groupId, members] of state.groupMembers.entries()) {
     const me = members.get(userId);
     if (!me) continue;
     const g = state.groups.get(groupId);
     if (!g) continue;
-    const msgs = state.groupMessages.get(groupId) || [];
-    const lastRaw = msgs.length > 0 ? msgs[msgs.length - 1] : null;
-    const lastMessage = lastRaw ? await formatMessage(lastRaw) : null;
+    mine.push({ groupId, members, me, g });
+  }
+
+  const lastByGroup = await lastGroupMessageMap(mine.map(x => x.groupId));
+  const summaries = [];
+  for (const { groupId, members, me, g } of mine) {
+    const lastRaw = lastByGroup.get(groupId) || null;
+    const lastMessage = lastRaw ? (await formatGroupMessages(groupId, [lastRaw]))[0] : null;
     summaries.push({
       id: g.id,
       name: g.name,
@@ -761,7 +961,7 @@ async function createGroup(userId, { name }) {
   });
 
   joinUserSocketsToGroup(userId, id);
-  const sysMsg = appendRawGroupMessage({
+  const sysMsg = await appendRawGroupMessage({
     groupId: id,
     senderId: userId,
     type: 'system',
@@ -787,7 +987,7 @@ async function renameGroup(groupId, actorId, { name }) {
   coreDb.execPg('UPDATE groups SET name = $1 WHERE id = $2', [valid.cleanName, groupId]);
 
   const actor = usersApi().findUserById(actorId);
-  const sysMsg = appendRawGroupMessage({
+  const sysMsg = await appendRawGroupMessage({
     groupId,
     senderId: actorId,
     type: 'system',
@@ -799,7 +999,7 @@ async function renameGroup(groupId, actorId, { name }) {
   return getGroupDetail(groupId, actorId);
 }
 
-function deleteGroup(groupId, actorId) {
+async function deleteGroup(groupId, actorId) {
   const g = state.groups.get(groupId);
   if (!g) return { error: 'Grup tidak ditemukan.', status: 404 };
   if (g.ownerId !== actorId) {
@@ -807,7 +1007,7 @@ function deleteGroup(groupId, actorId) {
   }
 
   const members = Array.from(state.groupMembers.get(groupId)?.keys() || []);
-  const msgs = state.groupMessages.get(groupId) || [];
+  const mediaKeys = await groupMediaKeys(groupId);
   const invitedUsers = [];
   for (const [invId, inv] of state.groupInvites.entries()) {
     if (inv.groupId === groupId) {
@@ -822,9 +1022,7 @@ function deleteGroup(groupId, actorId) {
     avatarBufferCache.delete(grpAvatarKey);
     storage.deleteMedia(grpAvatarKey);
   }
-  for (const m of msgs) {
-    if (m.mediaKey) storage.deleteMedia(m.mediaKey);
-  }
+  for (const key of mediaKeys) storage.deleteMedia(key);
 
   state.groups.delete(groupId);
   state.groupMembers.delete(groupId);
@@ -949,7 +1147,7 @@ async function acceptGroupInvite(inviteId, userId) {
 
   joinUserSocketsToGroup(userId, g.id);
   const user = usersApi().findUserById(userId);
-  const sysMsg = appendRawGroupMessage({
+  const sysMsg = await appendRawGroupMessage({
     groupId: g.id,
     senderId: userId,
     type: 'system',
@@ -1001,7 +1199,7 @@ async function setMemberRole(groupId, actorId, targetUserId, { role }) {
   );
 
   const targetUser = usersApi().findUserById(targetUserId);
-  const sysMsg = appendRawGroupMessage({
+  const sysMsg = await appendRawGroupMessage({
     groupId,
     senderId: actorId,
     type: 'system',
@@ -1048,7 +1246,7 @@ async function removeGroupMember(groupId, actorId, targetUserId) {
   emitToUser(targetUserId, 'groups:changed');
 
   const targetUser = usersApi().findUserById(targetUserId);
-  const sysMsg = appendRawGroupMessage({
+  const sysMsg = await appendRawGroupMessage({
     groupId,
     senderId: actorId,
     type: 'system',
@@ -1070,20 +1268,15 @@ async function listGroupMessages(groupId, userId, { before, limit = 30 } = {}) {
   if (!state.groups.has(groupId)) return { error: 'Grup tidak ditemukan.', status: 404 };
   if (!isGroupMember(groupId, userId)) return { error: 'Kamu bukan anggota grup ini.', status: 403 };
 
-  const all = state.groupMessages.get(groupId) || [];
   const cap = Math.max(1, Math.min(50, Number(limit) || 30));
-  let endIdx = all.length;
-  if (before) {
-    const foundIdx = all.findIndex(m => m.id === before);
-    if (foundIdx !== -1) endIdx = foundIdx;
-  }
-  const startIdx = Math.max(0, endIdx - cap);
-  const slice = all.slice(startIdx, endIdx);
-  const messages = await Promise.all(slice.map(formatMessage));
+  const page = usesPgChat()
+    ? await pageRowsPg('group_messages', 'group_id', groupId, before, cap, groupMsgFromRow)
+    : pageInMemory(state.groupMessages.get(groupId) || [], before, cap);
+  const messages = await formatGroupMessages(groupId, page.rows);
 
   return {
     messages,
-    hasMore: startIdx > 0
+    hasMore: page.hasMore
   };
 }
 
@@ -1095,8 +1288,8 @@ async function sendGroupTextMessage(groupId, userId, { text, replyToId = null })
   if (!clean) return { error: 'Pesan tidak boleh kosong.' };
   if (clean.length > 1000) return { error: 'Pesan maksimal 1.000 karakter.' };
 
-  const validReplyId = resolveReplyId(state.groupMessages.get(groupId), replyToId);
-  const row = appendRawGroupMessage({
+  const validReplyId = await resolveReplyId(ids => replyTargetsGroup(groupId, ids), replyToId);
+  const row = await appendRawGroupMessage({
     groupId,
     senderId: userId,
     type: 'text',
@@ -1143,8 +1336,8 @@ async function sendGroupMediaMessage(groupId, userId, { kind, buffer, durationMs
   }
 
   const cleanCaption = String(text || '').trim().slice(0, 300);
-  const validReplyId = resolveReplyId(state.groupMessages.get(groupId), replyToId);
-  const row = appendRawGroupMessage({
+  const validReplyId = await resolveReplyId(ids => replyTargetsGroup(groupId, ids), replyToId);
+  const row = await appendRawGroupMessage({
     groupId,
     senderId: userId,
     type: kind,
@@ -1166,8 +1359,7 @@ async function getGroupMessageAudio(groupId, messageId, userId) {
   if (!state.groups.has(groupId)) return { error: 'Grup tidak ditemukan.', status: 404 };
   if (!isGroupMember(groupId, userId)) return { error: 'Kamu bukan anggota grup ini.', status: 403 };
 
-  const list = state.groupMessages.get(groupId) || [];
-  const msg = list.find(m => m.id === messageId && m.type === 'audio');
+  const msg = await findAudioGroupMessage(groupId, messageId);
   if (!msg || !msg.mediaKey) return { error: 'Voice note tidak ditemukan.', status: 404 };
 
   if (audioPlayCache.has(messageId)) {
@@ -1211,7 +1403,7 @@ async function postGroupMatchMessage(groupId, creatorUserId, roomCode, gameType 
       : cleanGame === 'snakes'
       ? `snakes:${roomCode}`
       : roomCode;
-  const row = appendRawGroupMessage({
+  const row = await appendRawGroupMessage({
     groupId,
     senderId: creatorUserId,
     type: 'match',
@@ -1315,7 +1507,14 @@ async function getGroupLeaderboard(groupId, userId) {
 // CHAT PRIVATE ANTAR TEMAN (DIRECT MESSAGES)
 // ==========================================
 
-async function formatDirectMessage(msg) {
+// Format banyak pesan satu percakapan dengan satu pencarian balasan.
+async function formatDirectMessages(pk, rows) {
+  const replyTargets = await replyTargetsDirect(pk, rows.map(r => r.replyToId));
+  return Promise.all(rows.map(r => formatDirectMessage(r, replyTargets)));
+}
+
+// replyTargets: Map id -> baris pesan yang dibalas (dari replyTargetsDirect).
+async function formatDirectMessage(msg, replyTargets) {
   if (!msg) return null;
   let mediaObj = null;
   if (msg.mediaKey) {
@@ -1333,7 +1532,7 @@ async function formatDirectMessage(msg) {
     };
   }
   const replyTo = msg.replyToId
-    ? buildReplySummary(state.directMessages.get(msg.pairKey), msg.replyToId)
+    ? buildReplySummary(replyTargets?.get(msg.replyToId) || null, msg.replyToId)
     : null;
   return {
     id: msg.id,
@@ -1351,7 +1550,8 @@ async function formatDirectMessage(msg) {
   };
 }
 
-function appendRawDirectMessage({
+// Menulis satu pesan privat. Di PostgreSQL baris ditulis dan ditunggu selesai sebelum pesan dikirim ke klien.
+async function appendRawDirectMessage({
   senderId,
   recipientId,
   type,
@@ -1365,7 +1565,7 @@ function appendRawDirectMessage({
   replyToId = null
 }) {
   const id = 'dm_' + crypto.randomUUID();
-  const createdAt = Date.now();
+  const createdAt = nextMessageStamp();
   const pk = pairKey(senderId, recipientId);
   const row = {
     id,
@@ -1383,11 +1583,13 @@ function appendRawDirectMessage({
     replyToId: replyToId || null,
     createdAt
   };
-  if (!state.directMessages.has(pk)) state.directMessages.set(pk, []);
-  state.directMessages.get(pk).push(row);
-  persistLocalSocial();
+  if (!usesPgChat()) {
+    if (!state.directMessages.has(pk)) state.directMessages.set(pk, []);
+    state.directMessages.get(pk).push(row);
+    persistLocalSocial();
+  }
 
-  coreDb.execPg(
+  await coreDb.execPg(
     `INSERT INTO direct_messages
       (id, pair_key, sender_id, recipient_id, type, text, media_key, media_mime, media_size, media_width, media_height, media_duration_ms, reply_to_id, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
@@ -1413,7 +1615,7 @@ function appendRawDirectMessage({
 }
 
 async function broadcastNewDirectMessage(row) {
-  const formatted = await formatDirectMessage(row);
+  const [formatted] = await formatDirectMessages(row.pairKey, [row]);
   emitToUser(row.senderId, 'dm:message', formatted);
   emitToUser(row.recipientId, 'dm:message', formatted);
   emitToUser(row.senderId, 'friends:changed');
@@ -1426,20 +1628,15 @@ async function listDirectMessages(userId, friendId, { before, limit = 30 } = {})
     return { error: 'Kamu hanya dapat berkirim pesan private dengan teman.', status: 403 };
   }
   const pk = pairKey(userId, friendId);
-  const all = state.directMessages.get(pk) || [];
   const cap = Math.max(1, Math.min(50, Number(limit) || 30));
-  let endIdx = all.length;
-  if (before) {
-    const foundIdx = all.findIndex(m => m.id === before);
-    if (foundIdx !== -1) endIdx = foundIdx;
-  }
-  const startIdx = Math.max(0, endIdx - cap);
-  const slice = all.slice(startIdx, endIdx);
-  const messages = await Promise.all(slice.map(formatDirectMessage));
+  const page = usesPgChat()
+    ? await pageRowsPg('direct_messages', 'pair_key', pk, before, cap, dmFromRow)
+    : pageInMemory(state.directMessages.get(pk) || [], before, cap);
+  const messages = await formatDirectMessages(pk, page.rows);
 
   return {
     messages,
-    hasMore: startIdx > 0,
+    hasMore: page.hasMore,
     mediaEnabled: storage.isMediaEnabled()
   };
 }
@@ -1453,8 +1650,8 @@ async function sendDirectTextMessage(userId, friendId, { text, replyToId = null 
   if (clean.length > 1000) return { error: 'Pesan maksimal 1.000 karakter.' };
 
   const pk = pairKey(userId, friendId);
-  const validReplyId = resolveReplyId(state.directMessages.get(pk), replyToId);
-  const row = appendRawDirectMessage({
+  const validReplyId = await resolveReplyId(ids => replyTargetsDirect(pk, ids), replyToId);
+  const row = await appendRawDirectMessage({
     senderId: userId,
     recipientId: friendId,
     type: 'text',
@@ -1503,8 +1700,8 @@ async function sendDirectMediaMessage(userId, friendId, { kind, buffer, duration
   }
 
   const cleanCaption = String(text || '').trim().slice(0, 300);
-  const validReplyId = resolveReplyId(state.directMessages.get(pk), replyToId);
-  const row = appendRawDirectMessage({
+  const validReplyId = await resolveReplyId(ids => replyTargetsDirect(pk, ids), replyToId);
+  const row = await appendRawDirectMessage({
     senderId: userId,
     recipientId: friendId,
     type: kind,
@@ -1523,14 +1720,7 @@ async function sendDirectMediaMessage(userId, friendId, { kind, buffer, duration
 }
 
 async function getDirectMessageAudio(messageId, userId) {
-  let found = null;
-  for (const list of state.directMessages.values()) {
-    const m = list.find(item => item.id === messageId && item.type === 'audio');
-    if (m) {
-      found = m;
-      break;
-    }
-  }
+  const found = await findAudioDirectMessage(messageId);
   if (!found || !found.mediaKey) {
     return { error: 'Voice note tidak ditemukan.', status: 404 };
   }
@@ -1719,7 +1909,7 @@ async function uploadGroupAvatar(groupId, actorId, buffer) {
   coreDb.execPg('UPDATE groups SET avatar = $1 WHERE id = $2', [avatarUrl, groupId]);
 
   const actor = usersApi().findUserById(actorId);
-  const sysMsg = appendRawGroupMessage({
+  const sysMsg = await appendRawGroupMessage({
     groupId,
     senderId: actorId,
     type: 'system',
@@ -1868,6 +2058,7 @@ module.exports = {
   emitToGroup,
   areFriends,
   listFriends,
+  listFriendSummaries,
   listAllPendingFriendRequests,
   requestFriend,
   acceptFriend,

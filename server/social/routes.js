@@ -106,11 +106,11 @@ function registerSocialRoutes(api) {
   // TEMAN & CHAT PRIVATE (DIRECT MESSAGES)
   // ==========================================
 
-  api.get('/friends', (req, res) => {
+  api.get('/friends', asyncRoute(async (req, res) => {
     const user = requireUser(req, res);
     if (!user) return;
-    res.json({ success: true, ...social.listFriends(user.id) });
-  });
+    res.json({ success: true, ...(await social.listFriends(user.id)) });
+  }));
 
   api.post('/friends/request', (req, res) => {
     const user = requireUser(req, res);
@@ -271,13 +271,13 @@ function registerSocialRoutes(api) {
     res.end(result.buffer);
   }));
 
-  api.delete('/groups/:id', (req, res) => {
+  api.delete('/groups/:id', asyncRoute(async (req, res) => {
     const user = requireUser(req, res);
     if (!user) return;
-    const result = social.deleteGroup(req.params.id, user.id);
+    const result = await social.deleteGroup(req.params.id, user.id);
     if (result.error) return res.status(result.status || 400).json({ success: false, error: result.error });
     res.json({ success: true });
-  });
+  }));
 
   api.post('/groups/:id/invites', (req, res) => {
     const user = requireUser(req, res);

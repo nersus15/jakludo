@@ -17,7 +17,11 @@ const path = require('node:path');
 const IMAGE = 'postgres:16-alpine';
 const NAME_PREFIX = 'jakludo-test-';
 const READY_TIMEOUT_MS = 60_000;
-const TEST_FILE = path.join(__dirname, 'db.pg.test.js');
+// Dijalankan berurutan (bukan paralel) karena semuanya memakai satu database sementara.
+const TEST_FILES = [
+  path.join(__dirname, 'db.pg.test.js'),
+  path.join(__dirname, 'social', 'chat.test.js')
+];
 
 const containerName = NAME_PREFIX + crypto.randomBytes(6).toString('hex');
 const dbUser = 'jakludo_test';
@@ -115,7 +119,7 @@ async function waitForPostgres(url) {
   throw new Error(`PostgreSQL belum siap dalam ${READY_TIMEOUT_MS / 1000} detik: ${lastError?.message || 'timeout'}`);
 }
 
-function runTests(url) {
+function runTestFile(url, file) {
   const env = Object.fromEntries(
     ['PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'WINDIR', 'TMPDIR', 'TMP', 'TEMP']
       .filter(key => process.env[key] !== undefined)
@@ -126,13 +130,23 @@ function runTests(url) {
   env.JAKLUDO_TEST_DATABASE_URL = url;
 
   return new Promise((resolve, reject) => {
-    childProcess = spawn(process.execPath, ['--test', '--test-concurrency=1', TEST_FILE], {
+    childProcess = spawn(process.execPath, ['--test', '--test-concurrency=1', file], {
       env,
       stdio: 'inherit'
     });
     childProcess.on('error', reject);
     childProcess.on('exit', (code, signal) => resolve(signal ? 1 : code ?? 1));
   });
+}
+
+async function runTests(url) {
+  let worst = 0;
+  for (const file of TEST_FILES) {
+    console.log(`[test:pg] ${path.relative(__dirname, file)}`);
+    const code = await runTestFile(url, file);
+    if (code !== 0) worst = code;
+  }
+  return worst;
 }
 
 async function main() {

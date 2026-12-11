@@ -110,7 +110,7 @@ function register(io, socket) {
       }
       pool = detail.members || [];
     } else {
-      pool = social.listFriends(senderUserId).friends || [];
+      pool = social.listFriendSummaries(senderUserId).friends || [];
     }
 
     const targets = pool

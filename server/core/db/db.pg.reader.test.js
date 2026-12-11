@@ -114,6 +114,7 @@ function loadApi() {
     ensureGlobalLeaderboardRow: leaderboard.ensureGlobalLeaderboardRow,
     execPg: coreDb.execPg,
     execPgTransaction: coreDb.execPgTransaction,
+    runPgTransaction: coreDb.runPgTransaction,
     findUserByEmail: users.findUserByEmail,
     findUserByGoogleId: users.findUserByGoogleId,
     findUserById: users.findUserById,

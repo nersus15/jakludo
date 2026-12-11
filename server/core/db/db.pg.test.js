@@ -740,14 +740,12 @@ t('transaksi yang melempar: rollback di DB, error ditelan, dan tidak pernah samp
   assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.lb1]))[0].points), before);
 });
 
-t('registrasi yang bentrok di DB: respons sukses, user hanya ada di memori (perilaku sekarang)', async () => {
+t('registrasi yang bentrok di DB: error unique dibalas error dan user tidak ada di memori', async () => {
   // Username sudah ada di DB tapi belum di memori, jadi cek memori lolos dan INSERT kena unique index.
   await q(
     "INSERT INTO users (id, username, name, auth_type, created_at, email_verified) VALUES ('user_direct_clash', 'pg_clash', 'Clash', 'password', $1, TRUE)",
     [new Date().toISOString()]
   );
-  // BUG (dikunci): error unique dari transaksi tidak sampai ke pemanggil (lihat execPgTransaction),
-  // sehingga registerUser tetap mengembalikan sukses dan user hanya hidup di memori.
   const res = await db.registerUser({
     username: 'pg_clash',
     email: 'clash@example.test',
@@ -755,18 +753,330 @@ t('registrasi yang bentrok di DB: respons sukses, user hanya ada di memori (peri
     name: 'Clash',
     requireEmailVerification: false
   });
-  assert.equal(res.error, undefined);
-  const phantom = res.user.id;
+  assert.match(res.error, /Username sudah digunakan/);
+  assert.equal(res.user, undefined);
   await db.flush();
-  assert.equal(await scalar('SELECT COUNT(*)::int AS n FROM users WHERE id = $1', [phantom]), 0);
-  assert.ok(db.findUserById(phantom), 'user hanya ada di memori');
+  assert.equal(db.findUserByUsername('pg_clash'), null, 'user tidak boleh ada di memori');
   assert.equal(await scalar("SELECT COUNT(*)::int AS n FROM users WHERE username = 'pg_clash'"), 1);
 
-  // Bersihkan agar hidrasi berikutnya tidak membawa user hantu.
-  await db.adminDeleteUser(phantom);
   await q("DELETE FROM users WHERE id = 'user_direct_clash'");
   await db.flush();
-  assert.equal(db.findUserById(phantom), null);
+});
+
+// ==========================================
+// WRITE-THROUGH: ERROR DATABASE DILANJUTKAN, MEMORI TIDAK BERUBAH
+// ==========================================
+
+// Trigger uji: tulisan (insert, update, delete) ke baris yang kolom `column`-nya bernilai `value` gagal.
+// Nama dan nilai dikutip; hanya dipakai dengan data tes. Trigger dilepas di finally.
+async function withFailingWrite(table, column, value, fn) {
+  const pool = db.getPool();
+  const lit = s => `'${String(s).replace(/'/g, "''")}'`;
+  await pool.query(`CREATE OR REPLACE FUNCTION jakludo_test_fail_write() RETURNS trigger AS $$
+    DECLARE r record;
+    BEGIN
+      IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+      IF (to_jsonb(r) ->> TG_ARGV[0]) = TG_ARGV[1] THEN
+        RAISE EXCEPTION 'gagal tulis (uji)';
+      END IF;
+      RETURN r;
+    END $$ LANGUAGE plpgsql`);
+  const name = `jakludo_test_fail_${table}`;
+  await pool.query(`DROP TRIGGER IF EXISTS ${name} ON ${table}`);
+  await pool.query(`CREATE TRIGGER ${name} BEFORE INSERT OR UPDATE OR DELETE ON ${table}
+    FOR EACH ROW EXECUTE FUNCTION jakludo_test_fail_write(${lit(column)}, ${lit(value)})`);
+  try {
+    return await fn();
+  } finally {
+    await pool.query(`DROP TRIGGER IF EXISTS ${name} ON ${table}`);
+  }
+}
+
+const DB_FAIL = /gagal tulis \(uji\)/;
+
+t('runPgTransaction: error diteruskan ke pemanggil dan transaksi di-rollback', async () => {
+  const before = db.getUserPoints(acc.lb1);
+  await assert.rejects(
+    db.runPgTransaction(async client => {
+      await client.query('UPDATE leaderboard SET points = points + 1 WHERE user_id = $1', [acc.lb1]);
+      throw new Error('uji rollback');
+    }),
+    /uji rollback/
+  );
+  await db.flush();
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.lb1]))[0].points), before);
+});
+
+t('registrasi password: tulisan DB gagal melempar error, akun tidak ada di memori maupun database', async () => {
+  const input = { username: 'pg_fx_reg', email: 'pg_fx_reg@example.test', password: PASSWORD, name: 'FX Reg', requireEmailVerification: false };
+  await withFailingWrite('users', 'username', 'pg_fx_reg', async () => {
+    await assert.rejects(db.registerUser(input), DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.findUserByUsername('pg_fx_reg'), null);
+  assert.equal(await scalar("SELECT COUNT(*)::int AS n FROM users WHERE username = 'pg_fx_reg'"), 0);
+  assert.equal(await scalar("SELECT COUNT(*)::int AS n FROM leaderboard WHERE username = 'pg_fx_reg'"), 0);
+
+  // Setelah trigger dilepas, pendaftaran yang sama berhasil di memori dan database.
+  const ok = await db.registerUser(input);
+  assert.equal(ok.error, undefined);
+  await db.flush();
+  assert.equal(await scalar("SELECT COUNT(*)::int AS n FROM users WHERE username = 'pg_fx_reg'"), 1);
+  assert.equal(db.findUserByUsername('pg_fx_reg').id, ok.user.id);
+});
+
+t('registrasi Google: tulisan DB gagal melempar error dan akun tidak dibuat', async () => {
+  const input = { googleId: 'g-pg-fx-1', email: 'pg_fx_g@example.test', name: 'FX Google' };
+  await withFailingWrite('users', 'username', 'pg_fx_g', async () => {
+    await assert.rejects(db.loginOrRegisterGoogleUser(input), DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.findUserByGoogleId('g-pg-fx-1'), null);
+  assert.equal(await scalar("SELECT COUNT(*)::int AS n FROM users WHERE google_id = 'g-pg-fx-1'"), 0);
+
+  const ok = await db.loginOrRegisterGoogleUser(input);
+  assert.ok(ok.user);
+  await db.flush();
+  assert.equal(await scalar("SELECT COUNT(*)::int AS n FROM users WHERE google_id = 'g-pg-fx-1'"), 1);
+});
+
+t('login Google menautkan akun belum verifikasi: tulisan DB gagal tidak mengubah memori', async () => {
+  const reg = await db.registerUser({
+    username: 'pg_fx_lnk',
+    email: 'pg_fx_lnk@example.test',
+    password: PASSWORD,
+    name: 'FX Link',
+    requireEmailVerification: true
+  });
+  const id = reg.user.id;
+  await db.flush();
+  assert.equal(db.findUserById(id).emailVerified, false);
+
+  await withFailingWrite('users', 'username', 'pg_fx_lnk', async () => {
+    await assert.rejects(
+      db.loginOrRegisterGoogleUser({ googleId: 'g-pg-fx-2', email: 'pg_fx_lnk@example.test', name: 'FX Link' }),
+      DB_FAIL
+    );
+  });
+  await db.flush();
+  assert.equal(db.findUserByGoogleId('g-pg-fx-2'), null);
+  assert.equal(db.findUserById(id).emailVerified, false);
+  assert.equal(await scalar("SELECT COUNT(*)::int AS n FROM users WHERE google_id = 'g-pg-fx-2'"), 0);
+  assert.equal(await scalar('SELECT COUNT(*)::int AS n FROM users WHERE id = $1 AND email_verified = FALSE', [id]), 1);
+});
+
+t('verifikasi email: token ulang dan verifikasi yang gagal di DB tidak mengubah memori', async () => {
+  const reg = await db.registerUser({
+    username: 'pg_fx_ver',
+    email: 'pg_fx_ver@example.test',
+    password: PASSWORD,
+    name: 'FX Ver',
+    requireEmailVerification: true
+  });
+  const id = reg.user.id;
+  const rawToken = reg.verificationToken;
+  await db.flush();
+  const hashBefore = (await q('SELECT email_verification_token_hash AS h FROM users WHERE id = $1', [id]))[0].h;
+
+  await withFailingWrite('users', 'username', 'pg_fx_ver', async () => {
+    await assert.rejects(db.issueNewEmailVerificationToken('pg_fx_ver', { cooldownMs: 0 }), DB_FAIL);
+    await assert.rejects(db.verifyUserEmailByToken(rawToken), DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.findUserById(id).emailVerified, false);
+  assert.equal((await q('SELECT email_verification_token_hash AS h FROM users WHERE id = $1', [id]))[0].h, hashBefore);
+
+  // Token lama masih berlaku karena memori tidak berubah; verifikasi sekarang berhasil di memori dan database.
+  const verified = await db.verifyUserEmailByToken(rawToken);
+  assert.equal(verified.error, undefined);
+  await db.flush();
+  assert.equal(db.findUserById(id).emailVerified, true);
+  assert.equal(await scalar('SELECT COUNT(*)::int AS n FROM users WHERE id = $1 AND email_verified = TRUE', [id]), 1);
+});
+
+t('ubah profil: tulisan DB gagal melempar error dan nama tidak berubah di memori', async () => {
+  const u = await register('pg_fx_prof');
+  const id = u.user.id;
+  await db.flush();
+  await withFailingWrite('users', 'username', 'pg_fx_prof', async () => {
+    await assert.rejects(db.updateUserProfile(id, { name: 'Nama Baru' }), DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.findUserById(id).name, 'pg_fx_prof');
+  assert.equal((await q('SELECT name FROM users WHERE id = $1', [id]))[0].name, 'pg_fx_prof');
+
+  const ok = await db.updateUserProfile(id, { name: 'Nama Baru' });
+  assert.equal(ok.success, true);
+  await db.flush();
+  assert.equal((await q('SELECT name FROM users WHERE id = $1', [id]))[0].name, 'Nama Baru');
+});
+
+t('klaim referral: tulisan DB gagal tidak menambah referral atau Coins di memori', async () => {
+  const referrer = await register('pg_fx_ref');
+  const referee = await register('pg_fx_rfd');
+  const refId = referrer.user.id;
+  const rfdId = referee.user.id;
+  const code = db.getReferralInfo(refId).referralCode;
+  await db.flush();
+  const pointsBefore = db.getUserPoints(refId);
+
+  await withFailingWrite('referrals', 'referred_user_id', rfdId, async () => {
+    await assert.rejects(db.claimReferral({ userId: rfdId, referralCode: code }), DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.getReferralInfo(refId).totalReferrals, 0);
+  assert.equal(db.getUserPoints(refId), pointsBefore);
+  assert.equal(await scalar('SELECT COUNT(*)::int AS n FROM referrals WHERE referred_user_id = $1', [rfdId]), 0);
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [refId]))[0].points), pointsBefore);
+
+  const ok = await db.claimReferral({ userId: rfdId, referralCode: code });
+  assert.equal(ok.success, true);
+  await db.flush();
+  assert.equal(db.getReferralInfo(refId).totalReferrals, 1);
+  assert.equal(db.getUserPoints(refId), pointsBefore + db.REFERRAL_REWARD_COINS);
+});
+
+t('admin: buat user dengan tulisan DB gagal tidak membuat user di memori', async () => {
+  const input = { username: 'pg_fx_adm', password: PASSWORD, name: 'FX Adm', points: 300 };
+  await withFailingWrite('users', 'username', 'pg_fx_adm', async () => {
+    await assert.rejects(db.adminCreateUser(input), DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.findUserByUsername('pg_fx_adm'), null);
+  assert.equal(await scalar("SELECT COUNT(*)::int AS n FROM leaderboard WHERE username = 'pg_fx_adm'"), 0);
+
+  const ok = await db.adminCreateUser(input);
+  assert.equal(ok.success, true);
+  await db.flush();
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [ok.user.id]))[0].points), 300);
+});
+
+t('admin: ubah user dan hapus user dengan tulisan DB gagal tidak mengubah memori', async () => {
+  const u = await register('pg_fx_upd');
+  const id = u.user.id;
+  await db.flush();
+  const pts = db.getUserPoints(id);
+
+  await withFailingWrite('users', 'username', 'pg_fx_upd', async () => {
+    await assert.rejects(db.adminUpdateUser(id, { name: 'Ganti', points: pts + 100 }), DB_FAIL);
+    await assert.rejects(db.adminDeleteUser(id), DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.findUserById(id).name, 'pg_fx_upd');
+  assert.equal(db.getUserPoints(id), pts);
+  assert.equal((await q('SELECT name FROM users WHERE id = $1', [id]))[0].name, 'pg_fx_upd');
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [id]))[0].points), pts);
+
+  const ok = await db.adminUpdateUser(id, { name: 'Ganti', points: pts + 100 });
+  assert.equal(ok.success, true);
+  await db.flush();
+  assert.equal((await q('SELECT name FROM users WHERE id = $1', [id]))[0].name, 'Ganti');
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [id]))[0].points), pts + 100);
+});
+
+t('admin: atur dan ubah Coins dengan tulisan DB gagal tidak mengubah saldo di memori', async () => {
+  const u = await register('pg_fx_pts');
+  const id = u.user.id;
+  await db.flush();
+  const pts = db.getUserPoints(id);
+
+  await withFailingWrite('leaderboard', 'user_id', id, async () => {
+    await assert.rejects(db.setUserPoints(id, 777), DB_FAIL);
+    await assert.rejects(db.adjustUserPoints(id, 50), DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.getUserPoints(id), pts);
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [id]))[0].points), pts);
+
+  assert.equal(await db.setUserPoints(id, 777), 777);
+  await db.flush();
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [id]))[0].points), 777);
+  const adj = await db.adjustUserPoints(id, 23);
+  assert.equal(adj.current, 800);
+  await db.flush();
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [id]))[0].points), 800);
+});
+
+t('ubah role, avatar, dan email: tulisan DB gagal tidak mengubah memori', async () => {
+  const u = await register('pg_fx_acc');
+  const id = u.user.id;
+  await db.flush();
+
+  await withFailingWrite('users', 'username', 'pg_fx_acc', async () => {
+    await assert.rejects(db.setUserRole(id, 'admin'), DB_FAIL);
+    await assert.rejects(db.updateUserAvatar(id, '🦊'), DB_FAIL);
+    await assert.rejects(db.updateUserEmail(id, 'baru_pg_fx@example.test'), DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.isUserAdmin(db.findUserById(id)), false);
+  assert.equal((await q('SELECT role FROM users WHERE id = $1', [id]))[0].role, 'player');
+  assert.equal(db.findUserById(id).avatar, '🎯');
+  assert.equal((await q('SELECT avatar FROM users WHERE id = $1', [id]))[0].avatar, '🎯');
+  assert.equal(db.findUserByEmail('baru_pg_fx@example.test'), null);
+  assert.equal(db.findUserByEmail('pg_fx_acc@example.test').id, id);
+
+  assert.equal((await db.setUserRole(id, 'admin')).role, 'admin');
+  assert.equal((await db.updateUserAvatar(id, '🦊')).avatar, '🦊');
+  await db.updateUserEmail(id, 'baru_pg_fx@example.test');
+  await db.flush();
+  assert.equal((await q('SELECT role FROM users WHERE id = $1', [id]))[0].role, 'admin');
+  assert.equal((await q('SELECT avatar FROM users WHERE id = $1', [id]))[0].avatar, '🦊');
+  assert.equal((await q('SELECT email FROM users WHERE id = $1', [id]))[0].email, 'baru_pg_fx@example.test');
+});
+
+t('stok item admin dan toko: tulisan DB gagal tidak mengubah poin atau inventaris di memori', async () => {
+  const u = await register('pg_fx_buy');
+  const id = u.user.id;
+  await db.setUserPoints(id, 1000);
+  await db.setUserItemQuantities(id, { quizHint: 2 });
+  await db.flush();
+
+  await withFailingWrite('user_items', 'user_id', id, async () => {
+    await assert.rejects(db.setUserItemQuantities(id, { quizHint: 5 }), DB_FAIL);
+    const bought = await db.purchaseItem({ userId: id, itemId: 'blackholeShield' });
+    assert.match(bought.error, DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.getUserItems(id).quizHint, 2);
+  assert.equal(db.getUserItems(id).blackholeShield || 0, 0);
+  assert.equal(db.getUserPoints(id), 1000);
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [id]))[0].points), 1000);
+  assert.equal(Number((await q("SELECT quantity FROM user_items WHERE user_id = $1 AND item_id = 'quizHint'", [id]))[0].quantity), 2);
+
+  assert.equal((await db.setUserItemQuantities(id, { quizHint: 5 })).quizHint, 5);
+  await db.flush();
+  assert.equal(Number((await q("SELECT quantity FROM user_items WHERE user_id = $1 AND item_id = 'quizHint'", [id]))[0].quantity), 5);
+});
+
+t('konversi Coins ke Diamonds: tulisan DB gagal tidak mengubah saldo Coins atau wallet di memori', async () => {
+  const u = await register('pg_fx_conv');
+  const id = u.user.id;
+  await db.setUserPoints(id, 5000);
+  await db.flush();
+
+  await withFailingWrite('diamond_wallets', 'user_id', id, async () => {
+    await assert.rejects(economy.convertCoinsToDiamonds({ userId: id, diamonds: 10 }), DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.getUserPoints(id), 5000);
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [id]))[0].points), 5000);
+  assert.equal(await scalar('SELECT COUNT(*)::int AS n FROM diamond_transactions WHERE user_id = $1', [id]), 0);
+
+  const ok = await economy.convertCoinsToDiamonds({ userId: id, diamonds: 10 });
+  assert.equal(ok.success, true);
+  await db.flush();
+  assert.equal(db.getUserPoints(id), 5000 - ok.conversion.coinsSpent);
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [id]))[0].points), 5000 - ok.conversion.coinsSpent);
+});
+
+t('hapus akun uji write-through: akun pg_fx_ dibersihkan dari memori dan database', async () => {
+  const rows = await q("SELECT id FROM users WHERE username LIKE 'pg\\_fx\\_%' OR username = 'pg_clash'");
+  for (const row of rows) await db.adminDeleteUser(row.id);
+  await db.flush();
+  assert.equal(await scalar("SELECT COUNT(*)::int AS n FROM users WHERE username LIKE 'pg\\_fx\\_%'"), 0);
+  for (const name of ['pg_fx_reg', 'pg_fx_g', 'pg_fx_lnk', 'pg_fx_ver', 'pg_fx_prof', 'pg_fx_ref', 'pg_fx_rfd', 'pg_fx_adm', 'pg_fx_upd', 'pg_fx_pts', 'pg_fx_acc', 'pg_fx_buy', 'pg_fx_conv']) {
+    assert.equal(db.findUserByUsername(name), null, name);
+  }
 });
 
 // ==========================================

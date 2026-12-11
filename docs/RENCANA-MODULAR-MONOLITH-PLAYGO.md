@@ -293,7 +293,7 @@ Lima temuan dari kode saat ini. Dua yang pertama sudah menimbulkan masalah nyata
   | Game | Lawan bot | Lawan keluar | Hadiah |
   | --- | --- | --- | --- |
   | Ludo | Ditolak, kecuali match dengan bot matchmaking | `forfeit` ditolak | Menurut peringkat, ditambah bonus harian |
-  | Quiz | Ditolak | `forfeit` ditolak | Pemenang saja |
+  | Quiz | Boleh ikut, asal minimal 2 pemain manusia | `forfeit` ditolak | Pemenang saja (10) |
   | Catur | Ditolak | Ditolak hanya bila kurang dari 4 langkah | Menang 15, seri 5 (minimal 6 langkah) |
   | Ular Tangga | Ditolak | Ditolak hanya bila kurang dari 6 giliran dan 6 langkah | Menang 15 |
 
@@ -308,6 +308,7 @@ Lima temuan dari kode saat ini. Dua yang pertama sudah menimbulkan masalah nyata
 - **Aturan per game menjadi definisi di `rewards`**, dalam dua tahap:
   1. Config di kode, satu entri per game, dengan nilai yang persis sama seperti tabel di atas: besaran hadiah (tetap atau menurut peringkat), hadiah seri, bonus harian, izin lawan bot, dan syarat forfeit. Tes membuktikan hasilnya sama dengan kode lama.
   2. Bila perlu diubah tanpa deploy, nilainya pindah ke tabel milik `rewards` lewat migrasi baru, dengan config tahap 1 sebagai nilai awal dan cadangan. Nilai divalidasi di server, perubahan oleh admin dicatat, dan pertandingan memakai aturan yang berlaku saat dimulai.
+- **Status B4 (11 Desember 2026):** tahap 1 selesai. Aturan ada di `server/modules/rewards/config.js` dan dipakai lewat `rewards.evaluateMatch`; nilainya persis sama dengan kode lama dan dikunci tes karakterisasi.
 - Game hanya memanggil `rewards` dengan nama game dan hasil pertandingan; angka hadiah tidak lagi ditulis di engine atau store game.
 - **Skin:** `economy/store.js` juga *bertanya* ke Ludo apakah pemain sedang bertanding, dan pertanyaan seperti itu tidak bisa diganti event. Memindahkan skin ke `ludo/skins/` menyelesaikan keduanya: cek pertandingan dan `syncPlayerSkin` menjadi urusan internal Ludo, dan event `skin:equipped` tidak diperlukan.
 

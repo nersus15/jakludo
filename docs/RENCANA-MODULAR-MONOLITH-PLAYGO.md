@@ -338,6 +338,7 @@ Lima temuan dari kode saat ini. Dua yang pertama sudah menimbulkan masalah nyata
 - Kerangka diambil dari Ludo, yang paling lengkap karena sudah punya snapshot dan pemulihan. Ular tangga pindah lebih dulu karena paling mirip, lalu catur.
 - **Catur lebih mahal** dan dikerjakan sebagai proyek sendiri. Selain `serialize`/`restore`/`resume`, **jam catur dijeda selama server mati** (keputusan 11 Desember 2026): snapshot menyimpan sisa waktu kedua pemain, dan saat pulih jam dihitung dari waktu pemulihan, bukan dari waktu langkah terakhir. Bila server mati mendadak, sisa waktu diambil dari snapshot terakhir. Bot Stockfish di worker harus diminta berpikir ulang, dan `userActiveRoom` serta antrean matchmaking harus dibangun ulang.
 - Quiz bisa tetap dibatalkan karena ronde berbasis waktu, tapi lewat jalur yang sama.
+- **Status B5 (11 Desember 2026):** kerangka di `server/core/rooms/restore.js` dan snapshot Ular Tangga selesai. Snapshot Ludo dan Ular Tangga sama-sama disimpan di tabel `rooms`, yang sekarang punya kolom `game` (migrasi 039, idempotent, default `ludo`, jadi snapshot Ludo yang sudah ada tetap terpulihkan). Batas umur `ROOM_RESTORE_MAX_AGE_MS` (default 30 menit) menutup snapshot yang lebih tua tanpa memulihkannya. Ini satu-satunya perubahan perilaku Ludo di kerangka; Ludo lainnya dikunci tes karakterisasi. Lobi Ular Tangga ikut dipulihkan karena jalur reconnect-nya sudah ada. Helper siklus hidup bersama (kedaluwarsa lobi, keluar, masa tenggang) belum dipindah karena perilaku Ludo dan Ular Tangga masih berbeda; ditunda. Snapshot Ular Tangga ditulis setiap perubahan penting, termasuk tiap giliran; di mode lokal ini berarti `jakludo-state.json` ditulis ulang tiap perubahan, tidak di-debounce seperti Ludo.
 
 ### 3. Cache memuat semua data saat start
 
@@ -482,6 +483,7 @@ Sudah ada sebelum refactor dan sengaja tidak diperbaiki di jalur A. Perlu keputu
 1. **Error transaksi Postgres tertelan.** Helper transaksi di `db.js` mencatat error tanpa meneruskannya, sehingga registrasi, ubah profil, klaim referral, dan operasi admin user bisa dibalas sukses dan berubah di memori walaupun database rollback. Data itu hilang setelah restart.
 2. **Id referral berbeda** antara memori dan database saat registrasi. Setelah restart yang terbaca adalah id dari database.
 3. **`deductUserPoints`** mengurangi memori dulu lalu database tanpa memeriksa hasilnya (dari membaca kode, belum diuji).
+5. **Snapshot Ludo tanpa `players` dulu membuat boot crash.** Sejak B5, snapshot yang gagal dipulihkan dilewati dan dicatat di log, lalu server tetap jalan. Snapshot-nya dibiarkan untuk diperiksa.
 4. **Tab toko kembali ke `initialTab`.** Efek di `ShopModal` yang bergantung pada `[initialTab, …, activeTab]` mengembalikan tab aktif ke `initialTab` setiap kali pemain pindah tab, selama prop itu masih terisi (ditemukan saat A9, belum dicek di browser).
 
 ### Insiden saat pengerjaan (10-11 Desember 2026)

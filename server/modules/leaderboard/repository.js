@@ -3,7 +3,7 @@
 // lewat bindUsers oleh bootstrap/state.js, supaya modul ini tidak mengimpor bootstrap/state.js atau modules/users.
 'use strict';
 
-const { execPg, execPgTransaction, persistLocalFallback, getPool, flush } = require('../../core/db');
+const { execPgTransaction, runPgTransaction, persistLocalFallback, getPool, flush } = require('../../core/db');
 const { todayWib } = require('../../core/lib/wib');
 const rewards = require('../rewards');
 
@@ -314,17 +314,17 @@ function checkIsLudoKing(userId) {
   return !!(king && king.wins > 0 && king.userId === userId);
 }
 
-// Admin: atur saldo poin pemain ke nilai tertentu, cache & database sekaligus
+// Admin: atur saldo poin pemain ke nilai tertentu. Write-through: database dulu, cache berubah setelah berhasil.
 async function setUserPoints(userId, points) {
   const user = findUser(userId);
   if (!user) return null;
   const entry = ensureLeaderboardEntry(user);
-  entry.points = points;
-  persistLocalFallback();
-  await execPgTransaction(async client => {
+  await runPgTransaction(async client => {
     await ensureGlobalLeaderboardRow(client, user);
     await client.query('UPDATE leaderboard SET points = $1 WHERE user_id = $2', [points, user.id]);
   });
+  entry.points = points;
+  persistLocalFallback();
   return entry.points;
 }
 
@@ -345,18 +345,23 @@ async function adjustUserPoints(userId, delta) {
   }
 
   if (getPool()) {
-    await execPgTransaction(async client => {
-      await ensureGlobalLeaderboardRow(client, user);
-      const res = await client.query('SELECT points FROM leaderboard WHERE user_id = $1 FOR UPDATE', [user.id]);
-      const pgPrev = Number(res.rows[0]?.points || 0);
-      const pgNext = pgPrev + amt;
-      if (pgNext < 0) {
-        const err = new Error(`Saldo Coins tidak mencukupi di database (saldo saat ini: ${pgPrev}).`);
-        err.status = 400;
-        throw err;
-      }
-      await client.query('UPDATE leaderboard SET points = $1 WHERE user_id = $2', [pgNext, user.id]);
-    });
+    try {
+      await runPgTransaction(async client => {
+        await ensureGlobalLeaderboardRow(client, user);
+        const res = await client.query('SELECT points FROM leaderboard WHERE user_id = $1 FOR UPDATE', [user.id]);
+        const pgPrev = Number(res.rows[0]?.points || 0);
+        const pgNext = pgPrev + amt;
+        if (pgNext < 0) {
+          const err = new Error(`Saldo Coins tidak mencukupi di database (saldo saat ini: ${pgPrev}).`);
+          err.status = 400;
+          throw err;
+        }
+        await client.query('UPDATE leaderboard SET points = $1 WHERE user_id = $2', [pgNext, user.id]);
+      });
+    } catch (err) {
+      if (err.status) return { error: err.message, status: err.status };
+      throw err;
+    }
   }
 
   entry.points = next;

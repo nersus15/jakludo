@@ -634,7 +634,7 @@ async function convertCoinsToDiamonds({ userId, diamonds, idempotencyKey = null 
 
     const pool = getPool();
     if (pool) {
-      await coreDb.execPgTransaction(async client => {
+      await coreDb.runPgTransaction(async client => {
         await leaderboard.ensureGlobalLeaderboardRow(client, user);
         const coinRes = await leaderboard.spendPointsTx(client, userId, coinsRequired);
         if (!coinRes.rows || coinRes.rows.length === 0) {
@@ -789,7 +789,7 @@ async function convertDiamondsToCoins({ userId, diamonds, idempotencyKey = null 
 
     const pool = getPool();
     if (pool) {
-      await coreDb.execPgTransaction(async client => {
+      await coreDb.runPgTransaction(async client => {
         await leaderboard.ensureGlobalLeaderboardRow(client, user);
         await client.query(
           `INSERT INTO diamond_wallets (user_id, balance, total_spent)
@@ -1110,7 +1110,7 @@ async function applyOrderPaidCredit(order, sourceLabel = 'duitku_callback') {
     const pool = getPool();
     if (pool) {
       let txReplay = false;
-      await coreDb.execPgTransaction(async client => {
+      await coreDb.runPgTransaction(async client => {
         const ordRes = await client.query(
           'SELECT status, credited_at FROM payment_orders WHERE id = $1 FOR UPDATE',
           [order.id]
@@ -1661,7 +1661,7 @@ async function adminAdjustDiamonds({ targetUserId, amount, reason, txType = 'ADM
 
     const pool = getPool();
     if (pool) {
-      await coreDb.execPgTransaction(async client => {
+      await coreDb.runPgTransaction(async client => {
         await client.query(
           `INSERT INTO diamond_wallets (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING`,
           [targetUser.id]
@@ -1914,7 +1914,7 @@ async function grantDiamondReward({
 
     const pool = getPool();
     if (pool) {
-      await coreDb.execPgTransaction(async client => {
+      await coreDb.runPgTransaction(async client => {
         await client.query(
           `INSERT INTO diamond_wallets (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING`,
           [userId]
@@ -1993,7 +1993,7 @@ async function spendDiamondsInTransaction({
 
   const pool = getPool();
   if (pool) {
-    await coreDb.execPgTransaction(async client => {
+    await coreDb.runPgTransaction(async client => {
       if (precheck) await precheck(client);
       await client.query(
         `INSERT INTO diamond_wallets (user_id, balance, total_spent) VALUES ($1, 0, 0) ON CONFLICT (user_id) DO NOTHING`,

@@ -3,7 +3,7 @@
 // modules/leaderboard di dalam transaksi yang sama. Data user disuntik sekali lewat bindUsers.
 'use strict';
 
-const { execPg, execPgTransaction, persistLocalFallback, getPool } = require('../../core/db');
+const { execPg, runPgTransaction, persistLocalFallback, getPool } = require('../../core/db');
 const { monthWib } = require('../../core/lib/wib');
 const leaderboard = require('../leaderboard');
 
@@ -246,8 +246,8 @@ function purchaseItem({ userId, itemId }) {
     let pgMonthlyAfter = null;
     if (getPool()) {
       let txErr = null;
-      await execPgTransaction(async client => {
-        try {
+      try {
+        await runPgTransaction(async client => {
           // Kuota bulanan dinaikkan lebih dulu dengan syarat masih di bawah batas (atomik),
           // jadi pembelian paralel tidak bisa menembus batas. Gagal = seluruh transaksi dibatalkan.
           const quotaRes = await client.query(
@@ -278,11 +278,10 @@ function purchaseItem({ userId, itemId }) {
             [user.id, itemId]
           );
           pgQtyAfter = Number(itemRes.rows[0]?.quantity);
-        } catch (err) {
-          txErr = err;
-          throw err;
-        }
-      });
+        });
+      } catch (err) {
+        txErr = err;
+      }
       if (txErr) {
         if (txErr.limitReached) {
           // Database lebih tahu (mis. pembelian dari instance lain): samakan cache dengan batas
@@ -323,9 +322,8 @@ function consumeUserItem({ userId, itemId }) {
 // Admin: atur stok item pemain ke jumlah tertentu ({ [itemId]: jumlah }), cache & database sekaligus.
 // Dipakai untuk koreksi (mis. menghapus item hasil kecurangan) tanpa perlu restart server.
 async function setUserItemQuantities(userId, quantities) {
-  for (const [itemId, qty] of Object.entries(quantities)) setItemInState(userId, itemId, qty);
-  persistLocalFallback();
-  await execPgTransaction(async client => {
+  // Write-through: database dulu, cache berubah setelah berhasil.
+  await runPgTransaction(async client => {
     for (const [itemId, qty] of Object.entries(quantities)) {
       if (qty > 0) {
         await client.query(
@@ -338,6 +336,8 @@ async function setUserItemQuantities(userId, quantities) {
       }
     }
   });
+  for (const [itemId, qty] of Object.entries(quantities)) setItemInState(userId, itemId, qty);
+  persistLocalFallback();
   return getUserItems(userId);
 }
 

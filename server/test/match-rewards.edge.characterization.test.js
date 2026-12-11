@@ -229,18 +229,18 @@ test('Ludo: lawan bot non-matchmaking tidak memberi poin; bot matchmaking juga t
   const before = coins(u.user.id);
   const players = [{ id: 'h', userId: u.user.id }, { id: 'bot1', isBot: true, userId: null }];
 
-  const denied = leaderboard.recordMatchResult({ winnerPlayerId: 'h', players, allowBotMatch: false });
+  const denied = await leaderboard.recordMatchResult({ winnerPlayerId: 'h', players, allowBotMatch: false });
   assert.deepEqual(denied, {});
   assert.equal(coins(u.user.id), before);
 
   // Bawaan: bot matchmaking saja tidak memberi poin
-  const defaultAllowed = leaderboard.recordMatchResult({ winnerPlayerId: 'h', players, allowBotMatch: true });
+  const defaultAllowed = await leaderboard.recordMatchResult({ winnerPlayerId: 'h', players, allowBotMatch: true });
   assert.deepEqual(defaultAllowed, {});
   assert.equal(coins(u.user.id), before);
 
   await rewards.updateRules('ludo', { ...rewards.getDefaultRules('ludo'), countBotMatches: true });
   try {
-    const allowed = leaderboard.recordMatchResult({ winnerPlayerId: 'h', players, allowBotMatch: true });
+    const allowed = await leaderboard.recordMatchResult({ winnerPlayerId: 'h', players, allowBotMatch: true });
     assert.equal(allowed.h.points, 30);
     assert.equal(coins(u.user.id) - before, 30 + allowed.h.dailyBonus);
   } finally {
@@ -257,7 +257,7 @@ test('Ludo campuran: 2 manusia + bot tetap dihitung untuk manusia, bot diabaikan
     { id: 'b', userId: b.user.id },
     { id: 'bot1', isBot: true, userId: null }
   ];
-  const awards = leaderboard.recordMatchResult({ winnerPlayerId: 'a', players, ranking: ['a', 'b', 'bot1'], now: Date.UTC(2031, 2, 1, 10, 0) });
+  const awards = await leaderboard.recordMatchResult({ winnerPlayerId: 'a', players, ranking: ['a', 'b', 'bot1'], now: Date.UTC(2031, 2, 1, 10, 0) });
   assert.equal(awards.a.points, 30);
   assert.equal(awards.b.points, 15);
   assert.equal(awards.bot1, undefined);
@@ -270,10 +270,10 @@ test('Ludo: bonus harian hanya sekali pada hari WIB yang sama', async () => {
   const players = [{ id: 'a', userId: a.user.id }, { id: 'b', userId: b.user.id }];
   const day = Date.UTC(2031, 0, 1, 10, 0); // 1 Jan 17.00 WIB
 
-  const first = leaderboard.recordMatchResult({ winnerPlayerId: 'a', players, now: day });
+  const first = await leaderboard.recordMatchResult({ winnerPlayerId: 'a', players, now: day });
   assert.deepEqual(first.a, { points: 30, dailyBonus: 5 });
 
-  const sameDay = leaderboard.recordMatchResult({ winnerPlayerId: 'a', players, now: day + 2 * 3600 * 1000 });
+  const sameDay = await leaderboard.recordMatchResult({ winnerPlayerId: 'a', players, now: day + 2 * 3600 * 1000 });
   assert.deepEqual(sameDay.a, { points: 30, dailyBonus: 0 });
   assert.deepEqual(sameDay.b, { points: 5, dailyBonus: 0 });
 });

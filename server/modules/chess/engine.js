@@ -506,7 +506,15 @@ function startRoomClockTimer(room) {
   if (room.clockTimer.unref) room.clockTimer.unref();
 }
 
-function completeMatch(room, { result, winnerUserId = null, terminationReason = 'checkmate' }) {
+// Pertandingan selesai: bagian di memori berjalan seketika, hadiah ditulis dulu lewat finalizeMatchRecord.
+// Pemanggil tidak menunggu; galat ditangani di dalam dan dicatat.
+function completeMatch(room, opts) {
+  const settled = settleCompletedMatch(room, opts);
+  settled.catch(err => console.error(`[chess room ${room?.code}] penyelesaian pertandingan gagal:`, err.message));
+  return settled;
+}
+
+async function settleCompletedMatch(room, { result, winnerUserId = null, terminationReason = 'checkmate' }) {
   if (!room || !room.match) return null;
   const m = room.match;
   if (m.status === 'completed') return m;
@@ -535,7 +543,7 @@ function completeMatch(room, { result, winnerUserId = null, terminationReason = 
   m.drawOffer = null;
   room.phase = 'completed';
 
-  const finalized = chessStore.finalizeMatchRecord({
+  const finalized = await chessStore.finalizeMatchRecord({
     matchId: m.id,
     result,
     winnerUserId,
@@ -1539,7 +1547,7 @@ async function useHint(socket, payload = {}) {
   if (room.match?.id !== matchId || room.match.moveVersion !== moveVersion || room.match.status !== 'active') {
     return { ok: false, error: 'Posisi papan sudah berubah, hint tidak terpakai.' };
   }
-  if (!shop.consumeUserItem({ userId: user.id, itemId: 'chessHint' })) {
+  if (!(await shop.consumeUserItem({ userId: user.id, itemId: 'chessHint' }))) {
     return { ok: false, error: 'Kamu tidak memiliki item Hint Langkah. Beli dulu di Toko Item!' };
   }
 

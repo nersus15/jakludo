@@ -56,6 +56,25 @@ const secureRandom = () => crypto.randomInt(2 ** 47) / 2 ** 47;
 // MULAI & SELESAI
 // ==========================================
 
+// Kunci singkat untuk langkah yang menulis ke database (pemakaian item, keputusan perisai, langkah bidak
+// yang bisa kena Black Hole). Selama berjalan, aksi lain di room (lempar dadu, langkah bidak, pakai item)
+// ditolak agar state tidak bercampur sebelum tulisan selesai. Kunci dilepas saat selesai atau gagal.
+async function withRoomLock(room, fn) {
+  if (room.itemBusy) return fn();
+  room.itemBusy = true;
+  try {
+    return await fn();
+  } finally {
+    room.itemBusy = false;
+  }
+}
+
+// Untuk pemanggil yang tidak menunggu (timer, sinyal sinkron): galat dicatat, bukan unhandled rejection
+function logRejection(promise, where) {
+  Promise.resolve(promise).catch(err => console.error(`[ludo] ${where} gagal:`, err.message));
+  return promise;
+}
+
 function resetPlayerForGame(p) {
   p.autoPlayCount = 0;
   p.isOut = false;
@@ -121,7 +140,9 @@ function buildMatchFinishedPayload(room, winnerPlayer, endReason, awards) {
   };
 }
 
-function declareWinner(room, winnerPlayer, { endReason = null } = {}) {
+// Pertandingan selesai di sini (room.winner langsung terisi). Hadiah ditulis ke database dulu; jika gagal,
+// pertandingan tetap selesai tanpa hadiah (error dicatat) dan layar hasil tidak memuat poin yang gagal.
+async function declareWinner(room, winnerPlayer, { endReason = null } = {}) {
   if (!room || room.winner) return;
   clearRoomTimers(room);
   room.winner = winnerPlayer.id;
@@ -133,14 +154,19 @@ function declareWinner(room, winnerPlayer, { endReason = null } = {}) {
   // Poin sama untuk permainan biasa dan grup (leaderboard grup diambil dari leaderboard yang sama)
   const ranking = rankPlayers(room, winnerPlayer.id);
   const allowBotMatch = Boolean(room.hasMatchmakingBots || room.players.some(p => p.isBot && p.organicBot));
-  const awards = leaderboard.recordMatchResult({
-    winnerPlayerId: winnerPlayer.id,
-    players: room.players,
-    ranking,
-    endReason,
-    allowBotMatch,
-    rules: room.rewardRules
-  });
+  let awards = {};
+  try {
+    awards = await leaderboard.recordMatchResult({
+      winnerPlayerId: winnerPlayer.id,
+      players: room.players,
+      ranking,
+      endReason,
+      allowBotMatch,
+      rules: room.rewardRules
+    });
+  } catch (err) {
+    console.error(`[ludo room ${room.code}] hadiah pertandingan gagal dicatat:`, err.message);
+  }
   // Peringkat resmi + poin yang didapat, ditampilkan di layar hasil
   room.matchResult = { ranking, awards };
   room.players.forEach(p => {
@@ -169,7 +195,7 @@ function advanceTurn(room) {
 
   const activePlayers = room.players.filter(p => !p.isOut);
   if (activePlayers.length <= 1) {
-    if (activePlayers.length === 1) declareWinner(room, activePlayers[0]);
+    if (activePlayers.length === 1) logRejection(declareWinner(room, activePlayers[0]), 'declareWinner');
     return;
   }
 
@@ -308,7 +334,7 @@ function handleRoll(room, playerId, isAuto = false) {
   if (!room || !room.started || room.winner) return;
   const currentPlayer = room.players[room.turn];
   if (!currentPlayer || currentPlayer.id !== playerId || currentPlayer.isOut) return;
-  if (room.dice !== null || room.rolling || room.animatingMove || room.pendingShield) return;
+  if (room.dice !== null || room.rolling || room.animatingMove || room.pendingShield || room.itemBusy) return;
 
   if (room.turnTimer) clearTimeout(room.turnTimer);
   if (room.botTimeout) clearTimeout(room.botTimeout);
@@ -394,7 +420,7 @@ function handleRoll(room, playerId, isAuto = false) {
 // ==========================================
 
 function handleMove(room, playerId, pawnIdx, isAuto = false) {
-  if (!room || !room.started || room.winner || room.rolling || room.animatingMove || room.pendingShield) return;
+  if (!room || !room.started || room.winner || room.rolling || room.animatingMove || room.pendingShield || room.itemBusy) return;
   const player = room.players[room.turn];
   if (!player || player.id !== playerId || player.isOut) return;
   if (room.dice === null) return;
@@ -435,16 +461,16 @@ function handleMove(room, playerId, pawnIdx, isAuto = false) {
     if (!room.started || room.winner) return;
     const move = { pawnIdx, fromVal, toVal, rollVal, captured: false };
     const victims = findCapturableVictims(room, player, toVal);
-    processMoveCaptures(room, player, move, victims, 0);
+    logRejection(withRoomLock(room, () => processMoveCaptures(room, player, move, victims, 0)), 'processMoveCaptures');
   }, steps * 220 + 360);
 }
 
-function continueMoveAfterCaptures(room, player, move) {
+async function continueMoveAfterCaptures(room, player, move) {
   const { pawnIdx, toVal } = move;
   // Black Hole: perisai pasif dicoba dulu, lalu pemain bisa ditanya soal Universal Shield
   const trackPos = toVal <= 39 ? getTrackIndex(COLORS.indexOf(player.color), toVal) : null;
   if (trackPos !== null && room.settings?.blackHole && getBlackHoles(room).includes(trackPos)) {
-    const outcome = protectPawn(room, player, 'blackHole', { pawnIdx, trackPos }, { type: 'move', playerId: player.id, move });
+    const outcome = await protectPawn(room, player, 'blackHole', { pawnIdx, trackPos }, { type: 'move', playerId: player.id, move });
     if (outcome === 'pending') return emitRoom(room);
     if (outcome === 'exposed') suckIntoBlackHole(room, player, pawnIdx, trackPos);
   }
@@ -469,7 +495,7 @@ function findCapturableVictims(room, player, toVal) {
   return victims;
 }
 
-function executeStompCapture(room, attacker, victim, pawnIdx, trackPos) {
+async function executeStompCapture(room, attacker, victim, pawnIdx, trackPos) {
   const oppPawns = room.pawns[victim.id];
   if (!oppPawns) return false;
   const wasInvisible = isSkinInvisibleActive(victim);
@@ -491,11 +517,11 @@ function executeStompCapture(room, attacker, victim, pawnIdx, trackPos) {
       ? `⚔️ ${attacker.name} menginjak bidak tersembunyi (Invisible) milik ${victim.name}${victim.isOut ? ' (pemain out)' : ''}!`
       : `⚔️ ${attacker.name} memakan bidak ${victim.name}${victim.isOut ? ' (pemain out)' : ''}!`
   );
-  runItemHooks(room, attacker, 'capture', { victim, pawnIdx });
+  await runItemHooks(room, attacker, 'capture', { victim, pawnIdx });
   return true;
 }
 
-function processMoveCaptures(room, player, move, victims, startIndex = 0) {
+async function processMoveCaptures(room, player, move, victims, startIndex = 0) {
   for (let idx = startIndex; idx < victims.length; idx++) {
     const v = victims[idx];
     const victim = room.players.find(p => p.id === v.playerId);
@@ -505,7 +531,7 @@ function processMoveCaptures(room, player, move, victims, startIndex = 0) {
     if (!oppVal || oppVal < 1 || oppVal > 39) continue;
     if (getTrackIndex(oppColorIdx, oppVal) !== v.trackPos || isPawnProtected(room, victim, v.trackPos)) continue;
 
-    const outcome = protectPawn(
+    const outcome = await protectPawn(
       room,
       victim,
       'stomp',
@@ -518,11 +544,11 @@ function processMoveCaptures(room, player, move, victims, startIndex = 0) {
     }
     if (outcome === 'protected') continue;
 
-    if (executeStompCapture(room, player, victim, v.pawnIdx, v.trackPos)) {
+    if (await executeStompCapture(room, player, victim, v.pawnIdx, v.trackPos)) {
       move.captured = true;
     }
   }
-  continueMoveAfterCaptures(room, player, move);
+  await continueMoveAfterCaptures(room, player, move);
 }
 
 // Lanjutan langkah setelah efek petak selesai: menang, finish, bonus giliran, atau giliran berikutnya
@@ -631,10 +657,10 @@ function itemContext(room, player, item, data = {}) {
 }
 
 // Jalankan hook semua item untuk satu event. Berhenti di item pertama yang menangani event (return true).
-function runItemHooks(room, player, event, data) {
+async function runItemHooks(room, player, event, data) {
   for (const item of items.list()) {
     const hook = item.hooks?.[event];
-    if (hook && hook(itemContext(room, player, item, data)) === true) return true;
+    if (hook && (await hook(itemContext(room, player, item, data))) === true) return true;
   }
   return false;
 }
@@ -643,6 +669,10 @@ function runItemHooks(room, player, event, data) {
 // SEBELUM melempar dadu agar tidak bisa dipakai untuk mengocok ulang.
 function currentActor(socket, room) {
   if (!room || !room.started || room.winner || room.rolling || room.animatingMove || room.pendingShield) return null;
+  if (room.itemBusy) {
+    socket.emit('room:error', 'Aksi sebelumnya masih diproses, coba lagi sebentar.');
+    return null;
+  }
   const player = room.players[room.turn];
   if (!player || player.id !== socket.id || player.isOut) {
     socket.emit('room:error', 'Sekarang bukan giliranmu.');
@@ -679,7 +709,7 @@ function resolveOpponentPawn(socket, room, actor, target) {
   return { player: targetPlayer, pawnIdx: target.pawnIdx };
 }
 
-function useItem(socket, room, { itemId, target }) {
+async function useItem(socket, room, { itemId, target }) {
   const item = items.get(itemId);
   if (!item || item.kind !== 'active') return socket.emit('room:error', 'Item tidak valid.');
 
@@ -698,23 +728,26 @@ function useItem(socket, room, { itemId, target }) {
     if (!resolvedTarget) return;
   }
 
-  const ctx = itemContext(room, player, item, { target: resolvedTarget });
-  if (!ctx.consume()) return socket.emit('room:error', `${item.name} gagal dipakai. Coba lagi.`);
+  await withRoomLock(room, async () => {
+    // Stok dikurangi di database dulu. Gagal (stok habis di database atau tulisan gagal) = item tidak dipakai.
+    const ctx = itemContext(room, player, item, { target: resolvedTarget });
+    if (!(await ctx.consume())) return socket.emit('room:error', `${item.name} gagal dipakai. Coba lagi.`);
 
-  // Serangan yang bisa ditahan perisai lawan (mis. Force Return vs Universal Shield)
-  if (item.attack && resolvedTarget) {
-    const outcome = protectPawn(room, resolvedTarget.player, item.attack, { pawnIdx: resolvedTarget.pawnIdx, attacker: player },
-      { type: 'item', attackerId: player.id, itemId: item.id });
-    if (outcome === 'pending') return emitRoom(room);
-    if (outcome === 'protected') {
-      emitRoom(room);
-      return triggerTurn(room);
+    // Serangan yang bisa ditahan perisai lawan (mis. Force Return vs Universal Shield)
+    if (item.attack && resolvedTarget) {
+      const outcome = await protectPawn(room, resolvedTarget.player, item.attack, { pawnIdx: resolvedTarget.pawnIdx, attacker: player },
+        { type: 'item', attackerId: player.id, itemId: item.id });
+      if (outcome === 'pending') return emitRoom(room);
+      if (outcome === 'protected') {
+        emitRoom(room);
+        return triggerTurn(room);
+      }
     }
-  }
 
-  item.use(ctx);
-  emitRoom(room);
-  triggerTurn(room);
+    item.use(ctx);
+    emitRoom(room);
+    triggerTurn(room);
+  });
 }
 
 // ==========================================
@@ -727,7 +760,7 @@ function useItem(socket, room, { itemId, target }) {
 //   'pending'   -> pemilik ditanya dulu; permainan berhenti sampai resolvePendingShield()
 // `resume` menyimpan cara melanjutkan permainan setelah keputusan (disimpan sebagai data agar
 // tetap bisa dilanjutkan setelah server restart).
-function protectPawn(room, owner, event, data, resume) {
+async function protectPawn(room, owner, event, data, resume) {
   // Skill skin Anti-Eliminasi hanya menahan injakan (wajib konfirmasi). Force Return ditahan item perisai, bukan skill skin.
   if (
     event === 'stomp' &&
@@ -762,12 +795,12 @@ function protectPawn(room, owner, event, data, resume) {
   // Item perisai toko (Blackhole Shield / Universal Shield) tidak melindungi injakan biasa
   if (event === 'stomp') return 'exposed';
 
-  if (runItemHooks(room, owner, event, data)) return 'protected';
+  if (await runItemHooks(room, owner, event, data)) return 'protected';
 
   const shield = items.list().find(item => item.kind === 'reactive' && item.protects.includes(event) && inventory.count(owner, item.id) > 0);
   if (!shield) return 'exposed';
 
-  if (owner.isBot || !owner.connected) return useShield(room, owner, shield, event, data) ? 'protected' : 'exposed';
+  if (owner.isBot || !owner.connected) return (await useShield(room, owner, shield, event, data)) ? 'protected' : 'exposed';
 
   room.pendingShield = {
     id: eventId(),
@@ -812,8 +845,8 @@ function activateSkinAntiElimination(room, owner, event, data) {
   return true;
 }
 
-function useShield(room, owner, shield, event, data) {
-  if (!inventory.consume(owner, shield.id)) return false;
+async function useShield(room, owner, shield, event, data) {
+  if (!(await inventory.consume(owner, shield.id))) return false;
   shield.protect(itemContext(room, owner, shield, { ...data, event }));
   return true;
 }
@@ -825,7 +858,9 @@ function armShieldTimer(room) {
   const delay = Math.max(0, pending.expiresAt - Date.now());
   const defaultUse = pending.source === 'skinShield' ? false : true;
   room.shieldTimer = roomTimeout(room, () => {
-    if (room.pendingShield?.id === pending.id) resolvePendingShield(room, defaultUse, { timedOut: true });
+    if (room.pendingShield?.id === pending.id) {
+      logRejection(withRoomLock(room, () => resolvePendingShield(room, defaultUse, { timedOut: true })), 'resolvePendingShield');
+    }
   }, delay);
 }
 
@@ -833,10 +868,10 @@ function armShieldTimer(room) {
 function decideShield(socket, room, { use }) {
   const pending = room?.pendingShield;
   if (!pending || pending.playerId !== socket.id) return;
-  resolvePendingShield(room, use === true);
+  return logRejection(withRoomLock(room, () => resolvePendingShield(room, use === true)), 'resolvePendingShield');
 }
 
-function resolvePendingShield(room, use, { timedOut = false } = {}) {
+async function resolvePendingShield(room, use, { timedOut = false } = {}) {
   const pending = room.pendingShield;
   if (!pending) return;
   room.pendingShield = null;
@@ -860,7 +895,7 @@ function resolvePendingShield(room, use, { timedOut = false } = {}) {
     }
   } else {
     const shield = items.get(pending.itemId);
-    isProtected = !!(use && owner && shield && useShield(room, owner, shield, pending.event, data));
+    isProtected = !!(use && owner && shield && await useShield(room, owner, shield, pending.event, data));
     if (!isProtected && owner) addHistory(room, `${owner.name} memilih tidak memakai ${shield?.name || 'perisai'}.`);
   }
 
@@ -871,12 +906,12 @@ function resolvePendingShield(room, use, { timedOut = false } = {}) {
       const oppVal = room.pawns[owner.id]?.[pending.pawnIdx];
       const oppColorIdx = COLORS.indexOf(owner.color);
       if (oppVal >= 1 && oppVal <= 39 && getTrackIndex(oppColorIdx, oppVal) === pending.trackPos && !isPawnProtected(room, owner, pending.trackPos)) {
-        if (executeStompCapture(room, mover, owner, pending.pawnIdx, pending.trackPos)) {
+        if (await executeStompCapture(room, mover, owner, pending.pawnIdx, pending.trackPos)) {
           resume.move.captured = true;
         }
       }
     }
-    processMoveCaptures(room, mover, resume.move, resume.victims, resume.victimIndex + 1);
+    await processMoveCaptures(room, mover, resume.move, resume.victims, resume.victimIndex + 1);
     return;
   }
 

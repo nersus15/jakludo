@@ -1461,7 +1461,8 @@ async function grantResolvedReward({
   }
 
   if (grantedType === 'coins' && grantedQuantity > 0) {
-    leaderboard.awardUserPoints(user.id, grantedQuantity);
+    // Gagal menulis Coins = error dilempar: klaim tidak dicatat dan pemain menerima galat (lihat routes)
+    await leaderboard.awardUserPoints(user.id, grantedQuantity);
     transactionRef = `coins_${claimId}`;
   } else if (grantedType === 'diamonds' && grantedQuantity > 0) {
     const dRes = await economyStore.grantDiamondReward({

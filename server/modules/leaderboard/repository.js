@@ -3,7 +3,7 @@
 // lewat bindUsers oleh bootstrap/state.js, supaya modul ini tidak mengimpor bootstrap/state.js atau modules/users.
 'use strict';
 
-const { execPgTransaction, runPgTransaction, persistLocalFallback, getPool, flush } = require('../../core/db');
+const { runPgTransaction, persistLocalFallback, getPool, flush } = require('../../core/db');
 const { todayWib } = require('../../core/lib/wib');
 const rewards = require('../rewards');
 
@@ -179,14 +179,16 @@ async function deductUserPoints(userId, amount) {
 // ranking: id pemain dari peringkat 1 ke bawah (lihat rankPlayers). Tanpa ranking, pemenang dianggap
 // peringkat 1 dan sisanya mengikuti urutan players.
 // rules: snapshot aturan yang berlaku saat pertandingan mulai (tanpa itu, aturan yang berlaku sekarang).
+// Write-through: database ditulis dan di-await dulu, memori berubah hanya setelah berhasil. Jika tulisan
+// database gagal, error dilempar ke pemanggil dan memori tidak berubah (pemanggil membuang hadiah itu).
 // Return { [playerId]: { points, dailyBonus } } untuk ditampilkan di layar hasil.
-function recordMatchResult({ winnerPlayerId, players, ranking, endReason = null, allowBotMatch = false, rules, now = Date.now() }) {
+async function recordMatchResult({ winnerPlayerId, players, ranking, endReason = null, allowBotMatch = false, rules, now = Date.now() }) {
   // Syarat dicek dulu tanpa menyentuh data akun, supaya pertandingan yang tidak memenuhi syarat tidak
   // membuat baris leaderboard baru. Aturan dan angka hadiah ada di modules/rewards.
   if (!rewards.isRewardable('ludo', { players, reason: endReason, allowBotMatch }, rules)) return {};
   const today = todayWib(now);
 
-  // Akun pemain manusia yang ditemukan beserta barisnya. Bot dan tamu tidak punya entri.
+  // Akun pemain manusia yang ditemukan. Bot dan tamu tidak punya entri.
   const accounts = new Map();
   const facts = players.map(p => {
     const user = !p.isBot && p.userId ? findUser(p.userId) : null;
@@ -208,26 +210,24 @@ function recordMatchResult({ winnerPlayerId, players, ranking, endReason = null,
   });
   const { awards } = rewards.evaluateMatch('ludo', { players: facts, winnerId: winnerPlayerId, ranking, reason: endReason, allowBotMatch, today }, rules);
 
+  // Hitung perubahan tanpa menyentuh memori dulu.
   const updates = [];
   for (const p of players) {
     const account = accounts.get(p.id);
     const award = awards[p.id];
     if (!account || !award) continue;
-    const { user, entry } = account;
     const won = p.id === winnerPlayerId && !p.left;
-    const deltaWins = won ? 1 : 0;
     const dailyBonus = award.dailyBonus;
-    if (dailyBonus) entry.lastDailyBonus = today;
-    const deltaPoints = award.points + dailyBonus;
-    entry.matchesPlayed += 1;
-    entry.wins += deltaWins;
-    entry.points += deltaPoints;
-    updates.push({ user, deltaWins, deltaPoints, bonusDate: dailyBonus ? today : null });
+    updates.push({
+      user: account.user,
+      deltaWins: won ? 1 : 0,
+      deltaPoints: award.points + dailyBonus,
+      bonusDate: dailyBonus ? today : null
+    });
   }
 
   if (updates.length > 0) {
-    persistLocalFallback();
-    execPgTransaction(async client => {
+    await runPgTransaction(async client => {
       for (const { user, deltaWins, deltaPoints, bonusDate } of updates) {
         await ensureGlobalLeaderboardRow(client, user);
         await client.query(
@@ -241,10 +241,19 @@ function recordMatchResult({ winnerPlayerId, players, ranking, endReason = null,
         );
       }
     });
+    // Database sudah berhasil: sekarang memori ikut berubah. Entri diambil ulang karena bisa saja
+    // sudah dihapus atau dibuat ulang selama tulisan berjalan.
+    for (const { user, deltaWins, deltaPoints, bonusDate } of updates) {
+      const entry = ensureLeaderboardEntry(user);
+      if (bonusDate) entry.lastDailyBonus = bonusDate;
+      entry.matchesPlayed += 1;
+      entry.wins += deltaWins;
+      entry.points += deltaPoints;
+    }
+    persistLocalFallback();
   }
   return awards;
 }
-
 function formatLeaderboardRows(rows) {
   return rows
     .slice()
@@ -369,24 +378,26 @@ async function adjustUserPoints(userId, delta) {
   return { success: true, previous, current: next, user: sanitize(findUser(user.id)) };
 }
 
-// Tambah poin PlayGo ke saldo pemain (mis. hadiah +10 poin menang Monster Quiz Battle)
-function awardUserPoints(userId, deltaPoints = 0) {
+// Tambah poin PlayGo ke saldo pemain (mis. hadiah +10 poin menang Monster Quiz Battle).
+// Write-through: database ditulis dulu, memori berubah setelah berhasil. Jika database gagal, error
+// dilempar ke pemanggil dan saldo memori tidak berubah. Return null bila tidak ada yang perlu ditambah.
+async function awardUserPoints(userId, deltaPoints = 0) {
   const amount = Math.floor(Number(deltaPoints) || 0);
   if (!userId || amount <= 0) return null;
   const user = findUser(userId);
   if (!user) return null;
 
-  const entry = ensureLeaderboardEntry(user);
-  entry.points += amount;
-  persistLocalFallback();
-
-  execPgTransaction(async client => {
+  await runPgTransaction(async client => {
     await ensureGlobalLeaderboardRow(client, user);
     await client.query(
       'UPDATE leaderboard SET points = points + $1 WHERE user_id = $2',
       [amount, user.id]
     );
   });
+
+  const entry = ensureLeaderboardEntry(user);
+  entry.points += amount;
+  persistLocalFallback();
 
   return {
     userId: user.id,

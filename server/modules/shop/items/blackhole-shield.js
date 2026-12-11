@@ -13,8 +13,8 @@ module.exports = {
   description: 'Melindungi bidakmu dari sedotan Black Hole. Saat bidakmu mendarat di petak Black Hole, perisai otomatis aktif sehingga bidakmu tidak kembali ke markas.',
 
   hooks: {
-    blackHole(ctx) {
-      if (ctx.count <= 0 || !ctx.consume()) return false;
+    async blackHole(ctx) {
+      if (ctx.count <= 0 || !(await ctx.consume())) return false;
       const { player, pawnIdx, game } = ctx;
       game.addHistory(`🛡️ BLACKHOLE SHIELD AKTIF! Bidak ${pawnIdx + 1} milik ${player.name} terselamatkan dari Black Hole! (Sisa perisai: ${ctx.count - 1})`);
       game.setMessage(`🛡️ Blackhole Shield melindungi bidak ${player.name}! Bidak aman!`);

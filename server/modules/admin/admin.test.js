@@ -481,14 +481,14 @@ test('Akun role admin (db role & ADMIN_USERNAMES) tidak ditampilkan di seluruh l
     await leaderboardApi().setUserPoints(adminRoleAuth.user.id, 99999);
     await leaderboardApi().setUserPoints(envAdminAuth.user.id, 88888);
 
-    const awards1 = leaderboardApi().recordMatchResult({
+    const awards1 = await leaderboardApi().recordMatchResult({
       winnerPlayerId: 'p_admin',
       players: [
         { id: 'p_admin', userId: adminRoleAuth.user.id, isBot: false },
         { id: 'p_reg', userId: regularAuth.user.id, isBot: false }
       ]
     });
-    leaderboardApi().recordMatchResult({
+    await leaderboardApi().recordMatchResult({
       winnerPlayerId: 'p_reg',
       players: [
         { id: 'p_reg', userId: regularAuth.user.id, isBot: false },
@@ -547,7 +547,7 @@ test('Akun role admin (db role & ADMIN_USERNAMES) tidak ditampilkan di seluruh l
       whiteRemainingTimeMs: 300000,
       blackRemainingTimeMs: 300000
     });
-    chessStore.finalizeMatchRecord({
+    await chessStore.finalizeMatchRecord({
       matchId: 'chess_lb_test_1',
       result: '1-0',
       winnerUserId: adminRoleAuth.user.id,
@@ -564,7 +564,7 @@ test('Akun role admin (db role & ADMIN_USERNAMES) tidak ditampilkan di seluruh l
     assert.ok(regularChessRow, 'Pemain biasa harus tetap tampil di leaderboard Chess Master');
 
     // 4. Snakes & Ladders: admin menang match melawan pemain biasa
-    snakesStore.recordCompletedMatch({
+    await snakesStore.recordCompletedMatch({
       id: 'snk_room_lb_1',
       code: 'SNKLB1',
       startedAt: Date.now() - 20000,

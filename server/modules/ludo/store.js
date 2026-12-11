@@ -231,7 +231,7 @@ function clearRoomTimers(r) {
 // PERSISTENSI: snapshot ke SQLite agar permainan selamat dari restart/deploy
 // ==========================================
 
-const RUNTIME_KEYS = new Set(['botTimeout', 'rollTimer', 'passTimer', 'moveTimer', 'turnTimer', 'shieldTimer', 'matchmakingTimer', 'cleanupTimer', 'lobbyRemovals']);
+const RUNTIME_KEYS = new Set(['botTimeout', 'rollTimer', 'passTimer', 'moveTimer', 'turnTimer', 'shieldTimer', 'matchmakingTimer', 'cleanupTimer', 'lobbyRemovals', 'itemBusy']);
 const dirtyRooms = new Set();
 let saveTimer = null;
 

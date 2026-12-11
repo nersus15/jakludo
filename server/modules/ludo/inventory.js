@@ -21,14 +21,15 @@ function state(player, itemId) {
   return slot(player, itemId).state;
 }
 
-// Item hasil pertandingan dipakai lebih dulu agar item yang dibeli tetap tersimpan di akun
-function consume(player, itemId) {
+// Item hasil pertandingan dipakai lebih dulu agar item yang dibeli tetap tersimpan di akun.
+// Stok milik akun dikurangi di database dulu (shop.consumeUserItem); false berarti item tidak dipakai.
+async function consume(player, itemId) {
   const s = slot(player, itemId);
   if (s.earned > 0) {
     s.earned--;
     return true;
   }
-  if (s.owned > 0 && shop.consumeUserItem({ userId: player.userId, itemId })) {
+  if (s.owned > 0 && (await shop.consumeUserItem({ userId: player.userId, itemId }))) {
     s.owned--;
     return true;
   }

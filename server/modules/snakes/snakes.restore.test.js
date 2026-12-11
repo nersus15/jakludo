@@ -203,6 +203,8 @@ test('permainan selesai: hadiah dan match:finished tepat sekali, dan tidak diula
     const pointsBefore = leaderboard.getUserPoints(host.user.id);
     const leave = snakesEngine.leaveRoom(null, { token: guest.token, roomCode: code });
     assert.equal(leave.ok, true);
+    // Penyelesaian (hadiah ke database) berjalan setelah giliran event loop berikutnya
+    await new Promise(resolve => setImmediate(resolve));
 
     const done = roomOf(code);
     assert.equal(done.status, 'finished');

@@ -565,7 +565,7 @@ t('recordMatchResult: poin peringkat, bonus harian, dan aturan minimal dua pemai
     { id: 'p2', userId: acc.lb2, isBot: false }
   ];
 
-  const awards = db.recordMatchResult({ winnerPlayerId: 'p1', players });
+  const awards = await db.recordMatchResult({ winnerPlayerId: 'p1', players });
   assert.deepEqual(awards, {
     p1: { points: 30, dailyBonus: 5 },
     p2: { points: 5, dailyBonus: 5 }
@@ -581,7 +581,7 @@ t('recordMatchResult: poin peringkat, bonus harian, dan aturan minimal dua pemai
   assert.equal(Number(r2.wins), 0);
 
   // Hari yang sama: bonus harian tidak diberikan lagi.
-  const second = db.recordMatchResult({ winnerPlayerId: 'p1', players });
+  const second = await db.recordMatchResult({ winnerPlayerId: 'p1', players });
   assert.deepEqual(second, { p1: { points: 30, dailyBonus: 0 }, p2: { points: 5, dailyBonus: 0 } });
   await db.flush();
   [r1] = await q('SELECT points, wins FROM leaderboard WHERE user_id = $1', [acc.lb1]);
@@ -591,9 +591,9 @@ t('recordMatchResult: poin peringkat, bonus harian, dan aturan minimal dua pemai
   assert.equal(Number(r2.points), 215);
 
   // Tidak ada poin untuk forfeit atau match dengan satu manusia.
-  assert.deepEqual(db.recordMatchResult({ winnerPlayerId: 'p1', players, endReason: 'forfeit' }), {});
+  assert.deepEqual(await db.recordMatchResult({ winnerPlayerId: 'p1', players, endReason: 'forfeit' }), {});
   const solo = [{ id: 'p1', userId: acc.lb1, isBot: false }, { id: 'b1', isBot: true }];
-  assert.deepEqual(db.recordMatchResult({ winnerPlayerId: 'p1', players: solo }), {});
+  assert.deepEqual(await db.recordMatchResult({ winnerPlayerId: 'p1', players: solo }), {});
   await db.flush();
   assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.lb1]))[0].points), 265);
 
@@ -604,9 +604,9 @@ t('recordMatchResult: poin peringkat, bonus harian, dan aturan minimal dua pemai
 });
 
 t('poin: award, adjust, deduct, dan set tercermin di tabel; adjustUserPointsInState hanya di memori', async () => {
-  const awarded = db.awardUserPoints(acc.lb1, 10);
+  const awarded = await db.awardUserPoints(acc.lb1, 10);
   assert.equal(awarded.pointsAwarded, 10);
-  assert.equal(db.awardUserPoints(acc.lb1, 0), null);
+  assert.equal(await db.awardUserPoints(acc.lb1, 0), null);
   await db.flush();
   assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.lb1]))[0].points), 275);
 
@@ -1034,7 +1034,7 @@ t('stok item admin dan toko: tulisan DB gagal tidak mengubah poin atau inventari
   await withFailingWrite('user_items', 'user_id', id, async () => {
     await assert.rejects(db.setUserItemQuantities(id, { quizHint: 5 }), DB_FAIL);
     const bought = await db.purchaseItem({ userId: id, itemId: 'blackholeShield' });
-    assert.match(bought.error, DB_FAIL);
+    assert.deepEqual(bought, { error: 'Pembelian gagal diproses, coba lagi sebentar lagi.', status: 500 });
   });
   await db.flush();
   assert.equal(db.getUserItems(id).quizHint, 2);
@@ -1144,8 +1144,8 @@ t('toko: pembelian bersamaan tidak membuat saldo negatif dan kuota tidak tembus'
 });
 
 t('toko: konsumsi item dan setUserItemQuantities menulis ke user_items', async () => {
-  assert.equal(db.consumeUserItem({ userId: acc.shop, itemId: 'blackholeShield' }), true);
-  assert.equal(db.consumeUserItem({ userId: acc.shop, itemId: 'blackholeShield' }), false);
+  assert.equal(await db.consumeUserItem({ userId: acc.shop, itemId: 'blackholeShield' }), true);
+  assert.equal(await db.consumeUserItem({ userId: acc.shop, itemId: 'blackholeShield' }), false);
   await db.flush();
   // consumeUserItem hanya menurunkan quantity ke 0 dan tidak menghapus baris. Hidrasi mengabaikan quantity 0.
   assert.equal(Number((await q("SELECT quantity FROM user_items WHERE user_id = $1 AND item_id = 'blackholeShield'", [acc.shop]))[0].quantity), 0);
@@ -1155,6 +1155,35 @@ t('toko: konsumsi item dan setUserItemQuantities menulis ke user_items', async (
   assert.equal(after.forceReturn, 3);
   await db.flush();
   assert.equal(Number((await q("SELECT quantity FROM user_items WHERE user_id = $1 AND item_id = 'forceReturn'", [acc.shop]))[0].quantity), 3);
+});
+
+t('penulisan hadiah dan item gagal di PG: error dilempar atau false, dan memori tidak berubah', async () => {
+  const pointsBefore = db.getUserPoints(acc.lb1);
+  const rankBefore = db.getLeaderboard().find(e => e.userId === acc.lb1);
+  const players = [
+    { id: 'w1', userId: acc.lb1, isBot: false },
+    { id: 'w2', userId: acc.lb2, isBot: false }
+  ];
+  await withFailingWrite('leaderboard', 'user_id', acc.lb1, async () => {
+    await assert.rejects(db.awardUserPoints(acc.lb1, 15), DB_FAIL);
+    await assert.rejects(db.recordMatchResult({ winnerPlayerId: 'w1', players }), DB_FAIL);
+  });
+  await db.flush();
+  assert.equal(db.getUserPoints(acc.lb1), pointsBefore, 'saldo memori tidak boleh berubah');
+  const rankAfter = db.getLeaderboard().find(e => e.userId === acc.lb1);
+  assert.equal(rankAfter.wins, rankBefore.wins);
+  assert.equal(rankAfter.matchesPlayed, rankBefore.matchesPlayed);
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.lb1]))[0].points), pointsBefore);
+
+  const forceBefore = db.getUserItems(acc.shop).forceReturn;
+  await withFailingWrite('user_items', 'user_id', acc.shop, async () => {
+    assert.equal(await db.consumeUserItem({ userId: acc.shop, itemId: 'forceReturn' }), false);
+  });
+  await db.flush();
+  assert.equal(db.getUserItems(acc.shop).forceReturn, forceBefore, 'stok memori tidak boleh berkurang');
+  assert.equal(Number((await q("SELECT quantity FROM user_items WHERE user_id = $1 AND item_id = 'forceReturn'", [acc.shop]))[0].quantity), forceBefore);
+  assert.equal(await db.consumeUserItem({ userId: acc.shop, itemId: 'forceReturn' }), true);
+  assert.equal(db.getUserItems(acc.shop).forceReturn, forceBefore - 1);
 });
 
 t('skin: beli memotong Diamonds dan mencatat kepemilikan serta transaksi dalam satu transaksi DB, idempoten, dan tolak saldo kurang', async () => {

@@ -33,7 +33,7 @@
 //   isInvisible(player) -> boolean          cek skin Invisible pemain lain (hanya dari engine Ludo)
 //   count                                   stok item yang dimiliki pemain saat ini
 //   state                                   objek progres item milik pemain (bebas diisi item)
-//   consume() -> boolean                    kurangi 1 stok (item hasil pertandingan dipakai lebih dulu)
+//   consume() -> Promise<boolean>           kurangi 1 stok di database lalu memori (item hasil pertandingan dipakai lebih dulu); false = tidak dipakai
 //   grant(n = 1)                            beri item gratis yang berlaku untuk pertandingan ini
 //   game                                    helper engine: addHistory, setMessage, announce,
 //                                           sendPawnHome, recordCapture

@@ -3,13 +3,16 @@
 // modules/leaderboard di dalam transaksi yang sama. Data user disuntik sekali lewat bindUsers.
 'use strict';
 
-const { execPg, runPgTransaction, persistLocalFallback, getPool } = require('../../core/db');
+const { runPg, runPgTransaction, persistLocalFallback, getPool } = require('../../core/db');
 const { monthWib } = require('../../core/lib/wib');
 const leaderboard = require('../leaderboard');
 
 // Batas pembelian item toko per pemain, per item, per bulan (WIB) agar unsur pay-to-win terkendali.
 // Skin kosmetik tidak termasuk (dibeli lewat jalur ekonomi terpisah).
 const MONTHLY_ITEM_PURCHASE_LIMIT = Math.max(1, Number(process.env.MONTHLY_ITEM_PURCHASE_LIMIT) || 10);
+
+// Pesan untuk pemain bila penulisan pembelian ke database gagal (pesan asli hanya masuk log server)
+const PURCHASE_FAILED_MESSAGE = 'Pembelian gagal diproses, coba lagi sebentar lagi.';
 
 const DEFAULT_SHOP_ITEMS = [
   {
@@ -268,7 +271,10 @@ function purchaseItem({ userId, itemId }) {
           await leaderboard.ensureGlobalLeaderboardRow(client, user);
           const updateRes = await leaderboard.spendPointsTx(client, user.id, price);
           if (updateRes.rowCount === 0) {
-            throw new Error('Poin tidak mencukupi saat proses transaksi database.');
+            // Saldo berubah sejak dicek di memori: ini kesalahan bisnis yang aman ditampilkan ke pemain
+            const balanceErr = new Error('Poin tidak mencukupi saat proses transaksi database.');
+            balanceErr.status = 400;
+            throw balanceErr;
           }
           pgPointsAfter = Number(updateRes.rows[0].points);
           const itemRes = await client.query(
@@ -288,7 +294,10 @@ function purchaseItem({ userId, itemId }) {
           itemPurchases.set(`${user.id}|${itemId}`, { period, count: MONTHLY_ITEM_PURCHASE_LIMIT });
           return { error: limitMsg, limitReached: true };
         }
-        return { error: txErr.message || 'Gagal memproses pembelian item di database.' };
+        if (txErr.status === 400) return { error: txErr.message, status: 400 };
+        // Pesan asli PostgreSQL hanya untuk log; pemain menerima pesan umum dengan status 500.
+        console.error('[SHOP PURCHASE DB]', txErr.message);
+        return { error: PURCHASE_FAILED_MESSAGE, status: 500 };
       }
     }
 
@@ -305,17 +314,31 @@ function purchaseItem({ userId, itemId }) {
   });
 }
 
-function consumeUserItem({ userId, itemId }) {
+// Kurangi 1 stok item pemain. Write-through: database dulu (UPDATE dengan syarat quantity > 0), memori
+// berubah hanya setelah berhasil. Return false bila stok habis atau tulisan database gagal (error dicatat),
+// sehingga item tidak dipakai. Kuantitas di memori dicocokkan dengan nilai yang dikembalikan database.
+async function consumeUserItem({ userId, itemId }) {
   if (!userId || typeof itemId !== 'string') return false;
   const currentQty = getUserItems(userId)[itemId] || 0;
   if (currentQty <= 0) return false;
 
-  setItemInState(userId, itemId, currentQty - 1);
+  let nextQty = currentQty - 1;
+  if (getPool()) {
+    try {
+      const res = await runPg(
+        'UPDATE user_items SET quantity = quantity - 1 WHERE user_id = $1 AND item_id = $2 AND quantity > 0 RETURNING quantity',
+        [userId, itemId]
+      );
+      if (!res || res.rowCount === 0) return false;
+      nextQty = Number(res.rows[0].quantity);
+    } catch (err) {
+      console.error('[SHOP CONSUME ITEM]', err.message);
+      return false;
+    }
+  }
+
+  setItemInState(userId, itemId, nextQty);
   persistLocalFallback();
-  execPg(
-    'UPDATE user_items SET quantity = quantity - 1 WHERE user_id = $1 AND item_id = $2 AND quantity > 0',
-    [userId, itemId]
-  );
   return true;
 }
 

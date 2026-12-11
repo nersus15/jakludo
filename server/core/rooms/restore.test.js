@@ -243,3 +243,82 @@ test('registerRoomGame menolak onDiscard yang bukan fungsi', () => {
     /onDiscard harus fungsi/
   );
 });
+
+const DAY = 24 * 60 * MINUTE;
+
+test('batas umur snapshot gagal: 7 hari default, bisa diatur lewat ROOM_FAILED_SNAPSHOT_MAX_AGE_MS', () => {
+  const saved = process.env.ROOM_FAILED_SNAPSHOT_MAX_AGE_MS;
+  try {
+    delete process.env.ROOM_FAILED_SNAPSHOT_MAX_AGE_MS;
+    assert.equal(roomRestore.DEFAULT_FAILED_SNAPSHOT_MAX_AGE_MS, 7 * DAY);
+    assert.equal(roomRestore.getFailedSnapshotMaxAgeMs(), 7 * DAY);
+    process.env.ROOM_FAILED_SNAPSHOT_MAX_AGE_MS = '5000';
+    assert.equal(roomRestore.getFailedSnapshotMaxAgeMs(), 5000);
+    process.env.ROOM_FAILED_SNAPSHOT_MAX_AGE_MS = 'bukan-angka';
+    assert.equal(roomRestore.getFailedSnapshotMaxAgeMs(), 7 * DAY);
+  } finally {
+    if (saved === undefined) delete process.env.ROOM_FAILED_SNAPSHOT_MAX_AGE_MS;
+    else process.env.ROOM_FAILED_SNAPSHOT_MAX_AGE_MS = saved;
+  }
+});
+
+test('sweep snapshot gagal menghapus yang sudah lewat 7 hari sejak kegagalan, dan snapshot yang dipulihkan tidak tersentuh', t => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+  roomRestore.registerRoomGame({
+    game: 'uji-sweep-gagal',
+    serialize: room => ({ id: room.id, code: room.code, players: [] }),
+    restore: data => (data.state.broken ? null : { id: 'ok', code: data.code, players: [] }),
+    resume: () => {}
+  });
+  const failedAt = Date.now() - DAY;
+  seedRows([
+    { code: 'GGL01', game: 'uji-sweep-gagal', state: { broken: true }, updatedAt: failedAt - MINUTE },
+    { code: 'OKE01', game: 'uji-sweep-gagal', state: {}, updatedAt: failedAt - MINUTE }
+  ]);
+  const summary = roomRestore.restoreRooms('uji-sweep-gagal', { now: failedAt, maxAgeMs: 30 * MINUTE });
+  assert.deepEqual(summary, { restored: 1, closed: 0, skipped: 1 });
+
+  // Tepat di batas: belum dihapus. Lewat batas: dihapus.
+  assert.equal(roomRestore.sweepFailedSnapshots({ now: failedAt + roomRestore.DEFAULT_FAILED_SNAPSHOT_MAX_AGE_MS }), 0);
+  assert.equal(roomSnapshot.loadRooms('uji-sweep-gagal').length, 2);
+
+  const removed = roomRestore.sweepFailedSnapshots({ now: failedAt + roomRestore.DEFAULT_FAILED_SNAPSHOT_MAX_AGE_MS + 1 });
+  assert.equal(removed, 1);
+  const left = roomSnapshot.loadRooms('uji-sweep-gagal').map(r => r.code);
+  assert.deepEqual(left, ['OKE01'], 'hanya snapshot gagal yang dihapus');
+  assert.equal(registry.has('GGL01'), false);
+
+  roomRestore.deleteRoomSnapshot('OKE01');
+  seedRows([]);
+});
+
+test('sweep snapshot gagal melewati kode yang sudah dipakai room hidup dan baris yang sudah ditulis ulang', t => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+  roomRestore.registerRoomGame({
+    game: 'uji-sweep-pakai',
+    serialize: room => ({ id: room.id, code: room.code, players: [] }),
+    restore: () => null,
+    resume: () => {}
+  });
+  const now = Date.now();
+  seedRows([
+    { code: 'HDP01', game: 'uji-sweep-pakai', state: {}, updatedAt: now - MINUTE },
+    { code: 'TLS01', game: 'uji-sweep-pakai', state: {}, updatedAt: now - MINUTE }
+  ]);
+  roomRestore.restoreRooms('uji-sweep-pakai', { now, maxAgeMs: 30 * MINUTE });
+
+  // Kode HDP01 dipakai room hidup baru; TLS01 ditulis ulang oleh room lain setelah kegagalan tercatat
+  registry.release('HDP01');
+  assert.equal(registry.claim('HDP01', 'uji-sweep-pakai'), true);
+  roomSnapshot.saveRoom('TLS01', { id: 'baru', code: 'TLS01', players: [] }, 'uji-sweep-pakai');
+
+  assert.equal(roomRestore.sweepFailedSnapshots({ now: now + 30 * DAY }), 0);
+  assert.equal(roomSnapshot.loadRooms('uji-sweep-pakai').length, 2, 'dua snapshot tetap ada');
+
+  registry.release('HDP01');
+  roomRestore.deleteRoomSnapshot('HDP01');
+  roomRestore.deleteRoomSnapshot('TLS01');
+  seedRows([]);
+});

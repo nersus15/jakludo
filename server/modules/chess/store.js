@@ -932,20 +932,21 @@ function expireStoredMatch(matchId, reason) {
   );
 }
 
-// Id match 'active' yang belum diperbarui sejak cutoffMs (epoch ms). Dibaca dari database bila ada, jadi match di
-// luar 300 match yang dimuat saat start ikut terbaca; mode lokal membaca memori. Memakai chess_matches_status_idx.
+// Match 'active' atau 'waiting' yang belum diperbarui sejak cutoffMs (epoch ms), dengan statusnya: [{ id, status }].
+// Dibaca dari database bila ada, jadi match di luar 300 match yang dimuat saat start ikut terbaca; mode lokal membaca
+// memori. Memakai chess_matches_status_idx (IN pada kolom status). Pemanggil wajib memeriksa room hidup sendiri.
 async function listStaleActiveMatchIds(cutoffMs) {
   const pool = coreDb.getPool();
   if (!pool) {
     return Array.from(state.matches.values())
-      .filter(m => m.status === 'active' && (Number(m.updatedAt) || 0) < cutoffMs)
-      .map(m => m.id);
+      .filter(m => (m.status === 'active' || m.status === 'waiting') && (Number(m.updatedAt) || 0) < cutoffMs)
+      .map(m => ({ id: m.id, status: m.status }));
   }
   const res = await pool.query(
-    `SELECT id FROM chess_matches WHERE status = 'active' AND updated_at < $1`,
+    `SELECT id, status FROM chess_matches WHERE status IN ('active', 'waiting') AND updated_at < $1`,
     [cutoffMs]
   );
-  return res.rows.map(r => r.id);
+  return res.rows.map(r => ({ id: r.id, status: r.status }));
 }
 
 function decorateMatchSummary(m, viewerUserId = null) {

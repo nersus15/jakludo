@@ -27,7 +27,22 @@ function getRestoreMaxAgeMs() {
   return Number.isFinite(value) && value >= 0 ? value : DEFAULT_RESTORE_MAX_AGE_MS;
 }
 
+// Snapshot yang gagal dipulihkan dibiarkan untuk diperiksa, lalu dihapus sweep setelah batas ini (sejak kegagalan
+// tercatat). Dapat diatur lewat ROOM_FAILED_SNAPSHOT_MAX_AGE_MS (milidetik). Nilai kosong atau tidak valid memakai default.
+const DEFAULT_FAILED_SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const FAILED_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
+
+function getFailedSnapshotMaxAgeMs() {
+  const raw = process.env.ROOM_FAILED_SNAPSHOT_MAX_AGE_MS;
+  if (raw === undefined || String(raw).trim() === '') return DEFAULT_FAILED_SNAPSHOT_MAX_AGE_MS;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : DEFAULT_FAILED_SNAPSHOT_MAX_AGE_MS;
+}
+
 const games = new Map(); // game -> { serialize, restore, resume }
+// code -> { game, updatedAt, failedAt }: snapshot yang gagal dipulihkan di proses ini
+const failedSnapshots = new Map();
+let failedSweepTimer = null;
 
 function registerRoomGame({ game, serialize, restore, resume, onDiscard } = {}) {
   if (typeof game !== 'string' || !game.trim()) throw new Error('room: nama game wajib diisi');
@@ -80,6 +95,7 @@ function restoreRooms(game, { now = Date.now(), maxAgeMs = getRestoreMaxAgeMs(),
       console.log(`[room ${code}] snapshot ${game} lebih tua dari batas pemulihan, ditutup tanpa dipulihkan.`);
       notifyDiscard(def, game, row, 'expired');
       deleteRoomSnapshot(code);
+      failedSnapshots.delete(code);
       summary.closed += 1;
       continue;
     }
@@ -103,16 +119,53 @@ function restoreRooms(game, { now = Date.now(), maxAgeMs = getRestoreMaxAgeMs(),
       if (registry.gameOf(code) === game) registry.release(code);
       console.error(`[room ${code}] snapshot ${game} tidak bisa dipulihkan, dilewati`);
       notifyDiscard(def, game, row, 'failed');
+      failedSnapshots.set(code, { game, updatedAt, failedAt: now });
       summary.skipped += 1;
       continue;
     }
 
+    failedSnapshots.delete(code);
     summary.restored += 1;
     resumeRoom(room);
   }
 
   if (summary.restored > 0) console.log(`[room] ${summary.restored} room ${game} dipulihkan dari database.`);
   return summary;
+}
+
+// Hapus snapshot yang gagal dipulihkan dan sudah lewat batas sejak kegagalan. Snapshot dilewati bila kodenya sudah
+// dipakai room hidup (game mana pun) atau barisnya sudah berubah sejak kegagalan dicatat, karena berarti snapshot itu
+// sudah dipakai ulang dan bukan lagi sisa yang gagal. Mengembalikan jumlah snapshot yang dihapus.
+function sweepFailedSnapshots({ now = Date.now(), maxAgeMs = getFailedSnapshotMaxAgeMs() } = {}) {
+  let removed = 0;
+  for (const [code, info] of Array.from(failedSnapshots.entries())) {
+    if (now - info.failedAt <= maxAgeMs) continue;
+    failedSnapshots.delete(code);
+    if (registry.has(code)) continue;
+    if (roomSnapshot.roomUpdatedAt(code) !== info.updatedAt) continue;
+    deleteRoomSnapshot(code);
+    removed += 1;
+  }
+  if (removed > 0) console.log(`[room] ${removed} snapshot yang gagal dipulihkan dihapus setelah melewati batas umur.`);
+  return removed;
+}
+
+// Sweep berkala untuk snapshot gagal. Timer di-unref agar tidak menahan proses; dihentikan lewat stopFailedSnapshotSweep.
+function startFailedSnapshotSweep(intervalMs = FAILED_SWEEP_INTERVAL_MS) {
+  stopFailedSnapshotSweep();
+  failedSweepTimer = setInterval(() => {
+    try {
+      sweepFailedSnapshots();
+    } catch (err) {
+      console.error('[room] sweep snapshot gagal:', err.message);
+    }
+  }, intervalMs);
+  failedSweepTimer.unref?.();
+}
+
+function stopFailedSnapshotSweep() {
+  if (failedSweepTimer) clearInterval(failedSweepTimer);
+  failedSweepTimer = null;
 }
 
 // Pulihkan semua game yang sudah terdaftar, berurutan sesuai urutan pendaftaran
@@ -128,7 +181,12 @@ function registeredGames() {
 
 module.exports = {
   DEFAULT_RESTORE_MAX_AGE_MS,
+  DEFAULT_FAILED_SNAPSHOT_MAX_AGE_MS,
   getRestoreMaxAgeMs,
+  getFailedSnapshotMaxAgeMs,
+  sweepFailedSnapshots,
+  startFailedSnapshotSweep,
+  stopFailedSnapshotSweep,
   registerRoomGame,
   saveRoomSnapshot,
   deleteRoomSnapshot,

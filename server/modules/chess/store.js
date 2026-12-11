@@ -786,7 +786,8 @@ function finalizeMatchRecord({
   }
 
   // Hadiah Coins PlayGo (menang, seri, lawan bot, dan resign/abandonment dini) ditentukan modules/rewards.
-  // awards hanya berisi penerima yang mendapat hadiah (dipakai payload match:finished).
+  // Lawan bot ikut dihitung hanya bila countBotMatches menyala (lihat config.js). awards hanya berisi
+  // penerima yang mendapat hadiah (dipakai payload match:finished).
   const { awards } = rewards.evaluateMatch('chess', {
     players: [match.whitePlayerId, match.blackPlayerId]
       .filter(Boolean)
@@ -794,8 +795,7 @@ function finalizeMatchRecord({
     winnerId: winnerUserId,
     reason: terminationReason,
     steps: moves.length,
-    draw: result === '1/2-1/2',
-    botMatch: isBotMatch
+    draw: result === '1/2-1/2'
   }, rewardRules || undefined);
   for (const [userId, award] of Object.entries(awards)) {
     leaderboard.awardUserPoints(userId, award.points);

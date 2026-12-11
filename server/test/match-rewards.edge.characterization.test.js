@@ -223,7 +223,8 @@ test('Ludo: pemain tersisa setelah lawan keluar (forfeit) tidak mendapat poin', 
   assert.equal(coins(host.user.id), before);
 });
 
-test('Ludo: lawan bot non-matchmaking tidak memberi poin, sedangkan izin bot matchmaking memberi poin penuh', async () => {
+test('Ludo: lawan bot non-matchmaking tidak memberi poin; bot matchmaking juga tidak (bawaan), sampai admin menyalakan countBotMatches', async () => {
+  const rewards = require('../modules/rewards');
   const u = await registerUser('ldbot');
   const before = coins(u.user.id);
   const players = [{ id: 'h', userId: u.user.id }, { id: 'bot1', isBot: true, userId: null }];
@@ -232,9 +233,35 @@ test('Ludo: lawan bot non-matchmaking tidak memberi poin, sedangkan izin bot mat
   assert.deepEqual(denied, {});
   assert.equal(coins(u.user.id), before);
 
-  const allowed = leaderboard.recordMatchResult({ winnerPlayerId: 'h', players, allowBotMatch: true });
-  assert.equal(allowed.h.points, 30);
-  assert.equal(coins(u.user.id) - before, 30 + allowed.h.dailyBonus);
+  // Bawaan: bot matchmaking saja tidak memberi poin
+  const defaultAllowed = leaderboard.recordMatchResult({ winnerPlayerId: 'h', players, allowBotMatch: true });
+  assert.deepEqual(defaultAllowed, {});
+  assert.equal(coins(u.user.id), before);
+
+  await rewards.updateRules('ludo', { ...rewards.getDefaultRules('ludo'), countBotMatches: true });
+  try {
+    const allowed = leaderboard.recordMatchResult({ winnerPlayerId: 'h', players, allowBotMatch: true });
+    assert.equal(allowed.h.points, 30);
+    assert.equal(coins(u.user.id) - before, 30 + allowed.h.dailyBonus);
+  } finally {
+    await rewards.resetRules('ludo');
+  }
+});
+
+test('Ludo campuran: 2 manusia + bot tetap dihitung untuk manusia, bot diabaikan', async () => {
+  const a = await registerUser('ldmixa');
+  const b = await registerUser('ldmixb');
+  const before = coins(a.user.id);
+  const players = [
+    { id: 'a', userId: a.user.id },
+    { id: 'b', userId: b.user.id },
+    { id: 'bot1', isBot: true, userId: null }
+  ];
+  const awards = leaderboard.recordMatchResult({ winnerPlayerId: 'a', players, ranking: ['a', 'b', 'bot1'], now: Date.UTC(2031, 2, 1, 10, 0) });
+  assert.equal(awards.a.points, 30);
+  assert.equal(awards.b.points, 15);
+  assert.equal(awards.bot1, undefined);
+  assert.equal(coins(a.user.id) - before, 30 + awards.a.dailyBonus);
 });
 
 test('Ludo: bonus harian hanya sekali pada hari WIB yang sama', async () => {

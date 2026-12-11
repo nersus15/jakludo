@@ -46,7 +46,8 @@ test('validasi menolak input salah dengan status 400 dan pesan yang menunjuk fie
     ['jumlah hadiah peringkat tidak sesuai pemain', { ...base, placement: { ...base.placement, 3: [30, 15] } }, /placement\.3: harus berupa daftar 3 angka/],
     ['peringkat bawah mendapat lebih banyak', { ...base, placement: { ...base.placement, 2: [5, 30] } }, /placement\.2: peringkat yang lebih rendah/],
     ['kind diubah', { ...base, kind: 'winner' }, /kind: tidak boleh diubah/],
-    ['botOpponent diubah', { ...base, botOpponent: 'none' }, /botOpponent: tidak boleh diubah/],
+    ['soloBots diubah', { ...base, soloBots: 'allowed' }, /soloBots: tidak boleh diubah/],
+    ['countBotMatches bukan boolean', { ...base, countBotMatches: 'ya' }, /countBotMatches: harus true atau false/],
     ['alasan selesai diubah', { ...base, exit: { reasons: ['resigned'] } }, /exit\.reasons: tidak boleh diubah/]
   ];
   for (const [label, input, pattern] of cases) {
@@ -57,6 +58,46 @@ test('validasi menolak input salah dengan status 400 dan pesan yang menunjuk fie
     );
   }
   assert.throws(() => rewards.validateRules('tetris', {}), err => err.status === 404);
+});
+
+test('override lama (format botOpponent / winnerMustBeHuman, tanpa countBotMatches) tetap valid dan memakai default', () => {
+  const legacy = {
+    kind: 'winner',
+    win: 40,
+    draw: { amount: 5, minSteps: 6 },
+    botOpponent: 'none',
+    winnerMustBeHuman: true,
+    exit: { reasons: ['resigned', 'abandonment'], minSteps: 4 }
+  };
+  const parsed = rewards.validateRules('chess', legacy);
+  assert.equal(parsed.win, 40, 'angka override lama tidak hilang');
+  assert.equal(parsed.countBotMatches, false, 'flag baru memakai default');
+  assert.equal(parsed.soloBots, 'allowed', 'struktur dikunci dari config');
+  assert.equal('botOpponent' in parsed, false);
+  assert.equal('winnerMustBeHuman' in parsed, false);
+
+  // Input admin lama yang masih mengirim kunci format lama juga diterima
+  assert.equal(rewards.validateRules('ludo', { ...copy(rewards.getDefaultRules('ludo')), botOpponent: 'matchmaking' }).dailyBonus, 5);
+
+  rewards.stateSlice.apply({
+    rows: [{ game: 'chess', rules: legacy, updated_at: new Date(), updated_by: 'adm_4' }]
+  });
+  assert.equal(rewards.getRules('chess').win, 40);
+  assert.equal(rewards.getRules('chess').countBotMatches, false);
+  assert.equal(rewards.describeRule('chess').source, 'database');
+});
+
+test('countBotMatches diubah admin: tersimpan, dimuat ulang utuh, dan bisa dikembalikan ke bawaan', async () => {
+  await rewards.updateRules('ludo', { ...copy(rewards.getDefaultRules('ludo')), countBotMatches: true }, { adminUser: { id: 'adm_5' } });
+  assert.equal(rewards.getRules('ludo').countBotMatches, true);
+  const dump = copy(rewards.stateSlice.dump());
+  rewards.resetForTests();
+  assert.equal(rewards.getRules('ludo').countBotMatches, false);
+  rewards.stateSlice.load(dump);
+  assert.equal(rewards.getRules('ludo').countBotMatches, true);
+
+  await rewards.resetRules('ludo');
+  assert.equal(rewards.getRules('ludo').countBotMatches, false);
 });
 
 test('validasi menerima batas bawah 0 dan batas atas 1000', () => {

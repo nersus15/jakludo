@@ -23,6 +23,10 @@ const DISCONNECT_GRACE_MS = Number(process.env.CHESS_DISCONNECT_GRACE_MS || 60_0
 const LOBBY_EXPIRE_MS = Number(process.env.CHESS_LOBBY_EXPIRE_MS || 5 * 60 * 1000);
 const DRAW_OFFER_EXPIRE_MS = 30_000;
 const CLOCK_TICK_MS = 250;
+// Rekaman match 'active' yang tidak punya room hidup dan sudah lewat batas umur pemulihan ditutup (lihat sweepStaleMatches)
+const STALE_MATCH_REASON = 'server_restart_expired';
+const STALE_MATCH_FAILED_REASON = 'server_restart_failed';
+const STALE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
 const DEFAULT_TIMINGS = {
   botMatchmakingDelayMs: 5000,
@@ -2033,6 +2037,7 @@ function getRoomByMatchId(matchId, viewerUserId = null) {
 }
 
 function stopAllTimers() {
+  stopStaleMatchSweep();
   for (const t of matchmakingTimers.values()) {
     clearTimeout(t);
   }
@@ -2214,11 +2219,61 @@ function resumeRestoredRoom(room) {
   }
 }
 
+// ==========================================
+// REKAMAN MATCH YANG TERTINGGAL 'ACTIVE'
+// Snapshot yang ditutup karena terlalu tua atau gagal dipulihkan membawa rekaman match-nya ikut ditutup. Sisa match
+// 'active' lain (room-nya sudah tidak ada, atau match-nya di luar 300 match yang dimuat saat start) dibersihkan
+// oleh sweep terjadwal. Tidak ada Coins atau Elo untuk match yang dibatalkan seperti ini.
+// ==========================================
+
+function discardSnapshotMatch({ state, reason }) {
+  const matchId = state?.match?.id;
+  if (!matchId) return;
+  const cancelReason = reason === 'failed' ? STALE_MATCH_FAILED_REASON : STALE_MATCH_REASON;
+  chessStore.expireStoredMatch(matchId, cancelReason).catch(err => {
+    console.error(`[chess match ${matchId}] gagal menutup rekaman (${cancelReason}):`, err.message);
+  });
+}
+
+// Tutup match 'active' yang tidak punya room hidup dan belum diperbarui sejak batas umur pemulihan.
+// Dipanggil saat start (setelah room dipulihkan) dan tiap jam. Mengembalikan jumlah match yang ditutup.
+async function sweepStaleMatches({ now = Date.now(), maxAgeMs = roomRestore.getRestoreMaxAgeMs() } = {}) {
+  const ids = await chessStore.listStaleActiveMatchIds(now - maxAgeMs);
+  let expired = 0;
+  for (const matchId of ids) {
+    if (roomsByMatchId.has(matchId)) continue;
+    await chessStore.expireStoredMatch(matchId, STALE_MATCH_REASON);
+    expired += 1;
+  }
+  if (expired > 0) console.log(`[chess] ${expired} rekaman match aktif tanpa room ditutup (${STALE_MATCH_REASON}).`);
+  return { expired };
+}
+
+let staleSweepTimer = null;
+
+// Jalankan sweep sekali sekarang lalu tiap STALE_SWEEP_INTERVAL_MS. Timer di-unref agar tidak menahan proses,
+// dan dihentikan lewat stopAllTimers (shutdown dan tes).
+function startStaleMatchSweep(intervalMs = STALE_SWEEP_INTERVAL_MS) {
+  stopStaleMatchSweep();
+  const run = () => {
+    sweepStaleMatches().catch(err => console.error('[chess sweep]', err.message));
+  };
+  run();
+  staleSweepTimer = setInterval(run, intervalMs);
+  staleSweepTimer.unref?.();
+}
+
+function stopStaleMatchSweep() {
+  if (staleSweepTimer) clearInterval(staleSweepTimer);
+  staleSweepTimer = null;
+}
+
 roomRestore.registerRoomGame({
   game: 'chess',
   serialize: serializeRoomSnapshot,
   restore: restoreRoomSnapshot,
-  resume: resumeRestoredRoom
+  resume: resumeRestoredRoom,
+  onDiscard: discardSnapshotMatch
 });
 
 module.exports = {
@@ -2256,6 +2311,9 @@ module.exports = {
   serializeRoomForUser,
   startMatchInRoom,
   stopAllTimers,
+  startStaleMatchSweep,
+  stopStaleMatchSweep,
+  sweepStaleMatches,
   closeAllRoomsForShutdown,
   adminCloseRoom
 };

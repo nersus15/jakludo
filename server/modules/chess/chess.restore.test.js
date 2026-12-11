@@ -304,6 +304,7 @@ test('pulih: restart saat giliran bot, bot melangkah sendiri setelah pulih', asy
 
 test('pulih: snapshot yang lebih tua dari batas umur ditutup dan tidak dipulihkan', async () => {
   const { code } = await startPrivateMatch();
+  const matchId = chessEngine.getRoom(code).match.id;
 
   chessEngine.closeAllRoomsForShutdown();
   const summary = roomRestore.restoreRooms('chess', {
@@ -314,6 +315,63 @@ test('pulih: snapshot yang lebih tua dari batas umur ditutup dan tidak dipulihka
   assert.equal(chessEngine.getRoom(code), undefined, 'room tidak dipulihkan');
   assert.equal(roomCodes.has(code), false, 'kode tidak diklaim');
   assert.equal(roomSnapshot.loadRooms('chess').some(r => r.code === code), false, 'snapshot dihapus');
+  assert.equal(chessStore.getStoredMatchStatus(matchId), 'cancelled', 'rekaman match ikut ditutup');
+  assert.equal(chessStore.getMatchDetail(matchId).terminationReason, 'server_restart_expired');
+});
+
+test('pulih: snapshot yang gagal dipulihkan membatalkan rekaman match dengan alasan server_restart_failed', async () => {
+  const { code } = await startPrivateMatch();
+  const matchId = chessEngine.getRoom(code).match.id;
+
+  chessEngine.closeAllRoomsForShutdown();
+  // Snapshot rusak: tanpa players, jadi restore menolak. Snapshot tetap dibiarkan, tetapi match-nya ditutup.
+  roomSnapshot.saveRoom(code, { id: 'rusak', code, phase: 'playing', match: { id: matchId, status: 'active' } }, 'chess');
+  const errors = console.error;
+  console.error = () => {};
+  let summary;
+  try {
+    summary = roomRestore.restoreRooms('chess');
+  } finally {
+    console.error = errors;
+  }
+
+  assert.ok(summary.skipped >= 1);
+  assert.equal(chessEngine.getRoom(code), undefined);
+  assert.equal(chessStore.getStoredMatchStatus(matchId), 'cancelled');
+  assert.equal(chessStore.getMatchDetail(matchId).terminationReason, 'server_restart_failed');
+  roomRestore.deleteRoomSnapshot(code);
+});
+
+test('sweep: match aktif tanpa room hidup dan lewat batas umur ditutup, tanpa Coins atau Elo', async () => {
+  const { code } = await startPrivateMatch();
+  const matchId = chessEngine.getRoom(code).match.id;
+
+  // Room hilang dari memori tanpa membatalkan match dan tanpa snapshot yang tersisa
+  chessEngine.closeAllRoomsForShutdown();
+  roomRestore.deleteRoomSnapshot(code);
+  assert.equal(chessStore.getStoredMatchStatus(matchId), 'active');
+
+  const result = await chessEngine.sweepStaleMatches({ now: Date.now() + roomRestore.DEFAULT_RESTORE_MAX_AGE_MS + 1000 });
+
+  // Match dari tes sebelumnya yang ditutup tanpa pembatalan juga ikut terhitung; yang dicek di sini match ini
+  assert.ok(result.expired >= 1);
+  const detail = chessStore.getMatchDetail(matchId);
+  assert.equal(detail.status, 'cancelled');
+  assert.equal(detail.terminationReason, 'server_restart_expired');
+  assert.equal(detail.whiteRatingChange, 0, 'tidak ada perubahan Elo');
+  assert.equal(detail.blackRatingChange, 0, 'tidak ada perubahan Elo');
+  assert.equal(detail.rewardCoins, 0, 'tidak ada Coins');
+});
+
+test('sweep: match yang room-nya masih hidup tidak ditutup walau sudah lewat batas umur', async () => {
+  const { code } = await startPrivateMatch();
+  const matchId = chessEngine.getRoom(code).match.id;
+
+  await chessEngine.sweepStaleMatches({ now: Date.now() + roomRestore.DEFAULT_RESTORE_MAX_AGE_MS + 1000 });
+
+  assert.equal(chessStore.getStoredMatchStatus(matchId), 'active');
+  assert.notEqual(chessEngine.getRoom(code), undefined);
+  chessEngine.adminCloseRoom(code, 'selesai uji');
 });
 
 test('pulih: snapshot yang match-nya sudah dibatalkan di penyimpanan dilewati dan dibiarkan untuk diperiksa', async () => {

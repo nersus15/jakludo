@@ -169,11 +169,12 @@ function deductUserPoints(userId, amount) {
 // jika lawannya mencakup minimal satu manusia lain (kecuali match dengan bot organik matchmaking).
 // ranking: id pemain dari peringkat 1 ke bawah (lihat rankPlayers). Tanpa ranking, pemenang dianggap
 // peringkat 1 dan sisanya mengikuti urutan players.
+// rules: snapshot aturan yang berlaku saat pertandingan mulai (tanpa itu, aturan yang berlaku sekarang).
 // Return { [playerId]: { points, dailyBonus } } untuk ditampilkan di layar hasil.
-function recordMatchResult({ winnerPlayerId, players, ranking, endReason = null, allowBotMatch = false, now = Date.now() }) {
+function recordMatchResult({ winnerPlayerId, players, ranking, endReason = null, allowBotMatch = false, rules, now = Date.now() }) {
   // Syarat dicek dulu tanpa menyentuh data akun, supaya pertandingan yang tidak memenuhi syarat tidak
   // membuat baris leaderboard baru. Aturan dan angka hadiah ada di modules/rewards.
-  if (!rewards.isRewardable('ludo', { players, reason: endReason, allowBotMatch })) return {};
+  if (!rewards.isRewardable('ludo', { players, reason: endReason, allowBotMatch }, rules)) return {};
   const today = todayWib(now);
 
   // Akun pemain manusia yang ditemukan beserta barisnya. Bot dan tamu tidak punya entri.
@@ -196,7 +197,7 @@ function recordMatchResult({ winnerPlayerId, players, ranking, endReason = null,
       lastDailyBonus
     };
   });
-  const { awards } = rewards.evaluateMatch('ludo', { players: facts, winnerId: winnerPlayerId, ranking, reason: endReason, allowBotMatch, today });
+  const { awards } = rewards.evaluateMatch('ludo', { players: facts, winnerId: winnerPlayerId, ranking, reason: endReason, allowBotMatch, today }, rules);
 
   const updates = [];
   for (const p of players) {

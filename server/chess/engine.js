@@ -17,6 +17,7 @@ const { chooseBotMoveAsync } = require('./botPool');
 const events = require('../core/events');
 const roomCodes = require('../core/rooms/registry');
 const roomRestore = require('../core/rooms/restore');
+const rewards = require('../modules/rewards');
 
 const DISCONNECT_GRACE_MS = Number(process.env.CHESS_DISCONNECT_GRACE_MS || 60_000);
 const LOBBY_EXPIRE_MS = Number(process.env.CHESS_LOBBY_EXPIRE_MS || 5 * 60 * 1000);
@@ -425,6 +426,8 @@ function startMatchInRoom(room, { matchType = 'quick', swapColors = false, custo
     },
     winnerId: null,
     resultReason: null,
+    // Aturan Coins yang berlaku saat match mulai (B9). Ikut snapshot match (serializeMatchSnapshot).
+    rewardRules: rewards.getRules('chess'),
     chess,
     moves: [],
     drawOffer: null,
@@ -529,7 +532,8 @@ function completeMatch(room, { result, winnerUserId = null, terminationReason = 
     terminationReason,
     whiteRemainingTimeMs: m.whiteRemainingTimeMs,
     blackRemainingTimeMs: m.blackRemainingTimeMs,
-    currentFen: m.currentFen
+    currentFen: m.currentFen,
+    rewardRules: m.rewardRules
   });
 
   if (finalized) {

@@ -25,6 +25,7 @@ const shop = require('../modules/shop');
 const payments = require('../modules/payments');
 const ludo = require('../modules/ludo');
 const economy = require('../economy/store');
+const rewards = require('../modules/rewards');
 
 const { DATA_DIR, DB_FILE, LOCAL_STATE_FILE } = core;
 
@@ -39,6 +40,7 @@ core.registerStateSlice(auth.sessionsSlice);
 core.registerStateSlice(leaderboard.stateSlice);
 core.registerStateSlice(rooms.stateSlice);
 core.registerStateSlice(payments.stateSlice);
+core.registerStateSlice(rewards.stateSlice);
 
 // ==========================================
 // SUNTIKAN DEPENDENSI (sekali, saat penyusunan)

@@ -1660,6 +1660,32 @@
   {
     "kind": "route",
     "method": "GET",
+    "path": "/api/admin/rewards/rules",
+    "handlers": [
+      "<anonymous>"
+    ]
+  },
+  {
+    "kind": "route",
+    "method": "PUT",
+    "path": "/api/admin/rewards/rules/:game",
+    "handlers": [
+      "adminMutationLimiter",
+      "<anonymous>"
+    ]
+  },
+  {
+    "kind": "route",
+    "method": "POST",
+    "path": "/api/admin/rewards/rules/:game/reset",
+    "handlers": [
+      "adminMutationLimiter",
+      "<anonymous>"
+    ]
+  },
+  {
+    "kind": "route",
+    "method": "GET",
     "path": "/api/admin/email-queue",
     "handlers": [
       "<anonymous>"

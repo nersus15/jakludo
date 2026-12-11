@@ -680,7 +680,8 @@ function finalizeMatchRecord({
   terminationReason = 'checkmate',
   whiteRemainingTimeMs,
   blackRemainingTimeMs,
-  currentFen
+  currentFen,
+  rewardRules = null
 }) {
   const match = state.matches.get(matchId);
   if (!match) return null;
@@ -696,7 +697,8 @@ function finalizeMatchRecord({
   const moves = state.movesByMatch.get(matchId) || [];
 
   const isBotMatch = isBotUserId(match.whitePlayerId) || isBotUserId(match.blackPlayerId) || match.matchType === 'bot';
-  const isEarlyAbort = rewards.isEarlyExit('chess', { reason: terminationReason, steps: moves.length });
+  // Rating (ELO) tetap memakai config kode; aturan Coins admin tidak mengubah status kompetitif match
+  const isEarlyAbort = rewards.isEarlyExit('chess', { reason: terminationReason, steps: moves.length }, rewards.getDefaultRules('chess'));
   const isCompetitiveMatch = !isBotMatch && !isEarlyAbort;
 
   const elo = isCompetitiveMatch
@@ -794,7 +796,7 @@ function finalizeMatchRecord({
     steps: moves.length,
     draw: result === '1/2-1/2',
     botMatch: isBotMatch
-  });
+  }, rewardRules || undefined);
   for (const [userId, award] of Object.entries(awards)) {
     leaderboard.awardUserPoints(userId, award.points);
   }

@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const shop = require('../shop');
 const leaderboard = require('../leaderboard');
+const rewards = require('../rewards');
 const items = require('../shop');
 const inventory = require('./inventory');
 const store = require('./store');
@@ -73,6 +74,8 @@ function startGame(r) {
   store.cancelCleanup(r);
   store.resetRoomEvents(r);
   r.started = true;
+  // Aturan Coins yang berlaku saat mulai dipegang pertandingan ini (B9), termasuk setelah restart
+  r.rewardRules = rewards.getRules('ludo');
   sortPlayersByColorOrder(r.players);
   r.turn = 0;
   r.blackHoles = r.settings.blackHole && r.settings.blackHoleMode === 'random' ? relocateBlackHoles(r) : null;
@@ -135,7 +138,8 @@ function declareWinner(room, winnerPlayer, { endReason = null } = {}) {
     players: room.players,
     ranking,
     endReason,
-    allowBotMatch
+    allowBotMatch,
+    rules: room.rewardRules
   });
   // Peringkat resmi + poin yang didapat, ditampilkan di layar hasil
   room.matchResult = { ranking, awards };

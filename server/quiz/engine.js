@@ -858,6 +858,8 @@ function startMatchCountdown(room) {
   room.countdownEndsAt = now + timings.countdownMs;
   room.match = {
     id: matchId,
+    // Aturan Coins yang berlaku saat match mulai (B9)
+    rewardRules: rewards.getRules('quiz'),
     status: 'in_progress',
     roundNo: 0,
     maxRounds,
@@ -1493,7 +1495,7 @@ function finishMatch(room, endReason = 'knockout', forcedWinnerUserId = null) {
     players: room.players.map(p => ({ id: p.userId, userId: p.userId, isBot: p.isBot })),
     winnerId: winnerUserId,
     reason: endReason
-  });
+  }, room.match?.rewardRules);
   const winnerAward = winnerUserId ? rewardAwards[winnerUserId] : undefined;
   const reward = winnerAward ? leaderboard.awardUserPoints(winnerUserId, winnerAward.points) : null;
   const rewardPoints = winnerAward ? winnerAward.points : 0;

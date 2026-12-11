@@ -15,6 +15,7 @@ const snakesStore = require('./store');
 const events = require('../core/events');
 const roomCodes = require('../core/rooms/registry');
 const roomRestore = require('../core/rooms/restore');
+const rewards = require('../modules/rewards');
 
 const DEFAULT_TIMINGS = {
   humanSearchTimeoutMs: snakesConfig.HUMAN_SEARCH_TIMEOUT_MS,
@@ -366,6 +367,8 @@ function startGameInRoom(room) {
 
   room.status = 'playing';
   room.phase = 'playing';
+  // Aturan Coins yang berlaku saat mulai dipegang pertandingan ini (B9), ikut snapshot room
+  room.rewardRules = rewards.getRules('snakes');
   room.turnIndex = firstTurnIdx;
   room.turnNumber = 1;
   room.currentTurnPlayerId = firstPlayer.id;

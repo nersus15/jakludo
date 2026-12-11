@@ -1,6 +1,7 @@
 // Aturan bersama pemberian Coins (hadiah pertandingan) untuk SEMUA game di PlayGo.
-// Angka dan syarat per game ada di config.js. Game tidak menulis angka hadiah sendiri: game memanggil
-// evaluateMatch(game, fakta) lalu mencatat hasilnya lewat jalur yang sudah ada (leaderboard / store game).
+// Angka dan syarat per game ada di config.js (nilai awal dan cadangan). Aturan yang sudah diubah admin ada di
+// store.js (database atau jakludo-state.json). Game tidak menulis angka hadiah sendiri: game menyalin aturan yang
+// berlaku saat pertandingan mulai (getRules) ke room/match, lalu memanggil evaluateMatch(game, fakta, snapshot).
 //
 // Aturan dasar (berlaku untuk game yang memakai botOpponent 'min-humans' / 'matchmaking'):
 // - ada minimal 2 pemain manusia (pemenang + minimal 1 pemain asli lain). Bot boleh ikut, tapi
@@ -19,9 +20,14 @@
 //   botMatch:     true bila match melibatkan bot (catur)
 //   allowBotMatch: true bila match dari bot matchmaking Ludo
 //   today:        tanggal WIB (YYYY-MM-DD) untuk bonus harian Ludo
+//
+// Parameter rules (opsional) adalah snapshot aturan milik pertandingan. Tanpa itu, dipakai aturan yang berlaku
+// sekarang. Snapshot yang tidak valid (mis. dari format lama) juga memakai aturan yang berlaku sekarang.
 'use strict';
 
 const { GAMES } = require('./config');
+const schema = require('./schema');
+const store = require('./store');
 
 // Bot = flag isBot atau userId berawalan 'bot_' (id bot tidak pernah dipakai akun manusia)
 const isBotPlayer = p => !!p && (p.isBot === true || String(p.userId || '').startsWith('bot_'));
@@ -35,10 +41,19 @@ function canAwardPoints(players, { endReason = null, allowBotMatch = false } = {
   return humans >= 2;
 }
 
+// Config kode (nilai awal dan cadangan). Dipakai tes dan pemanggil yang sengaja tidak mengikuti admin.
 function getRule(game) {
-  const rule = GAMES[game];
-  if (!rule) throw new Error(`modules/rewards: game tidak dikenal: ${game}`);
-  return rule;
+  if (!GAMES[game]) throw new Error(`modules/rewards: game tidak dikenal: ${game}`);
+  return GAMES[game];
+}
+
+// Aturan yang dipakai untuk satu perhitungan: snapshot bila valid, selain itu aturan yang berlaku sekarang.
+function resolveRule(game, rules) {
+  if (rules === undefined || rules === null) return store.getRules(game);
+  const parsed = schema.parseStoredRules(game, rules);
+  if (parsed) return parsed;
+  console.error(`[rewards] snapshot aturan ${game} tidak valid, memakai aturan yang berlaku sekarang`);
+  return store.getRules(game);
 }
 
 // Hadiah menurut peringkat. Jumlah pemain dibatasi 2..4; peringkat di luar tabel memakai batas terdekat.
@@ -47,9 +62,9 @@ function placementPoints(table, playerCount, rank) {
   return row[Math.min(Math.max(rank, 0), row.length - 1)];
 }
 
-// Pertandingan berakhir karena pemain keluar DAN belum cukup langkah/giliran menurut config.
-function isEarlyExit(game, facts = {}) {
-  const { exit } = getRule(game);
+// Pertandingan berakhir karena pemain keluar DAN belum cukup langkah/giliran menurut aturan.
+function isEarlyExitRule(rule, facts = {}) {
+  const { exit } = rule;
   if (!exit.reasons.includes(facts.reason)) return false;
   const limits = [['minSteps', facts.steps], ['minTurns', facts.turns]].filter(([key]) => exit[key] !== undefined);
   if (limits.length === 0) return true;
@@ -70,10 +85,15 @@ function botRuleOk(rule, facts) {
   }
 }
 
+// Pertandingan berakhir karena pemain keluar dan belum cukup langkah/giliran menurut aturan (rules = snapshot).
+function isEarlyExit(game, facts = {}, rules) {
+  return isEarlyExitRule(resolveRule(game, rules), facts);
+}
+
 // Apakah pertandingan ini memenuhi syarat hadiah sama sekali (sebelum menghitung jumlahnya)
-function isRewardable(game, facts = {}) {
-  const rule = getRule(game);
-  if (isEarlyExit(game, facts)) return false;
+function isRewardable(game, facts = {}, rules) {
+  const rule = resolveRule(game, rules);
+  if (isEarlyExitRule(rule, facts)) return false;
   return botRuleOk(rule, facts);
 }
 
@@ -113,9 +133,9 @@ function winnerAwards(rule, facts) {
 
 // Hasil hadiah pertandingan: { awards: { [id]: { points, dailyBonus? } } }. Kosong bila tidak memenuhi syarat.
 // Pemanggil yang mencatat Coins (awardUserPoints atau recordMatchResult) yang mengubah saldo.
-function evaluateMatch(game, facts = {}) {
-  const rule = getRule(game);
-  if (!isRewardable(game, facts)) return { awards: {} };
+function evaluateMatch(game, facts = {}, rules) {
+  const rule = resolveRule(game, rules);
+  if (isEarlyExitRule(rule, facts) || !botRuleOk(rule, facts)) return { awards: {} };
   const awards = rule.kind === 'placement' ? placementAwards(rule, facts) : winnerAwards(rule, facts);
   return { awards };
 }
@@ -127,5 +147,18 @@ module.exports = {
   placementPoints,
   isEarlyExit,
   isRewardable,
-  evaluateMatch
+  evaluateMatch,
+  // Aturan yang berlaku (override atau config) dan config kode. Game menyalin getRules() saat pertandingan mulai.
+  getRules: store.getRules,
+  getDefaultRules: store.getDefaultRules,
+  describeRules: store.describeRules,
+  describeRule: store.describeRule,
+  isOverridden: store.isOverridden,
+  updateRules: store.updateRules,
+  resetRules: store.resetRules,
+  validateRules: schema.validateRules,
+  RewardRulesError: schema.RewardRulesError,
+  MAX_REWARD_VALUE: schema.MAX_REWARD_VALUE,
+  stateSlice: store.stateSlice,
+  resetForTests: store.resetForTests
 };

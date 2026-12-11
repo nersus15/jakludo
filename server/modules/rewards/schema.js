@@ -1,0 +1,118 @@
+// Validasi aturan hadiah Coins (tahap 2, B9). Skema diturunkan dari config.js, jadi bentuknya selalu sama
+// dengan kode engine: setiap key di config wajib ada dan tidak boleh bertambah.
+// - Angka (hadiah, bonus harian, hadiah seri, ambang langkah/giliran) boleh diubah admin: bilangan bulat
+//   0..MAX_REWARD_VALUE. Hadiah Ludo per jumlah pemain harus berisi tepat sejumlah pemain itu, dan peringkat
+//   yang lebih rendah tidak boleh mendapat lebih banyak dari peringkat di atasnya.
+// - Struktur (kind, botOpponent, winnerMustBeHuman, daftar alasan selesai) harus sama dengan config, karena
+//   engine bergantung padanya. Admin tidak bisa mengubahnya lewat API.
+'use strict';
+
+const { GAMES } = require('./config');
+
+const MAX_REWARD_VALUE = 1000;
+
+class RewardRulesError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.name = 'RewardRulesError';
+    this.status = status;
+  }
+}
+
+const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const cloneJson = value => JSON.parse(JSON.stringify(value));
+const joinPath = (base, key) => (base ? `${base}.${key}` : String(key));
+
+function deepFreeze(value) {
+  if (value && typeof value === 'object') {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+function fail(path, message) {
+  throw new RewardRulesError(`Aturan tidak valid di ${path || 'root'}: ${message}`);
+}
+
+function checkInteger(value, path) {
+  if (!Number.isInteger(value)) fail(path, 'harus bilangan bulat');
+  if (value < 0) fail(path, 'tidak boleh negatif');
+  if (value > MAX_REWARD_VALUE) fail(path, `maksimal ${MAX_REWARD_VALUE}`);
+}
+
+function checkKeys(template, value, path) {
+  const expected = Object.keys(template);
+  for (const key of Object.keys(value)) {
+    if (!expected.includes(key)) fail(joinPath(path, key), 'tidak dikenal');
+  }
+  for (const key of expected) {
+    if (!(key in value)) fail(joinPath(path, key), 'wajib diisi');
+  }
+}
+
+// Hadiah menurut peringkat: placement[jumlahPemain] harus berisi tepat jumlahPemain angka, menurun.
+function checkPlacement(template, value, path) {
+  if (!isPlainObject(value)) fail(path, 'harus berupa objek');
+  checkKeys(template, value, path);
+  for (const count of Object.keys(template)) {
+    const rowPath = joinPath(path, count);
+    const row = value[count];
+    if (!Array.isArray(row) || row.length !== Number(count)) {
+      fail(rowPath, `harus berupa daftar ${count} angka sesuai jumlah pemain`);
+    }
+    row.forEach((amount, index) => checkInteger(amount, `${rowPath}[${index}]`));
+    for (let i = 1; i < row.length; i += 1) {
+      if (row[i] > row[i - 1]) fail(rowPath, 'peringkat yang lebih rendah tidak boleh mendapat lebih banyak');
+    }
+  }
+}
+
+function checkNode(template, value, path) {
+  if (path === 'placement') return checkPlacement(template, value, path);
+  if (typeof template === 'number') return checkInteger(value, path);
+  if (isPlainObject(template)) {
+    if (!isPlainObject(value)) fail(path, 'harus berupa objek');
+    checkKeys(template, value, path);
+    for (const key of Object.keys(template)) checkNode(template[key], value[key], joinPath(path, key));
+    return undefined;
+  }
+  if (JSON.stringify(template) !== JSON.stringify(value)) {
+    fail(path, 'tidak boleh diubah, struktur aturan ini dikunci kode');
+  }
+  return undefined;
+}
+
+// Config kode sebagai objek biasa (bukan beku) untuk dibandingkan dan dijadikan nilai awal.
+function defaultTemplate(game) {
+  if (!Object.prototype.hasOwnProperty.call(GAMES, game)) {
+    throw new RewardRulesError(`game tidak dikenal: ${game}`, 404);
+  }
+  return cloneJson(GAMES[game]);
+}
+
+// Validasi input admin. Mengembalikan salinan beku yang aman disimpan atau dipakai sebagai snapshot.
+function validateRules(game, input) {
+  const template = defaultTemplate(game);
+  if (!isPlainObject(input)) fail('', 'harus berupa objek aturan');
+  checkNode(template, input, '');
+  return deepFreeze(cloneJson(input));
+}
+
+// Baca aturan dari snapshot atau baris database. Mengembalikan null bila tidak valid (tanpa melempar).
+function parseStoredRules(game, raw) {
+  try {
+    return validateRules(game, raw);
+  } catch {
+    return null;
+  }
+}
+
+module.exports = {
+  MAX_REWARD_VALUE,
+  RewardRulesError,
+  defaultTemplate,
+  deepFreeze,
+  parseStoredRules,
+  validateRules
+};

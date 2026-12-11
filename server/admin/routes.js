@@ -6,6 +6,7 @@ const { registerAdminMetricsRoutes } = require('./metrics');
 const { registerAdminUserRoutes } = require('./users');
 const { registerAdminRoomRoutes } = require('./rooms');
 const { registerAdminFinanceRoutes } = require('./finance');
+const { registerAdminRewardsRoutes } = require('./rewards');
 const { registerAdminEmailQueueRoutes } = require('./emailQueue');
 const { registerAdminWeeklyRewardsRoutes } = require('./weeklyRewards');
 const { registerAdminEchoRoutes } = require('./echo');
@@ -19,6 +20,7 @@ function registerAdminRoutes(api) {
   registerAdminUserRoutes(router);
   registerAdminRoomRoutes(router);
   registerAdminFinanceRoutes(router);
+  registerAdminRewardsRoutes(router);
   registerAdminEmailQueueRoutes(router);
   registerAdminWeeklyRewardsRoutes(router);
   registerAdminEchoRoutes(router);

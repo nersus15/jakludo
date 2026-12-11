@@ -280,7 +280,7 @@ function recordCompletedMatch(room) {
     reason: String(room.finishReason || ''),
     turns: totalTurns,
     steps: room.moveLog?.length || 0
-  });
+  }, room.rewardRules);
 
   for (const p of players) {
     // Jangan pernah membuat riwayat user atau memberikan kemenangan untuk bot

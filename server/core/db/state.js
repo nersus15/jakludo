@@ -11,8 +11,9 @@ const fs = require('fs');
 const { LOCAL_STATE_FILE } = require('./paths');
 const pool = require('./pool');
 
-// Urutan kunci di jakludo-state.json. Format file ini tidak boleh berubah.
-const DUMP_KEYS = ['users', 'userItems', 'sessions', 'leaderboard', 'rooms', 'referrals', 'itemPurchases'];
+// Urutan kunci di jakludo-state.json. Kunci lama tidak boleh berubah; kunci baru hanya boleh ditambahkan di akhir.
+// rewardRules hanya ditulis bila admin pernah mengubah aturan Coins (modules/rewards).
+const DUMP_KEYS = ['users', 'userItems', 'sessions', 'leaderboard', 'rooms', 'referrals', 'itemPurchases', 'rewardRules'];
 
 const slices = [];
 const hydrators = [];

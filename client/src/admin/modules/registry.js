@@ -81,15 +81,6 @@ export const ADMIN_MODULES = [
     ready: true
   },
   {
-    id: 'catalog',
-    path: '/admin/catalog',
-    group: 'Modul Berikutnya',
-    label: 'Katalog, Paket & Skin',
-    subtitle: 'Pengaturan kurs, paket top-up, item & skin Ludo (juga tersedia di Toko PlayGo)',
-    icon: 'layers',
-    ready: false
-  },
-  {
     id: 'security',
     path: '/admin/security',
     group: 'Modul Berikutnya',

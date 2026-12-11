@@ -10,7 +10,6 @@ const SUB_TABS = [
   { id: 'config', label: '⚙️ Kurs Konversi' },
   { id: 'packages', label: '📦 Paket Top-Up' },
   { id: 'skins', label: '🎨 Kelola Skin' },
-  { id: 'adjust', label: '💎 Penyesuaian Saldo' },
   { id: 'logs', label: '📋 Log Pembayaran' }
 ];
 
@@ -47,13 +46,6 @@ const EMPTY_SKIN = {
   skills: []
 };
 
-const EMPTY_ADJUST = {
-  userId: '',
-  amount: 10,
-  txType: 'ADMIN_ADJUSTMENT',
-  reason: ''
-};
-
 function EmptyRow({ colSpan, children }) {
   return (
     <tr>
@@ -71,7 +63,6 @@ export default function EconomyModule({ onToast }) {
   const [settingsForm, setSettingsForm] = useState(DEFAULT_SETTINGS);
   const [pkgForm, setPkgForm] = useState(EMPTY_PACKAGE);
   const [skinForm, setSkinForm] = useState(EMPTY_SKIN);
-  const [adjustForm, setAdjustForm] = useState(EMPTY_ADJUST);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -151,24 +142,6 @@ export default function EconomyModule({ onToast }) {
       await loadOverview();
     } catch (err) {
       notifyError(err, 'Gagal menyimpan Skin Ludo.');
-    }
-  };
-
-  const submitAdjust = async e => {
-    e.preventDefault();
-    try {
-      const data = await adminApi.post('/api/admin/economy/wallets/adjust', {
-        username: adjustForm.userId,
-        amount: Number(adjustForm.amount),
-        txType: adjustForm.txType,
-        reason: adjustForm.reason
-      });
-      const amount = data.transaction?.amount;
-      onToast('success', `Saldo Diamonds pemain berhasil disesuaikan (${amount > 0 ? '+' : ''}${amount} Diamonds).`);
-      setAdjustForm(prev => ({ ...prev, reason: '' }));
-      await loadOverview();
-    } catch (err) {
-      notifyError(err, 'Gagal menyesuaikan saldo Diamonds.');
     }
   };
 
@@ -523,62 +496,6 @@ export default function EconomyModule({ onToast }) {
             </div>
           </section>
         </div>
-      )}
-
-      {subTab === 'adjust' && (
-        <section className="adm-card adm-card--narrow">
-          <div className="adm-card__head">
-            <div>
-              <h3>Penyesuaian / Refund Saldo Diamonds Pemain</h3>
-            </div>
-          </div>
-          <form className="adm-form" onSubmit={submitAdjust}>
-            <div className="adm-form-grid">
-              <label className="adm-field">
-                <span className="adm-label">Username atau User ID Pemain</span>
-                <input
-                  className="adm-input"
-                  placeholder="contoh: alice"
-                  value={adjustForm.userId}
-                  onChange={e => setAdjustForm(f => ({ ...f, userId: e.target.value }))}
-                  required
-                />
-              </label>
-              <label className="adm-field">
-                <span className="adm-label">Tipe Transaksi</span>
-                <select className="adm-select" value={adjustForm.txType} onChange={e => setAdjustForm(f => ({ ...f, txType: e.target.value }))}>
-                  <option value="ADMIN_ADJUSTMENT">Penyesuaian Saldo (+ / -)</option>
-                  <option value="REFUND">Refund (+)</option>
-                </select>
-              </label>
-              <label className="adm-field">
-                <span className="adm-label">Jumlah Diamonds (+ tambah / - kurang)</span>
-                <input
-                  type="number"
-                  className="adm-input"
-                  value={adjustForm.amount}
-                  onChange={e => setAdjustForm(f => ({ ...f, amount: e.target.value }))}
-                  required
-                />
-              </label>
-              <label className="adm-field">
-                <span className="adm-label">Alasan Audit (Wajib)</span>
-                <input
-                  className="adm-input"
-                  placeholder="Alasan penyesuaian saldo"
-                  value={adjustForm.reason}
-                  onChange={e => setAdjustForm(f => ({ ...f, reason: e.target.value }))}
-                  required
-                />
-              </label>
-            </div>
-            <div className="adm-row-actions adm-row-actions--end">
-              <button type="submit" className="adm-btn adm-btn--primary">
-                Eksekusi Penyesuaian Saldo
-              </button>
-            </div>
-          </form>
-        </section>
       )}
 
       {subTab === 'logs' && (

@@ -4,6 +4,22 @@ const quizStore = require('./store');
 const { on, allowAction } = require('../../core/realtime/handlers');
 const { chatLimiter, reactionLimiter } = require('../../core/realtime/limiters');
 const { createLimiter } = require('../../core/lib/limiter');
+const invites = require('../social/invites');
+
+// Adaptor undangan Monster Quiz untuk layanan undangan lintas game (modules/social/invites.js).
+invites.registerInviteGame({
+  gameType: 'quiz',
+  linkGame: 'quiz',
+  gameName: 'Monster Quiz Battle',
+  getRoom: socket => (socket.data.quizRoom && quizEngine.quizRooms.get(socket.data.quizRoom)) || null,
+  getCode: room => room.code,
+  getGroupId: room => room.groupId || null,
+  getUserIds: room => room.players.map(p => p.userId).filter(Boolean),
+  getSeats: room => ({ used: room.players.length, max: 3 }),
+  isOpen: room => room.phase === 'lobby',
+  findSenderUserId: (room, socket) =>
+    room.players.find(p => p.socketId === socket.id || p.userId === socket.data.userId)?.userId || null
+});
 
 const quizActionLimiter = createLimiter({ windowMs: 3000, max: 12 });
 // Aksi selama bermain (jawab, siap, hint, pilih monster, dll.). Pemain normal hanya 1–3 aksi per ronde

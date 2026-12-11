@@ -2,6 +2,7 @@ import Icon from '../../../shared/components/Icon';
 import Modal from '../../../shared/components/Modal';
 import PlayerAvatar from '../../../shared/components/PlayerAvatar';
 import ChatPanel from '../../../shared/game-ui/ChatPanel';
+import { RoomInvitePanel } from '../../social';
 import { CHESS_TIME_CONTROLS } from '../hooks/useChessMaster';
 import { sound } from '../../../shared/audio/sound';
 import { CHESS_QUICK_CHATS, REACTIONS } from '../utils';
@@ -14,6 +15,7 @@ export default function ChessRoomLobbyScreen({
   error,
   notice,
   currentUser,
+  social,
   myRating,
   myUserId,
   shareFeedback,
@@ -67,6 +69,22 @@ export default function ChessRoomLobbyScreen({
             </button>
           </div>
         </div>
+
+        {social && (
+          <div className="cm-room-config-card">
+            <h3>Undang Teman</h3>
+            <RoomInvitePanel
+              social={social}
+              game="chess"
+              roomCode={room.code}
+              myUserId={currentUser?.id || null}
+              groupId={room.groupId || null}
+              memberUserIds={(room.players || []).map(p => p.userId)}
+              seatsUsed={room.players?.length || 0}
+              seatsMax={2}
+            />
+          </div>
+        )}
 
         {/* Pengaturan Room (Host) */}
         <div className="cm-room-config-card">

@@ -9,6 +9,7 @@ import ChatPanel from '../../../shared/game-ui/ChatPanel';
 import { DEFAULT_LADDERS, DEFAULT_SNAKES } from '../hooks/useSnakesLadders';
 import snakesLogo from '../../../assets/snakes-ladders-logo.webp';
 import { sound } from '../../../shared/audio/sound';
+import { RoomInvitePanel } from '../../social';
 import { copyOrShareRoom } from '../../../shared/utils/shareRoom';
 
 const REACTIONS = ['🎲', '🔥', '👏', '😂', '😭', '👑'];
@@ -406,6 +407,7 @@ function SnakesPlayerBadge({ player, isCurrentTurn, isMe, animatedPos, turnClock
 export default function SnakesLaddersScreen({
   snakes,
   currentUser,
+  social,
   onBackToMenu,
   onOpenAuth,
   onOpenLeaderboard,
@@ -539,6 +541,22 @@ export default function SnakesLaddersScreen({
               ))}
             </div>
           </div>
+
+          {social && (
+            <div className="snk-waiting-players">
+              <h3>Undang Teman</h3>
+              <RoomInvitePanel
+                social={social}
+                game="snakes"
+                roomCode={room.code}
+                myUserId={currentUser?.id || null}
+                groupId={room.groupId || null}
+                memberUserIds={room.players.map(p => p.userId)}
+                seatsUsed={room.players.length}
+                seatsMax={room.maxPlayers || 2}
+              />
+            </div>
+          )}
 
           <div className="turn-panel__toolbar" style={{ marginTop: 'var(--space-2)' }}>
             <div className="reaction-row" role="group" aria-label="Kirim reaksi">

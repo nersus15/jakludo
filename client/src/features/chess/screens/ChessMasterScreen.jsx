@@ -18,6 +18,7 @@ const ChessGameReview = lazy(() => import('../components/chess/ChessGameReview')
 export default function ChessMasterScreen({
   chess,
   currentUser,
+  social,
   onBackToMenu,
   onOpenAuth,
   onOpenShop,
@@ -199,6 +200,7 @@ export default function ChessMasterScreen({
         error: error,
         notice: notice,
         currentUser: currentUser,
+        social: social,
         myRating: myRating,
         myUserId: myUserId,
         shareFeedback: shareFeedback,

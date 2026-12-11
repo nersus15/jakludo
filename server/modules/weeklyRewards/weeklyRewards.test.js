@@ -811,3 +811,28 @@ test('23. Seeder kampanye 2–9 Desember 2026, endpoint Email Blast Admin CMS, d
   assert.ok(dryAfterUnsub.data.skippedOptOut >= 1);
   assert.equal(dryAfterUnsub.data.eligibleCount, dryRes.data.eligibleCount - 1);
 });
+
+test('klaim streak yang hadiah Coins-nya gagal ditulis tidak mencatat hari streak, jadi bisa diklaim ulang', async t => {
+  resetStores();
+  const { user: admin } = await createTestUser('sf_admin', { admin: true });
+  const { user: player } = await createTestUser('sf_player');
+  const c = wrStore.getCampaignById('camp_weekly_default');
+  const nextCfg = JSON.parse(JSON.stringify(c.draftConfig));
+  nextCfg.weeklyStreak.days[0] = { ...nextCfg.weeklyStreak.days[0], rewardType: 'coins', quantity: 7, includesDailySpin: false };
+  await wrStore.updateCampaignDraft(c.id, { draftConfig: nextCfg }, admin);
+  await wrStore.publishCampaign(c.id, { notes: 'Hari 1 jadi Coins' }, admin);
+  await wrStore.updateGlobalSettings({ enabled: true, weeklyStreakEnabled: true }, admin);
+
+  const nowMs = Date.parse('2026-11-30T12:00:00+07:00');
+  const award = t.mock.method(leaderboardApi(), 'awardUserPoints', async () => {
+    throw new Error('DB mati');
+  });
+  await assert.rejects(() => wrStore.claimWeeklyStreakDay({ userId: player.id, nowMs }), /DB mati/);
+  assert.equal(wrStore.getPlayerStatus(player.id, { nowMs }).weeklyStreak.completedCount, 0, 'hari streak tidak tercatat');
+
+  award.mock.restore();
+  const pointsBefore = leaderboardApi().getUserPoints(player.id);
+  const res = await wrStore.claimWeeklyStreakDay({ userId: player.id, nowMs });
+  assert.equal(res.status.weeklyStreak.completedCount, 1);
+  assert.equal(leaderboardApi().getUserPoints(player.id), pointsBefore + 7);
+});

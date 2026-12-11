@@ -1538,7 +1538,21 @@ async function grantResolvedReward({
   return claimRow;
 }
 
-async function advanceWeeklyStreak({ user, campaign, config, cycle, progress, nowMs }) {
+// Progres streak diubah sebelum hadiah ditulis. Bila penulisan hadiah gagal, progres dikembalikan ke kondisi semula
+// supaya hari streak tidak tercatat tanpa hadiah dan pemain bisa klaim ulang.
+async function advanceWeeklyStreak(args) {
+  const { progress } = args;
+  const before = structuredClone(progress);
+  try {
+    return await advanceWeeklyStreakUnsafe(args);
+  } catch (err) {
+    for (const key of Object.keys(progress)) if (!(key in before)) delete progress[key];
+    Object.assign(progress, before);
+    throw err;
+  }
+}
+
+async function advanceWeeklyStreakUnsafe({ user, campaign, config, cycle, progress, nowMs }) {
   const claimedClaims = [];
   if (!state.settings.weeklyStreakEnabled) return claimedClaims;
   if (progress.lastStreakDate === cycle.dateKey) return claimedClaims;

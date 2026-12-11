@@ -73,3 +73,24 @@ test('bonus harian 5 poin hanya sekali per hari (WIB) dan tidak untuk pemain OUT
   const nextDay = leaderboardApi().recordMatchResult({ winnerPlayerId: 'a', players, now: day1 + 7.5 * 3600 * 1000 });
   assert.equal(nextDay.a.dailyBonus, 5);
 });
+
+test('deductUserPoints: saldo kurang ditolak; tulisan DB gagal melempar error dan saldo memori tetap', async () => {
+  const lb = leaderboardApi();
+  const u = await register('pemain_kurang');
+  const before = lb.getUserPoints(u.user.id);
+  assert.equal(await lb.deductUserPoints(u.user.id, before + 1), null);
+  assert.equal(lb.getUserPoints(u.user.id), before);
+
+  // Pool pengganti yang selalu gagal menulis: memori tidak boleh berkurang, error harus sampai ke pemanggil.
+  const coreDb = require('../../core/db');
+  coreDb.attachPool({ query: async () => { throw new Error('gagal tulis (uji)'); } });
+  try {
+    await assert.rejects(lb.deductUserPoints(u.user.id, 5), /gagal tulis \(uji\)/);
+  } finally {
+    coreDb.attachPool(null);
+  }
+  assert.equal(lb.getUserPoints(u.user.id), before);
+
+  assert.deepEqual(await lb.deductUserPoints(u.user.id, 5), { previous: before, current: before - 5 });
+  assert.equal(lb.getUserPoints(u.user.id), before - 5);
+});

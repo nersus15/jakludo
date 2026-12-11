@@ -148,20 +148,29 @@ function adjustUserPointsInState(userId, delta) {
   return next;
 }
 
-function deductUserPoints(userId, amount) {
+// Write-through: database ditulis dan di-await dulu, memori berubah hanya jika tulisan berhasil.
+// Error database diteruskan ke pemanggil (tidak lewat execPg yang mencatat lalu menelan error).
+// Return null bila saldo tidak cukup (di memori atau di database); selain itu { previous, current }.
+async function deductUserPoints(userId, amount) {
   const amt = Math.floor(Number(amount) || 0);
   if (!userId || amt <= 0) return null;
   const user = findUser(userId);
   if (!user) return null;
   const entry = ensureLeaderboardEntry(user);
-  if (Number(entry.points || 0) < amt) return null;
   const previous = Number(entry.points || 0);
-  entry.points = previous - amt;
+  if (previous < amt) return null;
+
+  const pool = getPool();
+  if (pool) {
+    const res = await pool.query(
+      'UPDATE leaderboard SET points = points - $1 WHERE user_id = $2 AND points >= $1',
+      [amt, userId]
+    );
+    if (res.rowCount === 0) return null;
+  }
+  // Dihitung dari nilai saat ini (bukan previous), karena memori bisa berubah selama await.
+  entry.points = Number(entry.points || 0) - amt;
   persistLocalFallback();
-  execPg(
-    'UPDATE leaderboard SET points = points - $1 WHERE user_id = $2 AND points >= $1',
-    [amt, userId]
-  );
   return { previous, current: entry.points };
 }
 

@@ -23,14 +23,6 @@
   padding: var(--space-3);
 }
 
-.shop-page .tx-table-wrap {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
 .shop-page .topup-va-display,
 .shop-page .topup-qr-container {
   width: 100%;

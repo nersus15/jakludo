@@ -295,8 +295,7 @@
   .feature-page.groups-modal--chat .group-detail,
   .feature-page.friends-modal--chat .group-detail,
   .feature-page.groups-modal--chat .group-chat,
-  .feature-page.friends-modal--chat .group-chat,
-  .feature-page.friends-modal--chat .dm-chat {
+  .feature-page.friends-modal--chat .group-chat {
     flex: 1;
     min-height: 0;
     display: flex;
@@ -327,13 +326,6 @@
   background: var(--surface);
   border: 2px solid var(--ink-line);
   border-radius: var(--radius-md);
-}
-
-.shop-item__title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 @keyframes fade-in {

@@ -498,10 +498,6 @@
   border-left: 4px solid var(--brand);
 }
 
-.snk-match-banner--bot {
-  border-left-color: #3b82f6;
-}
-
 .snk-match-banner--human {
   border-left-color: #22c55e;
 }
@@ -596,17 +592,6 @@
   flex-shrink: 0;
 }
 
-.snk-bot-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  background: rgba(59, 130, 246, 0.15);
-  color: #2563eb;
-  border: 2px solid rgba(59, 130, 246, 0.35);
-}
-
 .snk-color-dot {
   width: 11px;
   height: 11px;
@@ -654,11 +639,6 @@
 .snk-mini-badge--me {
   background: var(--brand-soft);
   color: var(--brand-text);
-}
-
-.snk-mini-badge--bot {
-  background: rgba(59, 130, 246, 0.16);
-  color: #2563eb;
 }
 
 .snk-player-card__sub {
@@ -1079,14 +1059,6 @@
 }
 
 /* Percepat putaran visual Dice3D khusus di Ular Tangga agar terasa instan & responsif */
-.snk-dice-console__cube .dice-3d.is-rolling {
-  animation-duration: 0.2s !important;
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
-}
-
-.snk-dice-console__cube .dice-3d {
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
 
 .snk-dice-console__info {
   flex: 1;

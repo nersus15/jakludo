@@ -109,26 +109,6 @@
   color: var(--echo-muted);
 }
 
-.echo-wallet-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: #FFF2DC;
-  border: 1px solid #F6D8A8;
-  color: #78350F;
-  border-radius: 999px;
-  padding: 6px 11px;
-  font-weight: 700;
-  font-size: 0.84rem;
-  cursor: pointer;
-}
-
-.echo-wallet-pill.is-diamonds {
-  background: #EEF6FF;
-  border-color: #BFDBFE;
-  color: #1E40AF;
-}
-
 .echo-icon-toggle {
   width: 34px;
   height: 34px;
@@ -648,10 +628,6 @@
   .echo-brand strong {
     font-size: 1rem;
   }
-  .echo-wallet-pill {
-    padding: 4px 8px;
-    font-size: 0.76rem;
-  }
   .echo-icon-toggle {
     width: 30px;
     height: 30px;
@@ -763,26 +739,6 @@
 }
 
 /* Home View */
-.echo-home-grid {
-  display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  gap: 16px;
-  align-items: start;
-}
-
-@media (max-width: 900px) {
-  .echo-home-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.echo-stage-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-}
 
 .echo-companion-name {
   margin: 0;
@@ -1421,53 +1377,6 @@
   color: var(--echo-muted);
 }
 
-.echo-side-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.echo-action-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
-}
-
-.echo-action-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 11px 13px;
-  border-radius: 14px;
-  border: 1.5px solid var(--echo-border);
-  background: #FFFDF9;
-  color: var(--echo-text);
-  cursor: pointer;
-  text-align: left;
-}
-
-.echo-action-btn.is-accent {
-  background: #F5F3FF;
-  border-color: #DDD6FE;
-}
-
-.echo-action-btn--wide {
-  grid-column: 1 / -1;
-  background: #FFF3E8;
-  border-color: #FED7AA;
-}
-
-.echo-action-btn span {
-  font-size: 0.77rem;
-  color: var(--echo-muted);
-}
-
-.echo-action-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
 .echo-exp-mini,
 .echo-rewards-teaser {
   display: flex;
@@ -1477,37 +1386,6 @@
 }
 
 /* Mini-Game */
-.echo-minigame-stats {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-
-.echo-minigame-arena {
-  position: relative;
-  height: 210px;
-  border-radius: 16px;
-  background: #F5F3FF;
-  border: 1.5px dashed var(--echo-lavender);
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.echo-sparkle-target {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: 2px solid #292638;
-  background: #FDE68A;
-  color: #292638;
-  font-size: 1.4rem;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(41, 38, 56, 0.15);
-}
 
 /* Gifts & Rewards Modal Lists */
 .echo-gift-list,
@@ -2260,12 +2138,6 @@
   animation: echoSparkleTwinkle 1.3s ease-in-out infinite;
 }
 
-.echo-eyes-blink {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: echoBlink 4.6s ease-in-out infinite;
-}
-
 .echo-ear-left {
   transform-box: fill-box;
   transform-origin: bottom right;
@@ -2507,24 +2379,6 @@
   border-radius: 12px;
   background: #fff;
   border-color: #DDD6FE;
-}
-
-.echo-race-friends__list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 8px;
-  max-height: 170px;
-  overflow-y: auto;
-}
-
-.echo-race-friend-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 0.88rem;
-  font-weight: 600;
 }
 
 .echo-race-lobby__actions {
@@ -2834,7 +2688,6 @@
   .echo-blush-live,
   .echo-mouth-live,
   .echo-sparkle-twinkle,
-  .echo-eyes-blink,
   .echo-ear-left,
   .echo-ear-right,
   .echo-lumi-orb,

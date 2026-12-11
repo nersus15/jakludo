@@ -1012,6 +1012,12 @@ function getPlayerMatches(userId, limit = 20) {
   return list.slice(0, max);
 }
 
+// Status match di penyimpanan (null bila match tidak dimuat). Dipakai pemulihan room: finalisasi hanya jalan bila
+// match ada di sini, jadi snapshot yang match-nya tidak ada tidak boleh dipulihkan.
+function getStoredMatchStatus(matchId) {
+  return state.matches.get(matchId)?.status ?? null;
+}
+
 function getMatchDetail(matchId, viewerUserId = null) {
   const m = state.matches.get(matchId);
   if (!m) return null;
@@ -1055,6 +1061,7 @@ module.exports = {
   recordMove,
   finalizeMatchRecord,
   cancelMatchRecord,
+  getStoredMatchStatus,
   getPlayerMatches,
   getMatchDetail,
   getPlayerRatingHistory,

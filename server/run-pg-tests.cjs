@@ -21,7 +21,8 @@ const READY_TIMEOUT_MS = 60_000;
 const TEST_FILES = [
   path.join(__dirname, 'db.pg.test.js'),
   path.join(__dirname, 'social', 'chat.test.js'),
-  path.join(__dirname, 'snakes', 'snakes.restart.test.js')
+  path.join(__dirname, 'snakes', 'snakes.restart.test.js'),
+  path.join(__dirname, 'chess', 'chess.restart.test.js')
 ];
 
 const containerName = NAME_PREFIX + crypto.randomBytes(6).toString('hex');

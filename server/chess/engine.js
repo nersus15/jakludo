@@ -16,6 +16,7 @@ const {
 const { chooseBotMoveAsync } = require('./botPool');
 const events = require('../core/events');
 const roomCodes = require('../core/rooms/registry');
+const roomRestore = require('../core/rooms/restore');
 
 const DISCONNECT_GRACE_MS = Number(process.env.CHESS_DISCONNECT_GRACE_MS || 60_000);
 const LOBBY_EXPIRE_MS = Number(process.env.CHESS_LOBBY_EXPIRE_MS || 5 * 60 * 1000);
@@ -324,7 +325,10 @@ function closeRoom(room, reason = 'Room ditutup.') {
     roomsByMatchId.delete(room.match.id);
   }
   // Kode hanya dilepas bila room ini masih pemegangnya; objek room lama tidak boleh melepas kode room baru
-  if (chessRooms.get(room.code) === room) roomCodes.release(room.code);
+  if (chessRooms.get(room.code) === room) {
+    roomCodes.release(room.code);
+    roomRestore.deleteRoomSnapshot(room.code);
+  }
   chessRooms.delete(room.code);
 }
 
@@ -430,6 +434,7 @@ function startMatchInRoom(room, { matchType = 'quick', swapColors = false, custo
 
   roomsByMatchId.set(matchId, room);
   startRoomClockTimer(room);
+  saveSnapshot(room);
 
   const startedPayload = {
     roomCode: room.code,
@@ -555,6 +560,7 @@ function completeMatch(room, { result, winnerUserId = null, terminationReason = 
     serverNow: Date.now()
   };
   m.completedPayload = completedPayload;
+  saveSnapshot(room);
 
   emitToRoom(room, 'MatchCompleted', completedPayload);
   emitRoomState(room);
@@ -1031,6 +1037,7 @@ function createRoom(socket, payload = {}) {
   chessRooms.set(code, room);
   userActiveRoom.set(user.id, code);
   scheduleLobbyExpiration(room);
+  saveSnapshot(room);
 
   if (socket) socket.join(socketRoomName(code));
 
@@ -1119,6 +1126,7 @@ function joinRoom(socket, payload = {}) {
 
   userActiveRoom.set(user.id, room.code);
   scheduleLobbyExpiration(room);
+  saveSnapshot(room);
 
   if (socket) socket.join(socketRoomName(room.code));
 
@@ -1171,6 +1179,7 @@ function configureRoom(socket, payload = {}) {
     }
   }
 
+  saveSnapshot(room);
   emitRoomState(room);
   return { ok: true, room: serializeRoomForUser(room, user.id) };
 }
@@ -1192,6 +1201,7 @@ function setPlayerReady(socket, payload = {}) {
   if (room.players.length === 2 && room.players.every(p => p.ready)) {
     startMatchInRoom(room, { matchType: 'private' });
   } else {
+    saveSnapshot(room);
     emitRoomState(room);
   }
 
@@ -1398,6 +1408,7 @@ function executeMoveForPlayer(room, player, payload = {}) {
   m.lastMoveAt = now;
   m.moveVersion = nextMoveVersion;
   m.moves.push(recordedMove);
+  saveSnapshot(room);
 
   const inCheck = m.chess.inCheck();
 
@@ -1556,6 +1567,7 @@ function offerDraw(socket, payload = {}) {
     offeredAt: now,
     expiresAt: now + DRAW_OFFER_EXPIRE_MS
   };
+  saveSnapshot(room);
 
   emitToRoom(room, 'DrawOffered', {
     roomCode: room.code,
@@ -1572,42 +1584,46 @@ function offerDraw(socket, payload = {}) {
 
   // Jika lawan adalah Bot, Bot merespons tawaran remis secara otomatis
   const opponent = room.players.find(p => p.userId !== user.id);
-  if (opponent && opponent.isBot) {
-    if (room.botDrawTimer) clearTimeout(room.botDrawTimer);
-    room.botDrawTimer = setTimeout(() => {
-      room.botDrawTimer = null;
-      if (!room.match || room.match.status !== 'active' || !room.match.drawOffer) return;
-      const whiteScore = evaluateBoard(room.match.chess);
-      const botScore = opponent.color === 'w' ? whiteScore : -whiteScore;
-      // Bot menerima remis bila tertinggal cukup jauh atau langkah sudah panjang & seimbang
-      if (botScore <= -250 || (room.match.moves.length >= 50 && Math.abs(botScore) <= 100)) {
-        const clocks = computeLiveClocks(room, Date.now());
-        room.match.whiteRemainingTimeMs = clocks.whiteRemainingTimeMs;
-        room.match.blackRemainingTimeMs = clocks.blackRemainingTimeMs;
-        emitToRoom(room, 'DrawAccepted', {
-          roomCode: room.code,
-          matchId: room.match.id,
-          acceptedByUserId: opponent.userId
-        });
-        completeMatch(room, {
-          result: '1/2-1/2',
-          winnerUserId: null,
-          terminationReason: 'draw_agreement'
-        });
-      } else {
-        room.match.drawOffer = null;
-        emitToRoom(room, 'DrawDeclined', {
-          roomCode: room.code,
-          matchId: room.match.id,
-          declinedByUserId: opponent.userId
-        });
-        emitRoomState(room);
-      }
-    }, 350);
-    if (room.botDrawTimer.unref) room.botDrawTimer.unref();
-  }
+  if (opponent && opponent.isBot) scheduleBotDrawDecision(room, opponent);
 
   return { ok: true, drawOffer: m.drawOffer };
+}
+
+// Keputusan Bot atas tawaran remis dari lawan manusia. Dipakai saat tawaran dibuat dan saat pemulihan.
+function scheduleBotDrawDecision(room, opponent) {
+  if (room.botDrawTimer) clearTimeout(room.botDrawTimer);
+  room.botDrawTimer = setTimeout(() => {
+    room.botDrawTimer = null;
+    if (!room.match || room.match.status !== 'active' || !room.match.drawOffer) return;
+    const whiteScore = evaluateBoard(room.match.chess);
+    const botScore = opponent.color === 'w' ? whiteScore : -whiteScore;
+    // Bot menerima remis bila tertinggal cukup jauh atau langkah sudah panjang & seimbang
+    if (botScore <= -250 || (room.match.moves.length >= 50 && Math.abs(botScore) <= 100)) {
+      const clocks = computeLiveClocks(room, Date.now());
+      room.match.whiteRemainingTimeMs = clocks.whiteRemainingTimeMs;
+      room.match.blackRemainingTimeMs = clocks.blackRemainingTimeMs;
+      emitToRoom(room, 'DrawAccepted', {
+        roomCode: room.code,
+        matchId: room.match.id,
+        acceptedByUserId: opponent.userId
+      });
+      completeMatch(room, {
+        result: '1/2-1/2',
+        winnerUserId: null,
+        terminationReason: 'draw_agreement'
+      });
+    } else {
+      room.match.drawOffer = null;
+      saveSnapshot(room);
+      emitToRoom(room, 'DrawDeclined', {
+        roomCode: room.code,
+        matchId: room.match.id,
+        declinedByUserId: opponent.userId
+      });
+      emitRoomState(room);
+    }
+  }, 350);
+  if (room.botDrawTimer.unref) room.botDrawTimer.unref();
 }
 
 function acceptDraw(socket, payload = {}) {
@@ -1666,6 +1682,7 @@ function declineDraw(socket, payload = {}) {
   }
 
   m.drawOffer = null;
+  saveSnapshot(room);
   emitToRoom(room, 'DrawDeclined', {
     roomCode: room.code,
     matchId: m.id,
@@ -1769,6 +1786,7 @@ function requestRematch(socket, payload = {}) {
     };
   }
 
+  saveSnapshot(room);
   emitRoomState(room);
   return {
     ok: true,
@@ -1811,6 +1829,7 @@ function leaveRoom(socket, payload = {}) {
     if (room.hostUserId === user.id) {
       room.hostUserId = room.players[0].userId;
     }
+    saveSnapshot(room);
     emitRoomState(room);
   }
 
@@ -1866,6 +1885,12 @@ function handleDisconnect(socket) {
   });
   emitRoomState(room);
 
+  armDisconnectTimer(room, player);
+}
+
+// Masa tenggang pemain yang terputus. Dipakai saat koneksi putus dan saat pemulihan dari snapshot.
+function armDisconnectTimer(room, player) {
+  const userId = player.userId;
   if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
   player.disconnectTimer = setTimeout(() => {
     if (player.connected) return;
@@ -1885,6 +1910,7 @@ function handleDisconnect(socket) {
         closeRoom(room, 'Pemain terputus dari lobi.');
       } else {
         if (room.hostUserId === userId) room.hostUserId = room.players[0].userId;
+        saveSnapshot(room);
         emitRoomState(room);
       }
     } else if (!room.players.some(p => p.connected)) {
@@ -2012,14 +2038,20 @@ function stopAllTimers() {
   }
 }
 
+// Shutdown tidak menutup room seperti closeRoom: snapshot ditulis ulang (sisa jam terkini) lalu dibiarkan, dan
+// rekaman match tidak dibatalkan, supaya proses berikutnya bisa melanjutkan pertandingan (lihat restoreRoomSnapshot).
 function closeAllRoomsForShutdown() {
   for (const t of matchmakingTimers.values()) {
     clearTimeout(t);
   }
   matchmakingTimers.clear();
   for (const room of Array.from(chessRooms.values())) {
-    closeRoom(room, 'Server sedang dimuat ulang.');
+    saveSnapshot(room);
+    clearRoomTimers(room);
+    roomCodes.release(room.code);
   }
+  chessRooms.clear();
+  roomsByMatchId.clear();
   matchmakingQueue.clear();
   userActiveRoom.clear();
 }
@@ -2043,7 +2075,152 @@ function getRoom(code) {
   return chessRooms.get(code);
 }
 
+// ==========================================
+// PEMULIHAN DARI SNAPSHOT (core/rooms/restore.js)
+// Room lobi, pertandingan berjalan, dan pertandingan selesai dipulihkan setelah server restart. Pemain manusia
+// ditandai terputus dan tersambung ulang lewat chess:room:join (jalur reconnect yang sudah ada).
+// Jam dijeda selama server mati: snapshot menyimpan sisa waktu kedua pemain, dan saat pulih jam pemain yang
+// sedang jalan dihitung dari waktu pemulihan. Antrean matchmaking tidak dipulihkan (hilang saat restart).
+// ==========================================
+
+function saveSnapshot(room) {
+  // Room yang sudah tidak terdaftar (sudah ditutup) tidak boleh menulis snapshot lagi: snapshot itu akan
+  // menghidupkan kembali room yang sudah ditutup.
+  if (!room || chessRooms.get(room.code) !== room) return;
+  roomRestore.saveRoomSnapshot('chess', room);
+}
+
+function serializeMatchSnapshot(room, now) {
+  const m = room.match;
+  const rest = { ...m };
+  // chess.js tidak bisa disimpan sebagai JSON; posisi dibangun ulang dari riwayat langkah saat pulih
+  delete rest.chess;
+  const clocks = computeLiveClocks(room, now);
+  return {
+    ...rest,
+    rematchRequests: Array.from(m.rematchRequests || []),
+    whiteRemainingTimeMs: clocks.whiteRemainingTimeMs,
+    blackRemainingTimeMs: clocks.blackRemainingTimeMs
+  };
+}
+
+// Timer tidak ikut disimpan. Jam disimpan sebagai sisa waktu saat ini (sudah dikurangi waktu berjalan).
+// Hasilnya disalin lewat JSON agar cache snapshot tidak ikut berubah saat array room (riwayat, chat) berubah.
+function serializeRoomSnapshot(room) {
+  const now = Date.now();
+  return JSON.parse(
+    JSON.stringify({
+      id: room.id,
+      code: room.code,
+      groupId: room.groupId || null,
+      hostUserId: room.hostUserId,
+      source: room.source,
+      phase: room.phase,
+      timeControl: room.timeControl,
+      colorPreference: room.colorPreference || 'random',
+      preferredSide: room.preferredSide,
+      createdAt: room.createdAt,
+      chats: Array.isArray(room.chats) ? room.chats : [],
+      players: room.players.map(({ disconnectTimer, ...p }) => p),
+      match: room.match ? serializeMatchSnapshot(room, now) : null
+    })
+  );
+}
+
+function restoreSnapshotPlayer(p, now) {
+  const restored = { ...p, disconnectTimer: null };
+  if (p.isBot) return restored;
+  // Socket sudah tidak ada: pemain manusia dianggap terputus sampai tersambung ulang atau masa tenggang habis
+  restored.connected = false;
+  restored.disconnectedAt = now;
+  restored.graceEndsAt = now + DISCONNECT_GRACE_MS;
+  return restored;
+}
+
+// Bangun ulang match dari snapshot. Posisi dihitung ulang dengan memutar ulang riwayat langkah (bukan dari FEN
+// saja, karena pengulangan posisi bergantung pada riwayat). Mengembalikan null bila data tidak konsisten.
+function restoreMatchSnapshot(data, now) {
+  if (!data || !data.id || !data.initialFen || !data.currentFen || !Array.isArray(data.moves)) return null;
+  // Finalisasi hadiah dan match:finished hanya jalan bila match ada di penyimpanan dengan status yang sama.
+  // Snapshot yang tertinggal di belakang penyimpanan (mis. mati di antara finalisasi dan snapshot) ditolak.
+  if (chessStore.getStoredMatchStatus(data.id) !== data.status) return null;
+
+  const chess = new Chess(data.initialFen);
+  for (const mv of data.moves) {
+    const applied = chess.move({ from: mv.from, to: mv.to, promotion: mv.promotion || undefined });
+    if (!applied) return null;
+  }
+  if (chess.fen() !== data.currentFen) return null;
+
+  const rest = { ...data };
+  delete rest.rematchRequests;
+  const drawOffer = data.drawOffer && data.drawOffer.expiresAt > now ? data.drawOffer : null;
+  return {
+    ...rest,
+    chess,
+    rematchRequests: new Set(Array.isArray(data.rematchRequests) ? data.rematchRequests : []),
+    drawOffer,
+    // Jam pemain yang sedang jalan dihitung ulang dari waktu pemulihan; waktu server mati tidak dihitung
+    lastMoveAt: data.status === 'active' && data.lastMoveAt ? now : data.lastMoveAt
+  };
+}
+
+function restoreRoomSnapshot({ code, state }) {
+  if (!state || !state.id || !Array.isArray(state.players) || state.players.length === 0) return null;
+  const now = Date.now();
+  const match = state.match ? restoreMatchSnapshot(state.match, now) : null;
+  if (state.match && !match) return null;
+  if (!match && state.phase !== 'lobby') return null;
+
+  const room = {
+    ...state,
+    code,
+    chats: Array.isArray(state.chats) ? state.chats : [],
+    players: state.players.map(p => restoreSnapshotPlayer(p, now)),
+    match,
+    clockTimer: null,
+    lobbyExpireTimer: null,
+    botMoveTimer: null,
+    botDrawTimer: null
+  };
+
+  chessRooms.set(code, room);
+  if (match) roomsByMatchId.set(match.id, room);
+  for (const p of room.players) {
+    if (!p.isBot) userActiveRoom.set(p.userId, code);
+  }
+  return room;
+}
+
+// Pasang ulang timer: kedaluwarsa lobi untuk lobi, jam dan giliran bot untuk pertandingan berjalan (bot
+// diminta berpikir ulang lewat worker), dan masa tenggang untuk setiap pemain manusia yang belum tersambung ulang.
+function resumeRestoredRoom(room) {
+  if (room.phase === 'lobby') scheduleLobbyExpiration(room);
+  const m = room.match;
+  if (m && m.status === 'active') {
+    startRoomClockTimer(room);
+    scheduleBotMoveIfNeeded(room);
+    if (m.drawOffer) {
+      const opponent = room.players.find(p => p.userId !== m.drawOffer.fromUserId);
+      if (opponent && opponent.isBot) scheduleBotDrawDecision(room, opponent);
+    }
+  }
+  for (const p of room.players) {
+    if (!p.isBot && !p.connected) armDisconnectTimer(room, p);
+  }
+}
+
+roomRestore.registerRoomGame({
+  game: 'chess',
+  serialize: serializeRoomSnapshot,
+  restore: restoreRoomSnapshot,
+  resume: resumeRestoredRoom
+});
+
 module.exports = {
+  serializeRoomSnapshot,
+  restoreRoomSnapshot,
+  resumeRestoredRoom,
   listRooms,
   getRoom,
   chessRooms,

@@ -28,6 +28,7 @@ const { createApp, parseCorsOrigin, attachErrorHandler, mountStaticRoutes } = re
 const { registerSeoRoutes, registerSsrRoutes } = require('./core/http/seo');
 const { createIo } = require('./core/realtime/io');
 const metrics = require('./core/metrics');
+const roomRestore = require('./core/rooms/restore');
 
 // Klien dilayani dari origin yang sama (Vite dev memakai proxy). CORS hanya dibuka bila diminta.
 const corsOrigin = parseCorsOrigin(process.env.CORS_ORIGIN);
@@ -108,8 +109,8 @@ const PORT = process.env.PORT || 5172;
 if (require.main === module) {
   bootstrap.init()
     .then(async () => {
-      // Harus sebelum server.listen: kode room dari snapshot diklaim di registry sebelum room baru boleh dibuat
-      ludo.restoreRooms({ onResume: ludo.triggerTurn });
+      // Harus sebelum server.listen: semua game dipulihkan dan kode snapshot diklaim di registry sebelum room baru boleh dibuat
+      roomRestore.restoreAllRooms();
       await socialEmailBackfill.backfillPendingFriendRequests({ triggeredBy: 'startup' }).catch(err => {
         console.error('[EMAIL BACKFILL]', err);
       });
@@ -125,7 +126,7 @@ if (require.main === module) {
       process.exit(1);
     });
 } else {
-  ludo.restoreRooms({ onResume: ludo.triggerTurn });
+  roomRestore.restoreAllRooms();
   emailQueue.startWorker();
 }
 

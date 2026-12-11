@@ -1,5 +1,5 @@
 // State room di memori: broadcast ke klien, snapshot ke SQLite, dan siklus hidup room.
-const roomSnapshot = require('../../core/rooms/snapshot');
+const roomRestore = require('../../core/rooms/restore');
 const roomCodes = require('../../core/rooms/registry');
 const inventory = require('./inventory');
 const { publicSkinSkills, isSkinInvisibleActive, isPlayerInvisibleTo, migrateLegacyPlayerSkills, isSkinRadarActive } = require('./skinSkills');
@@ -246,8 +246,8 @@ function flushRooms() {
   for (const code of dirtyRooms) {
     const room = rooms.get(code);
     try {
-      if (room) roomSnapshot.saveRoom(code, snapshotRoom(room));
-      else roomSnapshot.deleteRoom(code);
+      if (room) roomRestore.saveRoomSnapshot('ludo', room);
+      else roomRestore.deleteRoomSnapshot(code);
     } catch (err) {
       console.error(`[room ${code}] gagal menyimpan snapshot`, err);
     }
@@ -265,65 +265,67 @@ function markRoomDirty(room) {
   queueRoomSave(room.code);
 }
 
-// Pulihkan room dari snapshot terakhir. Semua socket lama sudah tidak ada, jadi pemain manusia
+// Bangun room dari snapshot terakhir dan pasang ke Map. Semua socket lama sudah tidak ada, jadi pemain manusia
 // ditandai terputus dan tinggal tersambung ulang (lewat token / sessionId) ke kursinya.
-// onResume(room) dipanggil untuk permainan yang masih berjalan agar giliran dilanjutkan.
-function restoreRooms({ onResume }) {
+// Kode sudah diklaim oleh kerangka core/rooms/restore.js sebelum fungsi ini dipanggil.
+function restoreRoom({ code, state }) {
   const now = Date.now();
-  for (const { code, state } of roomSnapshot.loadRooms()) {
-    const room = {
-      ...state,
-      lobbyRemovals: new Map(),
-      botTimeout: null,
-      rollTimer: null,
-      passTimer: null,
-      moveTimer: null,
-      turnTimer: null,
-      matchmakingTimer: null,
-      cleanupTimer: null
-    };
-    room.matchmaking = null;
-    const activeTurnId = room.started ? room.players[room.turn]?.id : null;
-    for (const p of room.players) {
-      inventory.normalizeLegacy(p);
-      migrateLegacyPlayerSkills(p);
-      if (!p.isBot) {
-        p.connected = false;
-        p.disconnectedAt = now;
-      }
-    }
-    sortPlayersByColorOrder(room.players);
-    if (activeTurnId) {
-      const idx = room.players.findIndex(p => p.id === activeTurnId);
-      if (idx !== -1) room.turn = idx;
-    }
-    delete room.lastShieldProtect;
-    delete room.lastForceReturnReady;
-    delete room.lastForceReturnUse;
-    // Animasi/kocokan yang terpotong restart: langkah bidak sudah tercatat, giliran dilanjutkan
-    room.rolling = false;
-    if (room.animatingMove) {
-      room.animatingMove = null;
-      room.dice = null;
-    }
-    // Kode snapshot harus diklaim sebelum room baru boleh dibuat (restoreRooms dipanggil sebelum server listen)
-    if (!roomCodes.claim(code, 'ludo')) {
-      console.error(`[room ${code}] kode sudah dipakai game lain, snapshot dilewati`);
-      continue;
-    }
-    rooms.set(code, room);
-    addHistory(room, '🔄 Server dimulai ulang. Menunggu pemain tersambung kembali...');
-
-    if (!room.started) {
-      for (const p of room.players) if (!p.isBot) holdLobbySeat(room, p);
-      scheduleCleanup(room);
-    } else if (room.winner) {
-      scheduleCleanup(room);
-    } else {
-      onResume(room);
+  const room = {
+    ...state,
+    lobbyRemovals: new Map(),
+    botTimeout: null,
+    rollTimer: null,
+    passTimer: null,
+    moveTimer: null,
+    turnTimer: null,
+    matchmakingTimer: null,
+    cleanupTimer: null
+  };
+  room.matchmaking = null;
+  const activeTurnId = room.started ? room.players[room.turn]?.id : null;
+  for (const p of room.players) {
+    inventory.normalizeLegacy(p);
+    migrateLegacyPlayerSkills(p);
+    if (!p.isBot) {
+      p.connected = false;
+      p.disconnectedAt = now;
     }
   }
-  if (rooms.size > 0) console.log(`[room] ${rooms.size} room dipulihkan dari database.`);
+  sortPlayersByColorOrder(room.players);
+  if (activeTurnId) {
+    const idx = room.players.findIndex(p => p.id === activeTurnId);
+    if (idx !== -1) room.turn = idx;
+  }
+  delete room.lastShieldProtect;
+  delete room.lastForceReturnReady;
+  delete room.lastForceReturnUse;
+  // Animasi/kocokan yang terpotong restart: langkah bidak sudah tercatat, giliran dilanjutkan
+  room.rolling = false;
+  if (room.animatingMove) {
+    room.animatingMove = null;
+    room.dice = null;
+  }
+  rooms.set(code, room);
+  addHistory(room, '🔄 Server dimulai ulang. Menunggu pemain tersambung kembali...');
+  return room;
+}
+
+// Pasang ulang timer room yang baru dipulihkan. onResume(room) dipanggil untuk permainan yang masih berjalan
+// agar giliran dilanjutkan.
+function resumeRestoredRoom(room, { onResume }) {
+  if (!room.started) {
+    for (const p of room.players) if (!p.isBot) holdLobbySeat(room, p);
+    scheduleCleanup(room);
+  } else if (room.winner) {
+    scheduleCleanup(room);
+  } else {
+    onResume(room);
+  }
+}
+
+// Pulihkan semua room Ludo dari snapshot (dipakai tes; server memakai restoreAllRooms di core/rooms/restore.js)
+function restoreRooms({ onResume } = {}) {
+  return roomRestore.restoreRooms('ludo', { resume: room => resumeRestoredRoom(room, { onResume }) });
 }
 
 // ==========================================
@@ -523,6 +525,9 @@ function syncPlayerName(userId, nextName) {
 
 module.exports = {
   rooms,
+  snapshotRoom,
+  restoreRoom,
+  resumeRestoredRoom,
   listRooms,
   adminCloseRoom,
   buildAdminSnapshot,

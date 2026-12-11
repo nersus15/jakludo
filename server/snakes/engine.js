@@ -14,6 +14,7 @@ const snakesRules = require('./rules');
 const snakesStore = require('./store');
 const events = require('../core/events');
 const roomCodes = require('../core/rooms/registry');
+const roomRestore = require('../core/rooms/restore');
 
 const DEFAULT_TIMINGS = {
   humanSearchTimeoutMs: snakesConfig.HUMAN_SEARCH_TIMEOUT_MS,
@@ -299,6 +300,17 @@ function scheduleLobbyExpiration(room) {
   if (room.lobbyExpireTimer.unref) room.lobbyExpireTimer.unref();
 }
 
+// Simpan ke riwayat (game_rooms) dan snapshot pemulihan. Dipakai setiap perubahan room yang bertahan lewat restart.
+function persistRoom(room) {
+  snakesStore.saveRoomAndPlayers(room);
+  saveSnapshot(room);
+}
+
+// Snapshot saja, untuk perubahan yang tidak ada di riwayat (suara rematch, status pemain)
+function saveSnapshot(room) {
+  roomRestore.saveRoomSnapshot('snakes', room);
+}
+
 function closeRoom(room, reason = 'Room ditutup.') {
   if (!room) return;
   clearRoomTimers(room);
@@ -318,7 +330,10 @@ function closeRoom(room, reason = 'Room ditutup.') {
   }
   roomsById.delete(room.id);
   // Kode hanya dilepas bila room ini masih pemegangnya; objek room lama tidak boleh melepas kode room baru
-  if (snakesRooms.get(room.code) === room) roomCodes.release(room.code);
+  if (snakesRooms.get(room.code) === room) {
+    roomCodes.release(room.code);
+    roomRestore.deleteRoomSnapshot(room.code);
+  }
   snakesRooms.delete(room.code);
 }
 
@@ -368,7 +383,7 @@ function startGameInRoom(room) {
   room.finishedAt = null;
   room.updatedAt = now;
 
-  snakesStore.saveRoomAndPlayers(room);
+  persistRoom(room);
 
   const startedPayload = {
     roomId: room.id,
@@ -500,7 +515,7 @@ function advanceTurn(room) {
   room.turnNumber = (Number(room.turnNumber) || 1) + 1;
   room.currentTurnPlayerId = room.players[room.turnIndex]?.id || null;
   room.updatedAt = Date.now();
-  snakesStore.saveRoomAndPlayers(room);
+  persistRoom(room);
   scheduleTurnTimerAndBot(room);
   emitRoomState(room);
 }
@@ -510,7 +525,7 @@ function grantExtraTurn(room) {
   room.turnNumber = (Number(room.turnNumber) || 1) + 1;
   room.currentTurnPlayerId = room.players[room.turnIndex]?.id || null;
   room.updatedAt = Date.now();
-  snakesStore.saveRoomAndPlayers(room);
+  persistRoom(room);
   scheduleTurnTimerAndBot(room);
   emitRoomState(room);
 }
@@ -738,6 +753,7 @@ function finishGameInRoom(room, winnerPlayer, reason = 'reached_100') {
   const historyRecords = snakesStore.recordCompletedMatch(room);
   const winnerRec = historyRecords.find(r => r.result === 'win');
   room.rewardCoins = winnerRec ? winnerRec.rewardCoins : 0;
+  saveSnapshot(room);
 
   const hasBotOpponent = room.players.some(p => p.player_type === 'bot');
   const opponentType = hasBotOpponent ? 'bot' : 'human';
@@ -839,7 +855,7 @@ function createRoomInstance({
     }
   }
 
-  snakesStore.saveRoomAndPlayers(room);
+  persistRoom(room);
 
   emitToRoom(room, 'game.room_created', {
     roomId: room.id,
@@ -1261,6 +1277,7 @@ function joinPrivateRoom(socket, payload = {}) {
       socket.join(socketRoomName(room.code));
       socket.data.snakesRoom = room.code;
     }
+    saveSnapshot(room);
 
     if (wasDisconnected) {
       emitToRoom(room, 'game.player_reconnected', {
@@ -1318,7 +1335,7 @@ function joinPrivateRoom(socket, payload = {}) {
     socket.data.snakesRoom = room.code;
   }
 
-  snakesStore.saveRoomAndPlayers(room);
+  persistRoom(room);
   emitRoomState(room);
 
   return {
@@ -1416,6 +1433,7 @@ function requestRematch(socket, payload = {}) {
 
   if (!room.rematchVotes) room.rematchVotes = new Set();
   room.rematchVotes.add(user.id);
+  saveSnapshot(room);
 
   const humanPlayers = room.players.filter(p => p.player_type === 'human' && p.user_id);
   const allHumansVoted = humanPlayers.every(p => room.rematchVotes.has(p.user_id));
@@ -1498,8 +1516,29 @@ function leaveRoom(socket, payload = {}) {
   if (room.hostUserId === userId) {
     room.hostUserId = remainingHumans[0].user_id;
   }
+  saveSnapshot(room);
   emitRoomState(room);
   return { ok: true };
+}
+
+// Masa tenggang saat pemain terputus: lewat masa ini tanpa tersambung ulang, permainan diakhiri atau room ditutup
+function armDisconnectTimer(room, player, ms) {
+  if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+  player.disconnectTimer = setTimeout(() => {
+    if (player.connected) return;
+    if (room.status === 'playing') {
+      const otherActive = room.players.filter(p => p.id !== player.id && p.status === 'active');
+      if (otherActive.length >= 1) {
+        finishGameInRoom(room, otherActive[0], 'disconnect_forfeit');
+      } else if (!room.players.some(p => p.connected)) {
+        // Semua pemain terputus: tutup room agar tidak menggantung di memori selamanya.
+        closeRoom(room, 'Semua pemain terputus.');
+      }
+    } else if (room.status === 'waiting') {
+      closeRoom(room, 'Pemain terputus terlalu lama.');
+    }
+  }, ms);
+  if (player.disconnectTimer.unref) player.disconnectTimer.unref();
 }
 
 function handleDisconnect(socket) {
@@ -1532,6 +1571,7 @@ function handleDisconnect(socket) {
   player.status = 'disconnected';
   player.disconnectedAt = now;
   player.graceEndsAt = now + timings.disconnectGraceMs;
+  saveSnapshot(room);
 
   emitToRoom(room, 'game.player_disconnected', {
     roomId: room.id,
@@ -1543,25 +1583,101 @@ function handleDisconnect(socket) {
     serverNow: now
   });
 
-  if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
-  player.disconnectTimer = setTimeout(() => {
-    if (player.connected) return;
-    if (room.status === 'playing') {
-      const otherActive = room.players.filter(p => p.id !== player.id && p.status === 'active');
-      if (otherActive.length >= 1) {
-        finishGameInRoom(room, otherActive[0], 'disconnect_forfeit');
-      } else if (!room.players.some(p => p.connected)) {
-        // Semua pemain terputus: tutup room agar tidak menggantung di memori selamanya.
-        closeRoom(room, 'Semua pemain terputus.');
-      }
-    } else if (room.status === 'waiting') {
-      closeRoom(room, 'Pemain terputus terlalu lama.');
-    }
-  }, timings.disconnectGraceMs);
-  if (player.disconnectTimer.unref) player.disconnectTimer.unref();
+  armDisconnectTimer(room, player, timings.disconnectGraceMs);
 
   emitRoomState(room);
 }
+
+// ==========================================
+// PEMULIHAN DARI SNAPSHOT (core/rooms/restore.js)
+// Room yang sedang berjalan atau menunggu dipulihkan setelah server restart. Pemain manusia ditandai terputus
+// dan tersambung ulang lewat snakes:room:join (jalur reconnect yang sudah ada).
+// ==========================================
+
+// Timer tidak ikut disimpan (dibuat ulang oleh resume); rematchVotes (Set) disimpan sebagai array
+const SNAPSHOT_SKIP_ROOM_KEYS = new Set(['turnTimer', 'botTimer', 'botWatchdogTimer', 'lobbyExpireTimer']);
+
+function serializeRoomSnapshot(room) {
+  const state = {};
+  for (const [key, value] of Object.entries(room)) {
+    if (SNAPSHOT_SKIP_ROOM_KEYS.has(key)) continue;
+    if (key === 'rematchVotes') {
+      state[key] = Array.from(value || []);
+    } else if (key === 'players') {
+      state[key] = (value || []).map(({ disconnectTimer, ...rest }) => rest);
+    } else {
+      state[key] = value;
+    }
+  }
+  return state;
+}
+
+function restorePlayerSnapshot(p, roomStatus, now) {
+  const restored = { ...p, socketId: null, disconnectTimer: null };
+  if (p.player_type !== 'human') return restored;
+  restored.connected = false;
+  // Room yang sudah selesai dibiarkan apa adanya; status pemain di sana tidak lagi dipakai untuk giliran
+  if (roomStatus === 'waiting' || roomStatus === 'playing') {
+    if (p.status !== 'eliminated' && p.status !== 'left') {
+      restored.status = 'disconnected';
+      restored.disconnectedAt = now;
+      restored.graceEndsAt = now + timings.disconnectGraceMs;
+    }
+  }
+  return restored;
+}
+
+// Bangun room dari snapshot dan pasang ke Map room, id, dan userActiveRoom. Kode sudah diklaim kerangka.
+function restoreRoomSnapshot({ code, state }) {
+  if (!state || !state.id || !Array.isArray(state.players)) return null;
+  const now = Date.now();
+  const room = {
+    ...state,
+    code,
+    rematchVotes: new Set(Array.isArray(state.rematchVotes) ? state.rematchVotes : []),
+    chats: Array.isArray(state.chats) ? state.chats : [],
+    moveLog: Array.isArray(state.moveLog) ? state.moveLog : [],
+    turnTimer: null,
+    botTimer: null,
+    botWatchdogTimer: null,
+    lobbyExpireTimer: null,
+    rollingLock: false
+  };
+  room.players = state.players.map(p => restorePlayerSnapshot(p, room.status, now));
+
+  snakesRooms.set(code, room);
+  roomsById.set(room.id, room);
+  for (const p of room.players) {
+    if (p.player_type === 'human' && p.user_id && p.status !== 'left') {
+      userActiveRoom.set(p.user_id, code);
+    }
+  }
+  return room;
+}
+
+// Pasang ulang timer: giliran dan bot untuk permainan berjalan, kedaluwarsa lobi untuk room menunggu, dan
+// masa tenggang untuk pemain yang belum tersambung ulang (sama seperti saat koneksi putus sungguhan).
+function resumeRestoredRoom(room) {
+  if (room.status === 'playing') {
+    scheduleTurnTimerAndBot(room);
+  } else if (room.status === 'waiting') {
+    scheduleLobbyExpiration(room);
+  }
+  if (room.status === 'waiting' || room.status === 'playing') {
+    for (const p of room.players) {
+      if (p.player_type === 'human' && !p.connected && p.status === 'disconnected') {
+        armDisconnectTimer(room, p, timings.disconnectGraceMs);
+      }
+    }
+  }
+}
+
+roomRestore.registerRoomGame({
+  game: 'snakes',
+  serialize: serializeRoomSnapshot,
+  restore: restoreRoomSnapshot,
+  resume: resumeRestoredRoom
+});
 
 // ==========================================
 // CHAT RUANGAN & EMOTICON REACTIONS (JAKLUDO STYLE)
@@ -1739,5 +1855,8 @@ module.exports = {
   getActiveRoomForUser,
   closeAllRoomsForShutdown,
   adminCloseRoom,
-  stopAllTimers
+  stopAllTimers,
+  serializeRoomSnapshot,
+  restoreRoomSnapshot,
+  resumeRestoredRoom
 };

@@ -13,6 +13,15 @@ const organicBots = require('./organicBots');
 const skinSkills = require('./skinSkills');
 const socket = require('./socket');
 const skins = require('./skins');
+const roomRestore = require('../../core/rooms/restore');
+
+// Pendaftaran snapshot Ludo di kerangka room. Dipanggil sekali saat modul dimuat, sebelum restoreAllRooms di index.js
+roomRestore.registerRoomGame({
+  game: 'ludo',
+  serialize: store.snapshotRoom,
+  restore: store.restoreRoom,
+  resume: room => store.resumeRestoredRoom(room, { onResume: engine.triggerTurn })
+});
 
 module.exports = {
   // Map room Ludo, dibaca untuk admin dan HTTP. Kode room dicek lewat core/rooms/registry.

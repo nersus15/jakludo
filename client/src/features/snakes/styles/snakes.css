@@ -423,6 +423,16 @@
   opacity: 0.85;
 }
 
+.snk-waiting-invite {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.snk-waiting-invite h3 {
+  margin: 0;
+}
+
 /* ==========================================================================
    GAME SCREEN & 10x10 BOARD — VIEWPORT-FITTED & ERGONOMIC
    ========================================================================== */

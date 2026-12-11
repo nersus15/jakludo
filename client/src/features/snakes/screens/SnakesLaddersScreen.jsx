@@ -543,7 +543,7 @@ export default function SnakesLaddersScreen({
           </div>
 
           {social && (
-            <div className="snk-waiting-players">
+            <div className="snk-waiting-invite card">
               <h3>Undang Teman</h3>
               <RoomInvitePanel
                 social={social}

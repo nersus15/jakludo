@@ -2462,6 +2462,53 @@
   border: 1px solid var(--echo-border, #EADFD2);
 }
 
+/* Panel undangan bersama (RoomInvitePanel) dengan gaya tombol Echo */
+.echo-race-friends > strong {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.echo-race-friends .room-invite .btn {
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 0.82rem;
+  box-shadow: none;
+}
+
+.echo-race-friends .room-invite .btn--secondary {
+  background: #EEF2FF;
+  border: 1px solid #DDD6FE;
+  color: #4C1D95;
+}
+
+.echo-race-friends .room-invite .btn--ghost {
+  background: transparent;
+  border: 1px solid #DDD6FE;
+  color: #4C1D95;
+}
+
+.echo-race-friends .room-invite .btn--primary {
+  background: var(--echo-lavender, #A78BFA);
+  border-color: transparent;
+  color: #fff;
+}
+
+.echo-race-friends .room-invite .social-row {
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #EDE9FE;
+}
+
+.echo-race-friends .room-invite__chat {
+  border-top-color: #EDE9FE;
+}
+
+.echo-race-friends .room-invite__select {
+  border-radius: 12px;
+  background: #fff;
+  border-color: #DDD6FE;
+}
+
 .echo-race-friends__list {
   display: flex;
   flex-direction: column;

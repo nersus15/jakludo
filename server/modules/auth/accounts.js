@@ -200,17 +200,13 @@ async function loginOrRegisterGoogleUser({ googleId, email, name, avatar, referr
     const cleanEmail = String(email).trim().toLowerCase();
     const row = users.findRowByEmail(cleanEmail);
     if (row) {
-      let changed = false;
-      if (googleId && !row.googleId) {
-        users.linkGoogleIdInState(row, googleId);
-        changed = true;
-      }
-      if (row.emailVerified === false) {
-        users.markEmailVerifiedInState(row, new Date().toISOString());
-        changed = true;
-      }
-      if (changed) {
+      // Write-through: database ditulis dulu, memori berubah setelah berhasil.
+      const linkGoogle = Boolean(googleId && !row.googleId);
+      const verifyEmail = row.emailVerified === false;
+      if (linkGoogle || verifyEmail) {
         await users.persistGoogleLink(row, googleId);
+        if (linkGoogle) users.linkGoogleIdInState(row, googleId);
+        if (verifyEmail) users.markEmailVerifiedInState(row, new Date().toISOString());
         persistLocalFallback();
       }
       return { user: users.sanitizeUser(users.findUserById(row.id)), token: createSession(row.id) };

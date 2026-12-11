@@ -10,7 +10,7 @@ const SPECIES_COLORS = {
   auri: { ear: '#86C9A3', head: '#DCFCE7' }
 };
 
-// Konstanta kemudi analog (harus sama dengan server/echo/raceEngine.js)
+// Konstanta kemudi analog (harus sama dengan server/modules/echo/raceEngine.js)
 const MIN_X = -0.24;
 const MAX_X = 2.24;
 const STEER_ACCEL = 11.8;

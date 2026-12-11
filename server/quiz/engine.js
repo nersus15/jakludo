@@ -1,7 +1,7 @@
 // Authoritative Multiplayer Engine untuk Monster Quiz Battle.
 // Mengelola siklus hidup room, matchmaking, pemilihan monster, timer sinkron server (15 detik),
 // evaluasi jawaban dan serangan (-10 HP), pencegahan event ganda, serta grace period disconnect 30 detik.
-const { canAwardPoints } = require('../modules/rewards');
+const rewards = require('../modules/rewards');
 const crypto = require('crypto');
 const usersApi = () => require('../modules/users');
 const authApi = () => require('../modules/auth');
@@ -16,8 +16,8 @@ const roomCodes = require('../core/rooms/registry');
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 3;
-// Hadiah hanya untuk pemenang; syarat lengkapnya di server/modules/rewards/index.js (ada lawan asli, bukan forfeit)
-const WIN_REWARD_POINTS = 10;
+// Hadiah hanya untuk pemenang; angka dan syarat (ada lawan asli, bukan forfeit) ada di modules/rewards/config.js
+const WIN_REWARD_POINTS = rewards.getRule('quiz').win;
 const DEFAULT_SLOT_MONSTERS = ['emberon', 'aquaris', 'terragon'];
 
 const DEFAULT_TIMINGS = {
@@ -1489,9 +1489,14 @@ function finishMatch(room, endReason = 'knockout', forcedWinnerUserId = null) {
   }
 
   // Tidak ada poin jika lawannya hanya bot atau menang karena lawan keluar/terputus (anti-farming)
-  const eligible = winnerUserId && canAwardPoints(room.players, { endReason });
-  const reward = eligible ? leaderboard.awardUserPoints(winnerUserId, WIN_REWARD_POINTS) : null;
-  const rewardPoints = eligible ? WIN_REWARD_POINTS : 0;
+  const { awards: rewardAwards } = rewards.evaluateMatch('quiz', {
+    players: room.players.map(p => ({ id: p.userId, userId: p.userId, isBot: p.isBot })),
+    winnerId: winnerUserId,
+    reason: endReason
+  });
+  const winnerAward = winnerUserId ? rewardAwards[winnerUserId] : undefined;
+  const reward = winnerAward ? leaderboard.awardUserPoints(winnerUserId, winnerAward.points) : null;
+  const rewardPoints = winnerAward ? winnerAward.points : 0;
 
   room.phase = 'finished';
   room.match.status = 'finished';

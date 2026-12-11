@@ -5,23 +5,14 @@
 
 const { execPg, execPgTransaction, persistLocalFallback, getPool, flush } = require('../../core/db');
 const { todayWib } = require('../../core/lib/wib');
-const { canAwardPoints } = require('../rewards');
+const rewards = require('../rewards');
 
+// Modal awal pemain baru (bukan hadiah pertandingan; aturan hadiah ada di modules/rewards/config.js)
 const STARTER_POINTS = 200;
-const DAILY_BONUS_POINTS = 5;
-// Poin per peringkat, menurut jumlah pemain di room (bot ikut dihitung). Peringkat terakhir selalu 5,
-// supaya pemain yang kalah di permainan 2 orang tidak dapat poin hampir sebesar pemenangnya.
-// Bonus harian: sekali per hari (WIB) untuk pemain yang menyelesaikan minimal 1 pertandingan tanpa OUT
-const RANK_POINTS = {
-  2: [30, 5],
-  3: [30, 15, 5],
-  4: [30, 20, 15, 5]
-};
 
-// Poin untuk peringkat ke-(rank+1) dari playerCount pemain (dipakai permainan biasa maupun grup)
+// Poin untuk peringkat ke-(rank+1) dari playerCount pemain (aturan di modules/rewards/config.js)
 function rankPoints(playerCount, rank) {
-  const table = RANK_POINTS[Math.min(Math.max(playerCount, 2), 4)];
-  return table[Math.min(Math.max(rank, 0), table.length - 1)];
+  return rewards.placementPoints(rewards.getRule('ludo').placement, playerCount, rank);
 }
 
 const entries = new Map(); // userId -> { userId, username, name, avatar, wins, matchesPlayed, points, authType }
@@ -180,30 +171,47 @@ function deductUserPoints(userId, amount) {
 // peringkat 1 dan sisanya mengikuti urutan players.
 // Return { [playerId]: { points, dailyBonus } } untuk ditampilkan di layar hasil.
 function recordMatchResult({ winnerPlayerId, players, ranking, endReason = null, allowBotMatch = false, now = Date.now() }) {
-  const awards = {};
-  // Aturan bersama semua game: minimal 2 pemain asli (kecuali match matchmaking JakLudo),
-  // dan tidak berlaku jika pertandingan berakhir karena forfeit instan (lihat server/modules/rewards/index.js).
-  if (!canAwardPoints(players, { endReason, allowBotMatch })) return awards;
-  const humans = players.filter(p => !p.isBot);
+  // Syarat dicek dulu tanpa menyentuh data akun, supaya pertandingan yang tidak memenuhi syarat tidak
+  // membuat baris leaderboard baru. Aturan dan angka hadiah ada di modules/rewards.
+  if (!rewards.isRewardable('ludo', { players, reason: endReason, allowBotMatch })) return {};
   const today = todayWib(now);
 
-  const order = ranking || [winnerPlayerId, ...players.map(p => p.id).filter(id => id !== winnerPlayerId)];
+  // Akun pemain manusia yang ditemukan beserta barisnya. Bot dan tamu tidak punya entri.
+  const accounts = new Map();
+  const facts = players.map(p => {
+    const user = !p.isBot && p.userId ? findUser(p.userId) : null;
+    let lastDailyBonus;
+    if (user) {
+      const entry = ensureLeaderboardEntry(user);
+      accounts.set(p.id, { user, entry });
+      lastDailyBonus = entry.lastDailyBonus;
+    }
+    return {
+      id: p.id,
+      userId: p.userId,
+      isBot: p.isBot,
+      isOut: p.isOut,
+      left: p.left,
+      hasAccount: Boolean(user),
+      lastDailyBonus
+    };
+  });
+  const { awards } = rewards.evaluateMatch('ludo', { players: facts, winnerId: winnerPlayerId, ranking, reason: endReason, allowBotMatch, today });
+
   const updates = [];
-  for (const p of humans) {
-    const user = p.userId ? findUser(p.userId) : null;
-    if (!user) continue;
-    const entry = ensureLeaderboardEntry(user);
+  for (const p of players) {
+    const account = accounts.get(p.id);
+    const award = awards[p.id];
+    if (!account || !award) continue;
+    const { user, entry } = account;
     const won = p.id === winnerPlayerId && !p.left;
     const deltaWins = won ? 1 : 0;
-    const points = p.left ? 0 : rankPoints(players.length, order.indexOf(p.id));
-    // Pemain yang OUT/menyerah tidak dihitung "main" untuk bonus harian
-    const dailyBonus = !p.isOut && !p.left && entry.lastDailyBonus !== today ? DAILY_BONUS_POINTS : 0;
+    const dailyBonus = award.dailyBonus;
     if (dailyBonus) entry.lastDailyBonus = today;
-    const deltaPoints = points + dailyBonus;
+    const deltaPoints = award.points + dailyBonus;
     entry.matchesPlayed += 1;
     entry.wins += deltaWins;
     entry.points += deltaPoints;
-    awards[p.id] = { points, dailyBonus };
     updates.push({ user, deltaWins, deltaPoints, bonusDate: dailyBonus ? today : null });
   }
 

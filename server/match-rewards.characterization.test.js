@@ -22,7 +22,7 @@ const chessEngine = require('./chess/engine');
 const chessStore = require('./chess/store');
 const quizEngine = require('./quiz/engine');
 const snakesEngine = require('./snakes/engine');
-const { HUMAN_WIN_REWARD_COINS } = require('./snakes/config');
+const HUMAN_WIN_REWARD_COINS = require('./modules/rewards').getRule('snakes').win;
 
 let url;
 const clients = [];

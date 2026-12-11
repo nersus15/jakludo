@@ -7,7 +7,8 @@ const crypto = require('crypto');
 const usersApi = () => require('../modules/users');
 const coreDb = require('../core/db');
 const leaderboard = require('../modules/leaderboard');
-const { GAME_ID, HUMAN_WIN_REWARD_COINS } = require('./config');
+const rewards = require('../modules/rewards');
+const { GAME_ID } = require('./config');
 
 const LOCAL_SNAKES_FILE = path.join(coreDb.DATA_DIR, 'jakludo-snakes.json');
 const MAX_LOCAL_HISTORY = 500;
@@ -265,6 +266,22 @@ function recordCompletedMatch(room) {
 
   const createdRecords = [];
 
+  // Hadiah Coins (menang melawan manusia, bukan forfeit dini) ditentukan modules/rewards/config.js.
+  // Bot tidak pernah menerima hadiah; pemenang bot berarti tidak ada entri awards.
+  const winnerPlayer = players.find(p =>
+    room.winnerPlayerId === p.id || (room.winnerUserId && room.winnerUserId === p.user_id));
+  const { awards: rewardAwards } = rewards.evaluateMatch('snakes', {
+    players: players.map(p => ({
+      id: p.id,
+      userId: p.user_id,
+      isBot: !(p.player_type === 'human' && p.user_id)
+    })),
+    winnerId: winnerPlayer ? winnerPlayer.id : null,
+    reason: String(room.finishReason || ''),
+    turns: totalTurns,
+    steps: room.moveLog?.length || 0
+  });
+
   for (const p of players) {
     // Jangan pernah membuat riwayat user atau memberikan kemenangan untuk bot
     if (p.player_type !== 'human' || !p.user_id) continue;
@@ -278,18 +295,8 @@ function recordCompletedMatch(room) {
     const isWinner = room.winnerPlayerId === p.id || (room.winnerUserId && room.winnerUserId === p.user_id);
     const result = isWinner ? 'win' : 'loss';
 
-    const finishReason = String(room.finishReason || '');
-    const isForfeitEarly =
-      (finishReason === 'opponent_left' || finishReason === 'disconnect_forfeit' || finishReason === 'afk_timeout_3') &&
-      totalTurns < 6 &&
-      (room.moveLog?.length || 0) < 6;
-
-    // Hadiah Coins kompetitif hanya diberikan saat menang melawan manusia dan bukan forfeit instan
-    let rewardCoins = 0;
-    if (isWinner && opponentType === 'human' && !isForfeitEarly) {
-      rewardCoins = HUMAN_WIN_REWARD_COINS;
-      leaderboard.awardUserPoints(p.user_id, rewardCoins);
-    }
+    const rewardCoins = rewardAwards[p.id] ? rewardAwards[p.id].points : 0;
+    if (rewardCoins) leaderboard.awardUserPoints(p.user_id, rewardCoins);
 
     const rec = {
       id: `snk_hist_${now}_${p.user_id}_${crypto.randomBytes(3).toString('hex')}`,

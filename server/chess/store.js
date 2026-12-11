@@ -5,6 +5,7 @@ const path = require('path');
 const usersApi = () => require('../modules/users');
 const coreDb = require('../core/db');
 const leaderboard = require('../modules/leaderboard');
+const rewards = require('../modules/rewards');
 const { isBotUserId, getBotProfile } = require('./bot');
 
 function resolveUserOrBot(userId, fallbackRating = DEFAULT_RATING) {
@@ -20,8 +21,10 @@ const MAX_LOCAL_MATCHES = 300;
 const DEFAULT_RATING = 1200;
 const MIN_RATING = 100;
 const DEFAULT_K_FACTOR = Number(process.env.CHESS_ELO_K_FACTOR || 32);
-const WIN_REWARD_COINS = 15;
-const DRAW_REWARD_COINS = 5;
+// Angka hadiah Coins ada di modules/rewards/config.js (chess)
+const CHESS_REWARD = rewards.getRule('chess');
+const WIN_REWARD_COINS = CHESS_REWARD.win;
+const DRAW_REWARD_COINS = CHESS_REWARD.draw.amount;
 
 const TIME_CONTROLS = {
   '1+0': { id: '1+0', label: '1+0 · Bullet', category: 'Bullet', initialMs: 60 * 1000, incrementSeconds: 0 },
@@ -693,7 +696,7 @@ function finalizeMatchRecord({
   const moves = state.movesByMatch.get(matchId) || [];
 
   const isBotMatch = isBotUserId(match.whitePlayerId) || isBotUserId(match.blackPlayerId) || match.matchType === 'bot';
-  const isEarlyAbort = (terminationReason === 'resigned' || terminationReason === 'abandonment') && moves.length < 4;
+  const isEarlyAbort = rewards.isEarlyExit('chess', { reason: terminationReason, steps: moves.length });
   const isCompetitiveMatch = !isBotMatch && !isEarlyAbort;
 
   const elo = isCompetitiveMatch
@@ -780,27 +783,22 @@ function finalizeMatchRecord({
     });
   }
 
-  // Hadiah Coins PlayGo hanya untuk pertandingan kompetitif antar-manusia dan bukan resign/abandonment instan.
-  // awards mencatat penerima yang benar-benar mendapat hadiah (dipakai payload match:finished).
-  let rewardCoins = 0;
-  const awards = {};
-  if (isCompetitiveMatch) {
-    if (winnerUserId && !isBotUserId(winnerUserId)) {
-      rewardCoins = WIN_REWARD_COINS;
-      leaderboard.awardUserPoints(winnerUserId, WIN_REWARD_COINS);
-      awards[winnerUserId] = { points: WIN_REWARD_COINS };
-    } else if (result === '1/2-1/2' && moves.length >= 6) {
-      rewardCoins = DRAW_REWARD_COINS;
-      if (match.whitePlayerId && !isBotUserId(match.whitePlayerId)) {
-        leaderboard.awardUserPoints(match.whitePlayerId, DRAW_REWARD_COINS);
-        awards[match.whitePlayerId] = { points: DRAW_REWARD_COINS };
-      }
-      if (match.blackPlayerId && !isBotUserId(match.blackPlayerId)) {
-        leaderboard.awardUserPoints(match.blackPlayerId, DRAW_REWARD_COINS);
-        awards[match.blackPlayerId] = { points: DRAW_REWARD_COINS };
-      }
-    }
+  // Hadiah Coins PlayGo (menang, seri, lawan bot, dan resign/abandonment dini) ditentukan modules/rewards.
+  // awards hanya berisi penerima yang mendapat hadiah (dipakai payload match:finished).
+  const { awards } = rewards.evaluateMatch('chess', {
+    players: [match.whitePlayerId, match.blackPlayerId]
+      .filter(Boolean)
+      .map(id => ({ id, userId: id, isBot: isBotUserId(id) })),
+    winnerId: winnerUserId,
+    reason: terminationReason,
+    steps: moves.length,
+    draw: result === '1/2-1/2',
+    botMatch: isBotMatch
+  });
+  for (const [userId, award] of Object.entries(awards)) {
+    leaderboard.awardUserPoints(userId, award.points);
   }
+  const rewardCoins = Object.values(awards).reduce((max, award) => Math.max(max, award.points), 0);
   match.rewardCoins = rewardCoins;
 
   persistLocalChess();

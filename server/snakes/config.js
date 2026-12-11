@@ -49,9 +49,6 @@ const BOT_ACTION_DELAY_MAX_MS = Number(process.env.SNAKES_BOT_DELAY_MAX_MS || 28
 const DISCONNECT_GRACE_MS = Number(process.env.SNAKES_DISCONNECT_GRACE_MS || 60000);
 const LOBBY_EXPIRE_MS = Number(process.env.SNAKES_LOBBY_EXPIRE_MS || 5 * 60 * 1000);
 
-// Hadiah Coins untuk pertandingan kompetitif melawan manusia
-const HUMAN_WIN_REWARD_COINS = 15;
-
 // Identitas Bot dengan username organik (tetap terpisah di DB: player_type = 'bot', user_id = null)
 const ORGANIC_BOT_USERNAMES = Object.freeze([
   'rizky_p',
@@ -222,7 +219,6 @@ module.exports = {
   BOT_ACTION_DELAY_MAX_MS,
   DISCONNECT_GRACE_MS,
   LOBBY_EXPIRE_MS,
-  HUMAN_WIN_REWARD_COINS,
   ORGANIC_BOT_USERNAMES,
   pickOrganicBotUsername,
   DEFAULT_BOT_IDENTITY,

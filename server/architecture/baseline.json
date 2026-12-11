@@ -40,6 +40,7 @@
     "bootstrap/socket.js -> modules/snakes/socket.js",
     "bootstrap/socket.js -> modules/social/socket.js",
     "bootstrap/socket.js -> modules/social/store.js",
+    "bootstrap/state.js -> modules/admin/middleware.js",
     "bootstrap/state.js -> modules/auth/index.js",
     "bootstrap/state.js -> modules/chess/store.js",
     "bootstrap/state.js -> modules/echo/store.js",

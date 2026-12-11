@@ -559,7 +559,7 @@ test('room:find_random fallback mengisi bot organik dengan nama, username, Ava S
   assert.equal(badAva.status, 404);
 });
 
-test('matchmaking JakLudo melawan bot organik tetap memberi Coins/Poin penuh saat selesai tanpa mencatat bot di leaderboard', async () => {
+test('matchmaking JakLudo melawan bot organik (bawaan) tidak memberi Coins/Poin dan tidak mencatat bot di leaderboard', async () => {
   const lobby = require('./lobby');
   const u = await register(`cuan_${Date.now().toString(36).slice(-5)}`);
   const before = leaderboardApi().getLeaderboard().find(e => e.userId === u.user.id).points;
@@ -589,14 +589,13 @@ test('matchmaking JakLudo melawan bot organik tetap memberi Coins/Poin penuh saa
   host.emit('game:move', { pawn: 0 });
   await wait(2 * 220 + 600);
 
+  // Bawaan: satu manusia melawan bot matchmaking tidak dihitung (lihat modules/rewards/config.js)
   assert.equal(room.winner, humanPlayer.id);
-  assert.ok(room.matchResult?.awards?.[humanPlayer.id]);
-  assert.equal(room.matchResult.awards[humanPlayer.id].points, 30);
-  assert.equal(room.matchResult.awards[humanPlayer.id].dailyBonus, 5);
+  assert.equal(room.matchResult?.awards?.[humanPlayer.id], undefined);
 
   const board = leaderboardApi().getLeaderboard();
   const after = board.find(e => e.userId === u.user.id).points;
-  assert.equal(after, before + 35);
+  assert.equal(after, before);
   assert.equal(board.some(e => e.username === room.players[1].username), false);
 });
 

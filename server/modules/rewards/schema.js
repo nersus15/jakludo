@@ -3,13 +3,21 @@
 // - Angka (hadiah, bonus harian, hadiah seri, ambang langkah/giliran) boleh diubah admin: bilangan bulat
 //   0..MAX_REWARD_VALUE. Hadiah Ludo per jumlah pemain harus berisi tepat sejumlah pemain itu, dan peringkat
 //   yang lebih rendah tidak boleh mendapat lebih banyak dari peringkat di atasnya.
-// - Struktur (kind, botOpponent, winnerMustBeHuman, daftar alasan selesai) harus sama dengan config, karena
-//   engine bergantung padanya. Admin tidak bisa mengubahnya lewat API.
+// - countBotMatches boleh diubah admin: true atau false.
+// - Struktur (kind, soloBots, daftar alasan selesai) harus sama dengan config, karena engine bergantung padanya.
+//   Admin tidak bisa mengubahnya lewat API.
+// - Kompatibilitas: override lama dari sebelum countBotMatches tetap valid. Kunci botOpponent dan
+//   winnerMustBeHuman (format lama) dibuang, dan countBotMatches / soloBots yang belum ada diisi dari config.
 'use strict';
 
 const { GAMES } = require('./config');
 
 const MAX_REWARD_VALUE = 1000;
+
+// Kunci format lama yang sudah tidak dipakai engine. Diabaikan saat membaca input atau override tersimpan.
+const LEGACY_KEYS = Object.freeze(['botOpponent', 'winnerMustBeHuman']);
+// Kunci yang boleh tidak ada di input dan diisi dari config (format lama belum punya kunci ini).
+const OPTIONAL_KEYS = Object.freeze(['countBotMatches', 'soloBots']);
 
 class RewardRulesError extends Error {
   constructor(message, status = 400) {
@@ -71,6 +79,10 @@ function checkPlacement(template, value, path) {
 function checkNode(template, value, path) {
   if (path === 'placement') return checkPlacement(template, value, path);
   if (typeof template === 'number') return checkInteger(value, path);
+  if (typeof template === 'boolean') {
+    if (typeof value !== 'boolean') fail(path, 'harus true atau false');
+    return undefined;
+  }
   if (isPlainObject(template)) {
     if (!isPlainObject(value)) fail(path, 'harus berupa objek');
     checkKeys(template, value, path);
@@ -91,12 +103,25 @@ function defaultTemplate(game) {
   return cloneJson(GAMES[game]);
 }
 
-// Validasi input admin. Mengembalikan salinan beku yang aman disimpan atau dipakai sebagai snapshot.
+// Buang kunci format lama dan isi kunci opsional yang belum ada dari config.
+function normalizeInput(template, input) {
+  const out = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (!LEGACY_KEYS.includes(key)) out[key] = value;
+  }
+  for (const key of OPTIONAL_KEYS) {
+    if (!(key in out)) out[key] = template[key];
+  }
+  return out;
+}
+
+// Validasi input admin atau override tersimpan. Mengembalikan salinan beku yang aman disimpan atau dipakai snapshot.
 function validateRules(game, input) {
   const template = defaultTemplate(game);
   if (!isPlainObject(input)) fail('', 'harus berupa objek aturan');
-  checkNode(template, input, '');
-  return deepFreeze(cloneJson(input));
+  const normalized = normalizeInput(template, input);
+  checkNode(template, normalized, '');
+  return deepFreeze(cloneJson(normalized));
 }
 
 // Baca aturan dari snapshot atau baris database. Mengembalikan null bila tidak valid (tanpa melempar).
@@ -109,6 +134,7 @@ function parseStoredRules(game, raw) {
 }
 
 module.exports = {
+  LEGACY_KEYS,
   MAX_REWARD_VALUE,
   RewardRulesError,
   defaultTemplate,

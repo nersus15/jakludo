@@ -184,8 +184,13 @@ async function finishLudoByWinning({ host, code, room }) {
 test('Ludo: aturan yang diubah saat pertandingan berjalan tidak mengubah hadiah pertandingan itu, pertandingan berikutnya memakai nilai baru', async () => {
   const admin = await registerUser('rmladmin', { admin: true });
   const player = await registerUser('rmlud');
+  // Lawan bot matchmaking tidak dihitung kecuali admin menyalakan countBotMatches. Dinyalakan dulu supaya
+  // pertandingan ini (lawan bot) tetap memberi hadiah dan snapshot yang diuji tetap bermakna.
+  const enable = await adminPut(admin.token, 'ludo', { ...rewards.getRules('ludo'), countBotMatches: true });
+  assert.equal(enable.status, 200, JSON.stringify(enable.body));
   const match1 = await startLudoMatch(player.token);
   assert.equal(match1.room.rewardRules.placement[2][0], 30, 'snapshot Ludo memuat aturan bawaan saat mulai');
+  assert.equal(match1.room.rewardRules.countBotMatches, true, 'snapshot memuat flag yang berlaku saat mulai');
 
   const changed = await adminPut(admin.token, 'ludo', {
     ...rewards.getRules('ludo'),

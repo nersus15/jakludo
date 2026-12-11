@@ -9,12 +9,16 @@ const events = require('../../core/events');
 // Siaran leaderboard global setelah pertandingan selesai di game mana pun (event match:finished).
 // Didaftarkan sekali dari server/index.js; game tidak mengimpor modul ini untuk siaran tersebut.
 // Pendengar hanya membaca: tidak menulis Coins. Error pendengar ditelan bus event (core/events).
+// Siaran hanya dikirim bila pertandingan itu memberi hadiah (payload.awards berisi). Pertandingan tanpa hadiah,
+// termasuk yang hanya melawan bot, tidak mengubah leaderboard sehingga tidak perlu disiarkan.
 let unbindMatchFinished = null;
 
 module.exports = {
   init(io) {
     if (unbindMatchFinished) unbindMatchFinished();
-    unbindMatchFinished = events.on('match:finished', () => {
+    unbindMatchFinished = events.on('match:finished', payload => {
+      const awarded = payload && payload.awards && Object.keys(payload.awards).length > 0;
+      if (!awarded) return;
       io.emit('leaderboard:update', repo.getLeaderboard());
     });
   },

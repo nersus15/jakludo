@@ -3,9 +3,11 @@
 // store.js (database atau jakludo-state.json). Game tidak menulis angka hadiah sendiri: game menyalin aturan yang
 // berlaku saat pertandingan mulai (getRules) ke room/match, lalu memanggil evaluateMatch(game, fakta, snapshot).
 //
-// Aturan dasar (berlaku untuk game yang memakai botOpponent 'min-humans' / 'matchmaking'):
-// - ada minimal 2 pemain manusia (pemenang + minimal 1 pemain asli lain). Bot boleh ikut, tapi
-//   menang hanya melawan bot tidak memberi hadiah;
+// Aturan bot (berlaku untuk semua game):
+// - 2 pemain manusia atau lebih: pertandingan dihitung untuk pemain manusia, bot di dalamnya diabaikan;
+// - hanya 1 pemain manusia (lawannya semua bot): tidak dihitung kecuali countBotMatches menyala dan
+//   soloBots mengizinkan bot itu (lihat config.js). Tidak ada Coins, poin, atau tambahan menang.
+// - pemenang bot tidak pernah mendapat hadiah;
 // - pertandingan tidak berakhir karena lawan keluar/terputus (lihat exit di config.js).
 //
 // Fakta pertandingan (facts) yang dipakai evaluateMatch / isRewardable:
@@ -17,7 +19,6 @@
 //   steps:        jumlah langkah (catur: langkah; ular tangga: langkah lemparan)
 //   turns:        jumlah giliran (ular tangga)
 //   draw:         true bila seri
-//   botMatch:     true bila match melibatkan bot (catur)
 //   allowBotMatch: true bila match dari bot matchmaking Ludo
 //   today:        tanggal WIB (YYYY-MM-DD) untuk bonus harian Ludo
 //
@@ -71,17 +72,22 @@ function isEarlyExitRule(rule, facts = {}) {
   return limits.every(([key, value]) => Number(value || 0) < exit[key]);
 }
 
+// Pertandingan dengan 2 pemain manusia atau lebih selalu dihitung. Pertandingan dengan satu manusia dihitung
+// hanya bila countBotMatches menyala dan soloBots mengizinkan lawannya (bot matchmaking Ludo, atau bot mana pun).
 function botRuleOk(rule, facts) {
   const players = Array.isArray(facts.players) ? facts.players : [];
-  switch (rule.botOpponent) {
+  const humans = players.filter(p => p && !isBotPlayer(p)).length;
+  if (humans >= 2) return true;
+  if (humans < 1 || !rule.countBotMatches) return false;
+  switch (rule.soloBots) {
     case 'matchmaking':
-      return canAwardPoints(players, { allowBotMatch: Boolean(facts.allowBotMatch) });
-    case 'min-humans':
-      return canAwardPoints(players);
-    case 'none':
-      return !facts.botMatch;
+      return Boolean(facts.allowBotMatch) && players.length >= 2;
+    case 'allowed':
+      return players.length >= 2;
+    case 'never':
+      return false;
     default:
-      throw new Error(`modules/rewards: botOpponent tidak dikenal: ${rule.botOpponent}`);
+      throw new Error(`modules/rewards: soloBots tidak dikenal: ${rule.soloBots}`);
   }
 }
 
@@ -118,7 +124,8 @@ function winnerAwards(rule, facts) {
   if (facts.winnerId) {
     const winner = players.find(p => p.id === facts.winnerId);
     const winnerIsBot = isBotPlayer(winner || { userId: facts.winnerId });
-    if (!(rule.winnerMustBeHuman && winnerIsBot)) {
+    // Pemenang bot tidak pernah mendapat hadiah
+    if (!winnerIsBot) {
       awards[facts.winnerId] = { points: rule.win };
       return awards;
     }

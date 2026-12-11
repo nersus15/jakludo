@@ -85,7 +85,7 @@ async function registerUser(prefix) {
   return body;
 }
 
-test('Ludo: match:finished tepat sekali dengan awards bot organik, dan leaderboard:update tepat sekali', async t => {
+test('Ludo: lawan bot organik saja (bawaan): match:finished tanpa awards dan tanpa leaderboard:update', async t => {
   const seen = captureFinished(t);
   const observer = await observeLeaderboard();
   const u = await registerUser('mfl');
@@ -121,12 +121,13 @@ test('Ludo: match:finished tepat sekali dengan awards bot organik, dan leaderboa
     players: [u.user.id],
     winnerIds: [u.user.id],
     reason: 'finished',
-    awards: { [u.user.id]: { points: 30, dailyBonus: 5 } }
+    awards: {}
   });
   assert.ok(!seen[0].players.includes(botPlayer.userId));
 
+  // Lawan bot saja tidak mengubah Coins atau leaderboard, jadi tidak ada siaran leaderboard:update
   await wait(150);
-  assert.equal(observer.count, 1, 'Ludo tidak boleh menyiarkan leaderboard:update ganda');
+  assert.equal(observer.count, 0, 'tanpa hadiah leaderboard tidak berubah, tidak perlu siaran');
 });
 
 test('Catur: match:finished dengan awards pemenang, dan leaderboard:update tepat sekali', async t => {
@@ -171,7 +172,7 @@ test('Catur: match:finished dengan awards pemenang, dan leaderboard:update tepat
   assert.equal(observer.count, 1);
 });
 
-test('Catur vs bot: match:finished tanpa awards dan tanpa pemenang bot, leaderboard:update tetap tepat sekali', async t => {
+test('Catur vs bot: match:finished tanpa awards dan tanpa pemenang bot, dan tanpa leaderboard:update', async t => {
   chessEngine.setTimings({
     botMatchmakingDelayMs: 80,
     botMoveDelayMinMs: 25,
@@ -195,7 +196,7 @@ test('Catur vs bot: match:finished tanpa awards dan tanpa pemenang bot, leaderbo
   assert.deepEqual(seen[0].awards, {});
 
   await wait(150);
-  assert.equal(observer.count, 1);
+  assert.equal(observer.count, 0, 'lawan bot saja tidak mengubah leaderboard');
 });
 
 test('Ular Tangga: match:finished dengan awards pemenang setelah lawan keluar, dan leaderboard:update tepat sekali', async t => {
@@ -284,7 +285,7 @@ test('Monster Quiz knockout: match:finished dengan awards pemenang, dan leaderbo
   assert.equal(observer.count, 1);
 });
 
-test('Monster Quiz forfeit: match:finished tanpa awards, dan leaderboard:update tetap tepat sekali', async t => {
+test('Monster Quiz forfeit: match:finished tanpa awards, dan tanpa leaderboard:update', async t => {
   quizEngine.setTimings({ countdownMs: 30, questionDurationMs: 2000, roundTransitionMs: 40, maxRounds: 3 });
   const seen = captureFinished(t);
   const observer = await observeLeaderboard();
@@ -312,7 +313,7 @@ test('Monster Quiz forfeit: match:finished tanpa awards, dan leaderboard:update 
   assert.deepEqual(seen[0].awards, {});
 
   await wait(150);
-  assert.equal(observer.count, 1);
+  assert.equal(observer.count, 0, 'tanpa hadiah leaderboard tidak berubah');
 });
 
 test('error pendengar match:finished tidak menggagalkan alur game dan hadiah tetap tercatat', async t => {

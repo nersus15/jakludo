@@ -619,7 +619,7 @@ t('poin: award, adjust, deduct, dan set tercermin di tabel; adjustUserPointsInSt
 
   const deducted = await db.deductUserPoints(acc.lb1, 100);
   assert.deepEqual(deducted, { previous: 250, current: 150 });
-  assert.equal(db.deductUserPoints(acc.lb1, 999999), null);
+  assert.equal(await db.deductUserPoints(acc.lb1, 999999), null);
   await db.flush();
   assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.lb1]))[0].points), 150);
 
@@ -634,6 +634,33 @@ t('poin: award, adjust, deduct, dan set tercermin di tabel; adjustUserPointsInSt
   await db.flush();
   assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.lb1]))[0].points), 500);
   db.adjustUserPointsInState(acc.lb1, -5);
+});
+
+t('deductUserPoints: tulisan DB gagal melempar error dan saldo memori tidak berubah', async () => {
+  // Trigger sementara hanya untuk baris acc.lb1 (id dari registerUser, format user_<uuid>). Dilepas di finally.
+  assert.match(acc.lb1, /^user_[0-9a-f-]+$/);
+  const before = db.getUserPoints(acc.lb1);
+  await db.flush();
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.lb1]))[0].points), before);
+
+  await db.getPool().query(`CREATE OR REPLACE FUNCTION jakludo_test_fail_deduct() RETURNS trigger AS $$
+    BEGIN RAISE EXCEPTION 'gagal tulis (uji)'; END $$ LANGUAGE plpgsql`);
+  await db.getPool().query(`CREATE TRIGGER jakludo_test_fail_deduct BEFORE UPDATE ON leaderboard
+    FOR EACH ROW WHEN (OLD.user_id = '${acc.lb1}') EXECUTE FUNCTION jakludo_test_fail_deduct()`);
+  try {
+    await assert.rejects(db.deductUserPoints(acc.lb1, 40), /gagal tulis \(uji\)/);
+    assert.equal(db.getUserPoints(acc.lb1), before, 'memori tidak boleh berkurang bila database gagal');
+    await db.flush();
+    assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.lb1]))[0].points), before);
+  } finally {
+    await db.getPool().query('DROP TRIGGER IF EXISTS jakludo_test_fail_deduct ON leaderboard');
+    await db.getPool().query('DROP FUNCTION IF EXISTS jakludo_test_fail_deduct()');
+  }
+
+  // Setelah trigger dilepas, pengurangan kembali berhasil di memori dan database.
+  assert.deepEqual(await db.deductUserPoints(acc.lb1, 40), { previous: before, current: before - 40 });
+  await db.flush();
+  assert.equal(Number((await q('SELECT points FROM leaderboard WHERE user_id = $1', [acc.lb1]))[0].points), before - 40);
 });
 
 t('leaderboard: ranking memori dan DB sama, admin dikecualikan, dan Ludo King', async () => {

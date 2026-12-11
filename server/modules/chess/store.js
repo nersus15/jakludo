@@ -935,7 +935,7 @@ function expireStoredMatch(matchId, reason) {
 // Match 'active' atau 'waiting' yang belum diperbarui sejak cutoffMs (epoch ms), dengan statusnya: [{ id, status }].
 // Dibaca dari database bila ada, jadi match di luar 300 match yang dimuat saat start ikut terbaca; mode lokal membaca
 // memori. Memakai chess_matches_status_idx (IN pada kolom status). Pemanggil wajib memeriksa room hidup sendiri.
-async function listStaleActiveMatchIds(cutoffMs) {
+async function listStaleOpenMatches(cutoffMs) {
   const pool = coreDb.getPool();
   if (!pool) {
     return Array.from(state.matches.values())
@@ -1102,7 +1102,7 @@ module.exports = {
   finalizeMatchRecord,
   cancelMatchRecord,
   expireStoredMatch,
-  listStaleActiveMatchIds,
+  listStaleOpenMatches,
   getStoredMatchStatus,
   getPlayerMatches,
   getMatchDetail,

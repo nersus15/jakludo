@@ -2245,7 +2245,7 @@ function discardSnapshotMatch({ state, reason }) {
 // Dipanggil saat start (setelah room dipulihkan) dan tiap jam. Match yang masih punya room (roomsByMatchId atau
 // room di chessRooms) tidak disentuh. Mengembalikan jumlah match yang ditutup.
 async function sweepStaleMatches({ now = Date.now(), maxAgeMs = roomRestore.getRestoreMaxAgeMs() } = {}) {
-  const rows = await chessStore.listStaleActiveMatchIds(now - maxAgeMs);
+  const rows = await chessStore.listStaleOpenMatches(now - maxAgeMs);
   if (rows.length === 0) return { expired: 0 };
   const liveMatchIds = new Set(roomsByMatchId.keys());
   for (const room of chessRooms.values()) {

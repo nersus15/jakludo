@@ -138,6 +138,34 @@ test('PUT mengubah aturan, GET membacanya lagi, dan perubahan masuk audit dengan
   assert.equal(logs[0].adminId, admin.id);
 });
 
+test('PUT countBotMatches: tersimpan dan terbaca lagi; payload format lama tetap diterima; soloBots tetap dikunci', async () => {
+  const admin = await adminUser();
+  const current = JSON.parse(JSON.stringify(rewards.getRules('chess')));
+
+  const on = await apiJson('/api/admin/rewards/rules/chess', { method: 'PUT', token: admin.token, body: { rules: { ...current, countBotMatches: true } } });
+  assert.equal(on.status, 200, JSON.stringify(on.data));
+  assert.equal(on.data.rule.rules.countBotMatches, true);
+  const read = await apiJson('/api/admin/rewards/rules', { token: admin.token });
+  assert.equal(read.data.rules.find(r => r.game === 'chess').rules.countBotMatches, true);
+
+  // Payload dari panel lama (tanpa countBotMatches, masih memuat botOpponent / winnerMustBeHuman) tetap valid
+  const { countBotMatches, ...withoutFlag } = current;
+  const legacy = await apiJson('/api/admin/rewards/rules/chess', {
+    method: 'PUT',
+    token: admin.token,
+    body: { rules: { ...withoutFlag, botOpponent: 'none', winnerMustBeHuman: true } }
+  });
+  assert.equal(legacy.status, 200, JSON.stringify(legacy.data));
+  assert.equal(legacy.data.rule.rules.countBotMatches, false, 'flag yang tidak dikirim memakai default');
+
+  const locked = await apiJson('/api/admin/rewards/rules/chess', { method: 'PUT', token: admin.token, body: { rules: { ...current, soloBots: 'never' } } });
+  assert.equal(locked.status, 400);
+  assert.match(locked.data.error || locked.data.message || JSON.stringify(locked.data), /soloBots: tidak boleh diubah/);
+
+  const reset = await apiJson('/api/admin/rewards/rules/chess/reset', { method: 'POST', token: admin.token });
+  assert.equal(reset.status, 200);
+});
+
 test('PUT dengan input salah ditolak 400, aturan dan audit tidak berubah', async () => {
   const admin = await adminUser();
   const before = auditFor('REWARD_RULES_UPDATE', 'quiz').length;

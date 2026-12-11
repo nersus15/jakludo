@@ -7,22 +7,32 @@ import { formatDateTime } from '../utils/format';
 // Batas nilai yang sama dengan validasi server (modules/rewards/schema.js)
 const MAX_VALUE = 1000;
 
+// botToggle: game yang bisa menghitung pertandingan lawan bot lewat countBotMatches. Di game lain flag ini
+// tidak berpengaruh karena pertandingan wajib punya minimal 2 pemain manusia (botNote menjelaskannya).
 const GAME_META = {
   ludo: {
     label: 'Ludo',
-    note: 'Hadiah menurut peringkat untuk setiap jumlah pemain, plus bonus harian sekali per hari WIB.'
+    note: 'Hadiah menurut peringkat untuk setiap jumlah pemain, plus bonus harian sekali per hari WIB.',
+    botToggle: true,
+    botLabel: 'Hitung pertandingan lawan bot matchmaking (satu pemain manusia)'
   },
   quiz: {
     label: 'Quiz',
-    note: 'Hadiah hanya untuk pemenang pertandingan.'
+    note: 'Hadiah hanya untuk pemenang pertandingan.',
+    botToggle: false,
+    botNote: 'Lawan bot tidak dihitung: pertandingan butuh minimal 2 pemain manusia.'
   },
   chess: {
     label: 'Catur',
-    note: 'Hadiah untuk pemenang, hadiah seri, dan syarat menyerah atau abandon dini.'
+    note: 'Hadiah untuk pemenang, hadiah seri, dan syarat menyerah atau abandon dini.',
+    botToggle: true,
+    botLabel: 'Hitung pertandingan lawan bot (satu pemain manusia)'
   },
   snakes: {
     label: 'Ular Tangga',
-    note: 'Hadiah untuk pemenang dan syarat keluar dini (giliran dan langkah).'
+    note: 'Hadiah untuk pemenang dan syarat keluar dini (giliran dan langkah).',
+    botToggle: false,
+    botNote: 'Lawan bot tidak dihitung: pertandingan butuh minimal 2 pemain manusia.'
   }
 };
 
@@ -74,6 +84,7 @@ function draftFromRules(game, rules) {
     const value = getAt(rules, field.path);
     draft[field.id] = value == null ? '' : String(value);
   }
+  draft.countBotMatches = Boolean(rules.countBotMatches);
   return draft;
 }
 
@@ -129,6 +140,9 @@ export default function CoinRulesPanel({ onToast }) {
         return;
       }
       setAt(next, field.path, value);
+    }
+    if (GAME_META[entry.game]?.botToggle) {
+      next.countBotMatches = Boolean(drafts[entry.game]?.countBotMatches);
     }
 
     setBusyGame(entry.game);
@@ -228,8 +242,22 @@ export default function CoinRulesPanel({ onToast }) {
                 ))}
               </div>
 
+              {meta.botToggle && (
+                <label className="adm-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.countBotMatches)}
+                    onChange={e => handleFieldChange(entry.game, 'countBotMatches', e.target.checked)}
+                    disabled={busy || loading}
+                  />
+                  <span>{meta.botLabel}</span>
+                </label>
+              )}
+              {meta.botNote && <p className="adm-muted">{meta.botNote}</p>}
+
               <p className="adm-muted">
-                Lawan bot dan alasan selesai pertandingan dikunci kode dan tidak bisa diubah dari sini.
+                Alasan selesai pertandingan dikunci kode dan tidak bisa diubah dari sini. Pertandingan dengan dua
+                pemain manusia atau lebih selalu dihitung untuk pemain manusia.
               </p>
 
               <div className="adm-row-actions adm-row-actions--end">

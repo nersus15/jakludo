@@ -66,6 +66,8 @@ export default function ShopModal({
   const [skinQuery, setSkinQuery] = useState('');
   const [inspectedSkinId, setInspectedSkinId] = useState(initialSkinId || null);
 
+  // initialTab dan initialSkinId hanya dibaca saat toko dibuka atau prop itu berganti.
+  // Jangan bergantung pada activeTab: dulu tab pilihan pemain ikut dikembalikan ke initialTab.
   useEffect(() => {
     if (initialTab) {
       const next = resolveInitialTab(initialTab, initialGame, activeRoomGame, inActiveLudoMatch);
@@ -73,13 +75,15 @@ export default function ShopModal({
       if (initialTab === 'diamonds' || initialTab === 'coins') {
         setTopupMode(next.mode);
       }
-    } else if (!showSkinsTab && activeTab === 'skins') {
-      setActiveTab('items');
-    } else if (inActiveLudoMatch && isOpen && !initialTab && !initialSkinId) {
-      setActiveTab(prev => (prev === 'skins' ? 'items' : prev));
     }
     if (initialSkinId) setInspectedSkinId(initialSkinId);
-  }, [initialTab, initialGame, initialSkinId, activeRoomGame, inActiveLudoMatch, showSkinsTab, isOpen, activeTab]);
+  }, [isOpen, initialTab, initialSkinId]);
+
+  // Tab skin dialihkan ke Item saat room bukan Ludo, atau saat pertandingan Ludo berjalan tanpa tujuan khusus.
+  useEffect(() => {
+    const skinsBlocked = !showSkinsTab || (inActiveLudoMatch && !initialTab && !initialSkinId);
+    if (skinsBlocked) setActiveTab(prev => (prev === 'skins' ? 'items' : prev));
+  }, [showSkinsTab, inActiveLudoMatch, initialTab, initialSkinId, activeTab]);
 
   // Payment Gateway Top-Up State
   const [duitkuMethods, setDuitkuMethods] = useState(DEFAULT_MIDTRANS_METHODS);

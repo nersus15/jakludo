@@ -4,6 +4,9 @@
 //   restore(data)        data = { code, state, updatedAt }; membangun room dari state, memasangnya ke Map game,
 //                        dan mengembalikan room. Mengembalikan null bila state tidak bisa dipulihkan.
 //   resume(room)         memasang ulang timer (giliran, bot, lobi, masa tenggang) untuk room yang dipulihkan
+//   onDiscard({code, state, updatedAt, reason})  opsional. Dipanggil saat snapshot tidak dipulihkan: 'expired' (terlalu
+//                        tua, lalu snapshot ditutup) atau 'failed' (gagal dipulihkan, snapshot dibiarkan untuk diperiksa).
+//                        Dipakai game untuk membereskan catatan di luar snapshot, misalnya rekaman match yang masih 'active'.
 //
 // Urutan pemulihan per snapshot: cek umur, klaim kode di registry, restore, lalu resume. Semua dijalankan di
 // server/index.js sebelum server listen, sehingga room baru tidak mungkin memakai kode snapshot.
@@ -26,12 +29,24 @@ function getRestoreMaxAgeMs() {
 
 const games = new Map(); // game -> { serialize, restore, resume }
 
-function registerRoomGame({ game, serialize, restore, resume } = {}) {
+function registerRoomGame({ game, serialize, restore, resume, onDiscard } = {}) {
   if (typeof game !== 'string' || !game.trim()) throw new Error('room: nama game wajib diisi');
   for (const [name, fn] of Object.entries({ serialize, restore, resume })) {
     if (typeof fn !== 'function') throw new Error(`room: ${game} wajib menyediakan ${name}()`);
   }
-  games.set(game, { serialize, restore, resume });
+  if (onDiscard !== undefined && typeof onDiscard !== 'function') throw new Error(`room: ${game} onDiscard harus fungsi`);
+  games.set(game, { serialize, restore, resume, onDiscard: onDiscard || null });
+}
+
+// Panggil hook onDiscard game (bila ada) lalu biarkan pemanggil memutuskan nasib snapshot. Galat hook dicatat saja
+// supaya pemulihan game lain tidak ikut berhenti.
+function notifyDiscard(def, game, row, reason) {
+  if (!def.onDiscard) return;
+  try {
+    def.onDiscard({ code: row.code, state: row.state, updatedAt: row.updatedAt, reason });
+  } catch (err) {
+    console.error(`[room ${row.code}] onDiscard ${game} gagal:`, err.message);
+  }
 }
 
 function requireGame(game) {
@@ -63,6 +78,7 @@ function restoreRooms(game, { now = Date.now(), maxAgeMs = getRestoreMaxAgeMs(),
 
     if (now - updatedAt > maxAgeMs) {
       console.log(`[room ${code}] snapshot ${game} lebih tua dari batas pemulihan, ditutup tanpa dipulihkan.`);
+      notifyDiscard(def, game, row, 'expired');
       deleteRoomSnapshot(code);
       summary.closed += 1;
       continue;
@@ -86,6 +102,7 @@ function restoreRooms(game, { now = Date.now(), maxAgeMs = getRestoreMaxAgeMs(),
     if (!room) {
       if (registry.gameOf(code) === game) registry.release(code);
       console.error(`[room ${code}] snapshot ${game} tidak bisa dipulihkan, dilewati`);
+      notifyDiscard(def, game, row, 'failed');
       summary.skipped += 1;
       continue;
     }

@@ -176,3 +176,70 @@ test('baris snapshot tanpa kolom game (format sebelum migrasi 039) dianggap game
   assert.deepEqual(roomSnapshot.loadRooms('snakes').map(r => r.code), []);
   seedRows([]);
 });
+
+test('onDiscard dipanggil dengan alasan expired untuk snapshot tua, dan failed untuk snapshot yang gagal dipulihkan', t => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+  const discarded = [];
+  roomRestore.registerRoomGame({
+    game: 'uji-buang',
+    serialize: room => ({ id: room.id, code: room.code, players: [] }),
+    restore: data => (data.state.broken ? null : { id: 'x', code: data.code, players: [] }),
+    resume: () => {},
+    onDiscard: info => discarded.push({ code: info.code, reason: info.reason, matchId: info.state.matchId || null })
+  });
+  const now = Date.now();
+  seedRows([
+    { code: 'BUANG', game: 'uji-buang', state: { matchId: 'm-tua' }, updatedAt: now - 31 * MINUTE },
+    { code: 'GAGAL', game: 'uji-buang', state: { broken: true, matchId: 'm-gagal' }, updatedAt: now - MINUTE }
+  ]);
+
+  const summary = roomRestore.restoreRooms('uji-buang', { now, maxAgeMs: 30 * MINUTE });
+
+  assert.deepEqual(summary, { restored: 0, closed: 1, skipped: 1 });
+  assert.deepEqual(discarded, [
+    { code: 'BUANG', reason: 'expired', matchId: 'm-tua' },
+    { code: 'GAGAL', reason: 'failed', matchId: 'm-gagal' }
+  ]);
+  const left = roomSnapshot.loadRooms('uji-buang').map(r => r.code);
+  assert.deepEqual(left, ['GAGAL'], 'snapshot yang gagal dipulihkan tetap dibiarkan, yang tua ditutup');
+  roomRestore.deleteRoomSnapshot('GAGAL');
+  seedRows([]);
+});
+
+test('galat onDiscard dicatat dan tidak menghentikan pemulihan game', t => {
+  const errors = t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'log', () => {});
+  const restored = [];
+  roomRestore.registerRoomGame({
+    game: 'uji-galat-buang',
+    serialize: () => ({}),
+    restore: data => {
+      restored.push(data.code);
+      return { id: 'y', code: data.code, status: 'waiting', players: [] };
+    },
+    resume: () => {},
+    onDiscard: () => {
+      throw new Error('rusak');
+    }
+  });
+  seedRows([
+    { code: 'GBTUA', game: 'uji-galat-buang', state: { players: [] }, updatedAt: Date.now() - 31 * MINUTE },
+    { code: 'GBBRU', game: 'uji-galat-buang', state: { players: [] }, updatedAt: Date.now() }
+  ]);
+
+  const summary = roomRestore.restoreRooms('uji-galat-buang', { now: Date.now(), maxAgeMs: 30 * MINUTE });
+
+  assert.deepEqual(summary, { restored: 1, closed: 1, skipped: 0 });
+  assert.deepEqual(restored, ['GBBRU']);
+  assert.equal(errors.mock.callCount(), 1);
+  registry.release('GBBRU');
+  seedRows([]);
+});
+
+test('registerRoomGame menolak onDiscard yang bukan fungsi', () => {
+  assert.throws(
+    () => roomRestore.registerRoomGame({ game: 'uji-discard-salah', serialize() {}, restore() {}, resume() {}, onDiscard: 'x' }),
+    /onDiscard harus fungsi/
+  );
+});

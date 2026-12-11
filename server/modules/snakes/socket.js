@@ -4,6 +4,23 @@ const snakesStore = require('./store');
 const { on, allowAction } = require('../../core/realtime/handlers');
 const { chatLimiter, reactionLimiter } = require('../../core/realtime/limiters');
 const { createLimiter } = require('../../core/lib/limiter');
+const invites = require('../social/invites');
+
+// Adaptor undangan Ular Tangga untuk layanan undangan lintas game (modules/social/invites.js).
+invites.registerInviteGame({
+  gameType: 'snakes',
+  linkGame: 'snakes',
+  gameName: 'Ular Tangga',
+  getRoom: socket => (socket.data.snakesRoom && snakesEngine.snakesRooms.get(socket.data.snakesRoom)) || null,
+  getCode: room => room.code,
+  getGroupId: room => room.groupId || null,
+  getUserIds: room => room.players.map(p => p.user_id).filter(Boolean),
+  getSeats: room => ({ used: room.players.length, max: room.maxPlayers || 2 }),
+  isOpen: room => room.status === 'waiting',
+  findSenderUserId: (room, socket) =>
+    room.players.find(p => p.player_type === 'human' && (p.socketId === socket.id || p.user_id === socket.data.userId))
+      ?.user_id || null
+});
 
 const snakesActionLimiter = createLimiter({ windowMs: 3000, max: 12 });
 const snakesPlayLimiter = createLimiter({ windowMs: 3000, max: 20 });

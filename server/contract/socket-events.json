@@ -64,6 +64,7 @@
   "room:join",
   "room:leave",
   "room:remove_bot",
+  "room:share_chat",
   "room:sync_profile",
   "room:update_settings",
   "snakes:chat",

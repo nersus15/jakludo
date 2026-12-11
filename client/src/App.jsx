@@ -44,6 +44,14 @@ import VerifyEmailModal from './app/VerifyEmailModal';
 
 
 
+// Kode room Balap Mobil Echo dari link (?game=echo&room=KODE). Dipakai sebagai kode pending lobby race.
+function echoRoomFromUrl() {
+  if (typeof window === 'undefined') return '';
+  const params = new URLSearchParams(window.location.search);
+  const game = String(params.get('game') || '').toLowerCase();
+  return game === 'echo' || game === 'echo-companion' ? String(params.get('room') || '').trim().toUpperCase() : '';
+}
+
 export default function App() {
   const [modal, setModal] = useState(null); // 'auth' | 'shop' | 'audio' | 'leaderboard' | 'friends' | 'groups' | null
   const [gameMode, setGameMode] = useState(getInitialGameModeFromUrl); // 'hub' | 'ludo' | 'quiz'
@@ -58,7 +66,7 @@ export default function App() {
   const [showWeeklyPromo, setShowWeeklyPromo] = useState(false);
   const [weeklyRewardsRevision, setWeeklyRewardsRevision] = useState(0);
   const [shopFocus, setShopFocus] = useState(null);
-  const [pendingEchoRaceCode, setPendingEchoRaceCode] = useState('');
+  const [pendingEchoRaceCode, setPendingEchoRaceCode] = useState(echoRoomFromUrl);
   const [feedbackModalState, setFeedbackModalState] = useState(null);
   const feedbackPromptSeenRef = useRef(false);
   const feedbackPromptTimerRef = useRef(null);

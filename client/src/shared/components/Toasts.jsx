@@ -3,6 +3,7 @@ import Icon from './Icon';
 import PlayerAvatar from './PlayerAvatar';
 import { isAvatarUrl } from '../../features/social';
 import { sound } from '../audio/sound';
+import { roomGameLabel } from '../utils/roomGames';
 
 // Notifikasi singkat yang melayang di atas layar: pemain masuk, undangan room, chat baru, dan reaksi emoji
 export default function Toasts({
@@ -32,32 +33,14 @@ export default function Toasts({
           <div className="toast__invite-body">
             <span className="toast__icon" aria-hidden="true">
               <Icon
-                name={
-                  roomInvite.gameType === 'quiz'
-                    ? 'swords'
-                    : roomInvite.gameType === 'chess'
-                    ? 'chess'
-                    : roomInvite.gameType === 'snakes'
-                    ? 'snakes'
-                    : roomInvite.gameType === 'echo_race'
-                    ? 'trophy'
-                    : 'dice'
-                }
+                name={roomGameLabel(roomInvite.gameType).icon}
                 size={20}
               />
             </span>
             <span>
               <strong>{roomInvite.from?.name || 'Teman'}</strong> mengajakmu main{' '}
               <strong>
-                {roomInvite.gameType === 'quiz'
-                  ? 'Monster Quiz Battle'
-                  : roomInvite.gameType === 'chess'
-                  ? 'Chess Master'
-                  : roomInvite.gameType === 'snakes'
-                  ? 'Ular Tangga'
-                  : roomInvite.gameType === 'echo_race'
-                  ? 'Balap Mobil Echo'
-                  : 'JakLudo'}
+                {roomGameLabel(roomInvite.gameType).name}
               </strong>{' '}
               di room <span className="code-text">{roomInvite.code}</span>
               {roomInvite.group?.name ? ` (${roomInvite.group.name})` : ''}

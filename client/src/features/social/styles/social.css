@@ -1704,3 +1704,50 @@
   font-size: var(--fs-xs);
   line-height: 1.35;
 }
+
+/* Panel undangan room (RoomInvitePanel): dipakai semua lobby */
+.room-invite {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.room-invite__status {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--success);
+}
+
+.room-invite__hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+
+.room-invite__chat {
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ink-line);
+}
+
+.room-invite__chat-label {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+.room-invite__chat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.room-invite__select {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}

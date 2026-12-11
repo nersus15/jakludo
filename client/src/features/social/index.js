@@ -1,5 +1,6 @@
 // Pintu publik fitur sosial. Modul di luar features/social hanya boleh mengimpor dari sini, bukan dari file internalnya.
-// Hanya helper avatar/media yang dipakai di luar fitur (shared, Ludo, hub, leaderboard).
+// Dipakai di luar fitur: helper avatar/media (shared, Ludo, hub, leaderboard), serta panel dan hook undangan
+// room yang dipakai semua lobby game.
 export {
   isAvatarUrl,
   clampCropOffset,
@@ -8,3 +9,6 @@ export {
   drawCroppedAvatar,
   exportCroppedAvatar
 } from './components/media';
+
+export { default as RoomInvitePanel } from './components/RoomInvitePanel';
+export { useRoomInvite } from './hooks/useRoomInvite';

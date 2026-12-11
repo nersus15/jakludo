@@ -2,6 +2,23 @@
 const echoRaceEngine = require('./raceEngine');
 const { on, allowAction } = require('../../core/realtime/handlers');
 const { createLimiter } = require('../../core/lib/limiter');
+const invites = require('../social/invites');
+
+// Adaptor undangan Balap Mobil Echo untuk layanan undangan lintas game (modules/social/invites.js).
+invites.registerInviteGame({
+  gameType: 'echo_race',
+  linkGame: 'echo',
+  gameName: 'Balap Mobil Echo',
+  getRoom: socket =>
+    (socket.data.echoRaceRoom && echoRaceEngine.raceRooms.get(socket.data.echoRaceRoom)) || null,
+  getCode: room => room.code,
+  getGroupId: () => null,
+  getUserIds: room => room.players.map(p => p.userId).filter(Boolean),
+  getSeats: room => ({ used: room.players.length, max: 2 }),
+  isOpen: room => room.phase === 'lobby',
+  findSenderUserId: (room, socket) =>
+    room.players.find(p => !p.isBot && (p.socketId === socket.id || p.userId === socket.data.userId))?.userId || null
+});
 
 const echoRaceActionLimiter = createLimiter({ windowMs: 3000, max: 15 });
 const echoRaceInputLimiter = createLimiter({ windowMs: 1000, max: 60 });

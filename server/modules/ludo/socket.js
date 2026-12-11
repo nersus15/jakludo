@@ -2,7 +2,7 @@
 // Disconnect tidak dipasang di sini: bootstrap/socket.js memanggil handleDeparture secara eksplisit.
 // Berkas internal dipanggil lewat objeknya (store.x, lobby.x, engine.x) agar pembungkus tetap terpanggil.
 const authApi = () => require('../auth');
-const social = require('../social/store');
+const invites = require('../social/invites');
 const events = require('../../core/events');
 const { on } = require('../../core/realtime/handlers');
 const { chatLimiter, reactionLimiter } = require('../../core/realtime/limiters');
@@ -11,6 +11,20 @@ const { EMOJIS, MAX_CHATS } = require('../../core/config/chat');
 const store = require('./store');
 const lobby = require('./lobby');
 const engine = require('./engine');
+
+// Adaptor undangan room Ludo untuk layanan undangan lintas game (modules/social/invites.js).
+invites.registerInviteGame({
+  gameType: 'ludo',
+  linkGame: 'ludo',
+  gameName: 'JakLudo',
+  getRoom: socket => store.rooms.get(socket.data.room) || null,
+  getCode: room => room.code,
+  getGroupId: room => room.groupId || null,
+  getUserIds: room => room.players.map(p => p.userId).filter(Boolean),
+  getSeats: room => ({ used: room.players.length, max: 4 }),
+  isOpen: room => !room.started,
+  findSenderUserId: (room, socket) => room.players.find(p => p.id === socket.id)?.userId || null
+});
 
 const ludoActionLimiter = createLimiter({ windowMs: 3000, max: 25 });
 const ludoPlayLimiter = createLimiter({ windowMs: 3000, max: 35 });
@@ -85,49 +99,6 @@ function register(io, socket) {
   on(socket, 'room:cancel_random', () => {
     if (!ludoActionLimiter(socket.id)) return;
     lobby.cancelRandomMatch(currentRoom(), socket.id);
-  });
-  on(socket, 'room:invite_friends', (_payload, cb) => {
-    const reply = data => { if (typeof cb === 'function') cb(data); };
-    if (!ludoActionLimiter(socket.id)) {
-      return reply({ ok: false, error: 'Terlalu banyak permintaan. Coba lagi sebentar.' });
-    }
-    const r = currentRoom();
-    if (!r || r.started) return reply({ ok: false, error: 'Room tidak tersedia atau permainan sudah dimulai.' });
-    if (r.players.length >= 4) return reply({ ok: false, error: 'Room sudah penuh.' });
-
-    const mePlayer = r.players.find(p => p.id === socket.id);
-    const senderUserId = socket.data.userId || mePlayer?.userId;
-    if (!senderUserId) {
-      return reply({ ok: false, error: 'Silakan login terlebih dahulu untuk mengundang teman.' });
-    }
-
-    const alreadyInRoom = new Set(r.players.map(p => p.userId).filter(Boolean));
-    let pool = [];
-    if (r.groupId) {
-      const detail = social.getGroupDetail(r.groupId, senderUserId);
-      if (!detail || detail.error) {
-        return reply({ ok: false, error: 'Gagal memuat daftar anggota grup.' });
-      }
-      pool = detail.members || [];
-    } else {
-      pool = social.listFriendSummaries(senderUserId).friends || [];
-    }
-
-    const targets = pool
-      .filter(u => u?.userId && u.userId !== senderUserId && !alreadyInRoom.has(u.userId) && social.isUserOnline(u.userId))
-      .slice(0, 15);
-    const fromSummary = social.userSummary(senderUserId);
-    const groupBasic = r.groupId ? social.getGroupBasic(r.groupId) : null;
-
-    for (const target of targets) {
-      social.emitToUser(target.userId, 'room:invite', {
-        code: r.code,
-        gameType: 'ludo',
-        from: fromSummary,
-        group: groupBasic
-      });
-    }
-    reply({ ok: true, invitedCount: targets.length, invitedNames: targets.map(t => t.name) });
   });
 
   on(socket, 'game:start', () => {

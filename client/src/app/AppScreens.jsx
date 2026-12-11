@@ -125,6 +125,7 @@ export default function AppScreens({
     <MonsterQuizScreen
       quiz={quiz}
       currentUser={auth.currentUser}
+      social={social}
       onBackToMenu={() => {
         sound.playClick();
         navigateTo({ mode: 'hub' });
@@ -140,6 +141,7 @@ export default function AppScreens({
     <ChessMasterScreen
       chess={chess}
       currentUser={auth.currentUser}
+      social={social}
       onBackToMenu={() => {
         sound.playClick();
         navigateTo({ mode: 'hub' });
@@ -155,6 +157,7 @@ export default function AppScreens({
     <SnakesLaddersScreen
       snakes={snakes}
       currentUser={auth.currentUser}
+      social={social}
       onBackToMenu={() => {
         sound.playClick();
         navigateTo({ mode: 'hub' });
@@ -171,8 +174,7 @@ export default function AppScreens({
         currentUser={auth.currentUser}
         authToken={auth.authToken}
         socket={game.socket}
-        friends={social.friends}
-        onInviteFriend={social.actions.inviteToRoom}
+        social={social}
         pendingRaceCode={pendingEchoRaceCode}
         onClearPendingRaceCode={() => setPendingEchoRaceCode('')}
         onUpdateUser={auth.setCurrentUser}

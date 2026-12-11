@@ -7,6 +7,7 @@ import ChatPanel from '../../../shared/game-ui/ChatPanel';
 import MonsterSprite from '../components/MonsterSprite';
 import { QUIZ_MONSTERS, getClientMonster } from '../components/monsters';
 import { sound } from '../../../shared/audio/sound';
+import { RoomInvitePanel } from '../../social';
 import { copyOrShareRoom } from '../../../shared/utils/shareRoom';
 import monsterQuizLogo from '../../../assets/monster-quiz-logo.webp';
 
@@ -182,6 +183,7 @@ function buildRoundBannerText(roundResult, players = []) {
 export default function MonsterQuizScreen({
   quiz,
   currentUser,
+  social,
   onBackToMenu,
   onOpenAuth,
   onOpenShop,
@@ -598,6 +600,21 @@ export default function MonsterQuizScreen({
             </button>
           </div>
         </section>
+
+        {social && (
+          <section className="card mq-lobby-code-card" aria-label="Undang Teman">
+            <RoomInvitePanel
+              social={social}
+              game="quiz"
+              roomCode={room.code}
+              myUserId={currentUser?.id || null}
+              groupId={room.groupId || null}
+              memberUserIds={(room.players || []).map(p => p.userId)}
+              seatsUsed={room.players?.length || 0}
+              seatsMax={3}
+            />
+          </section>
+        )}
 
         {error && <p className="alert alert--error" role="alert">{error}</p>}
         {notice && <p className="alert alert--info" role="status">{notice}</p>}

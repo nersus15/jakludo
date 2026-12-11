@@ -26,6 +26,10 @@ const CLOCK_TICK_MS = 250;
 // Rekaman match 'active' yang tidak punya room hidup dan sudah lewat batas umur pemulihan ditutup (lihat sweepStaleMatches)
 const STALE_MATCH_REASON = 'server_restart_expired';
 const STALE_MATCH_FAILED_REASON = 'server_restart_failed';
+// Match 'waiting' tanpa room hidup yang sudah lewat batas umur (lihat sweepStaleMatches)
+const STALE_WAITING_REASON = 'waiting_expired';
+// Room ditutup (admin, semua pemain keluar, lobi kedaluwarsa) sementara match belum selesai. Tanpa Coins atau Elo.
+const ROOM_CLOSED_REASON = 'room_closed';
 const STALE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
 const DEFAULT_TIMINGS = {
@@ -324,8 +328,10 @@ function closeRoom(room, reason = 'Room ditutup.') {
     if (sock) sock.leave(socketRoomName(room.code));
   }
   if (room.match?.id) {
-    if (room.match.status === 'waiting' || (room.match.status === 'active' && (room.match.moves?.length || 0) === 0)) {
-      chessStore.cancelMatchRecord(room.match.id, 'cancelled');
+    // Pemain yang keluar dari match berjalan sudah diselesaikan lebih dulu sebagai resign (leaveRoom) atau
+    // abandonment (armDisconnectTimer), jadi status 'active' yang masih tersisa di sini tidak punya hasil: dibatalkan.
+    if (room.match.status === 'waiting' || room.match.status === 'active') {
+      chessStore.cancelMatchRecord(room.match.id, ROOM_CLOSED_REASON);
     }
     roomsByMatchId.delete(room.match.id);
   }
@@ -2235,17 +2241,24 @@ function discardSnapshotMatch({ state, reason }) {
   });
 }
 
-// Tutup match 'active' yang tidak punya room hidup dan belum diperbarui sejak batas umur pemulihan.
-// Dipanggil saat start (setelah room dipulihkan) dan tiap jam. Mengembalikan jumlah match yang ditutup.
+// Tutup match 'active' dan 'waiting' yang tidak punya room hidup dan belum diperbarui sejak batas umur pemulihan.
+// Dipanggil saat start (setelah room dipulihkan) dan tiap jam. Match yang masih punya room (roomsByMatchId atau
+// room di chessRooms) tidak disentuh. Mengembalikan jumlah match yang ditutup.
 async function sweepStaleMatches({ now = Date.now(), maxAgeMs = roomRestore.getRestoreMaxAgeMs() } = {}) {
-  const ids = await chessStore.listStaleActiveMatchIds(now - maxAgeMs);
+  const rows = await chessStore.listStaleActiveMatchIds(now - maxAgeMs);
+  if (rows.length === 0) return { expired: 0 };
+  const liveMatchIds = new Set(roomsByMatchId.keys());
+  for (const room of chessRooms.values()) {
+    if (room.match?.id) liveMatchIds.add(room.match.id);
+  }
   let expired = 0;
-  for (const matchId of ids) {
-    if (roomsByMatchId.has(matchId)) continue;
-    await chessStore.expireStoredMatch(matchId, STALE_MATCH_REASON);
+  for (const { id, status } of rows) {
+    if (liveMatchIds.has(id)) continue;
+    const reason = status === 'waiting' ? STALE_WAITING_REASON : STALE_MATCH_REASON;
+    await chessStore.expireStoredMatch(id, reason);
     expired += 1;
   }
-  if (expired > 0) console.log(`[chess] ${expired} rekaman match aktif tanpa room ditutup (${STALE_MATCH_REASON}).`);
+  if (expired > 0) console.log(`[chess] ${expired} rekaman match tanpa room ditutup (active: ${STALE_MATCH_REASON}, waiting: ${STALE_WAITING_REASON}).`);
   return { expired };
 }
 

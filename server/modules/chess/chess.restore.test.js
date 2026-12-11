@@ -13,6 +13,8 @@ const path = require('path');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jakludo-chess-restore-'));
 process.env.JAKLUDO_DATA_DIR = dataDir;
 process.env.NODE_ENV = 'test';
+// Tiap tes mendaftarkan dua pemain; batas daftar default (30 per jam) tidak cukup untuk seluruh file ini
+process.env.REGISTER_RATE_LIMIT = process.env.REGISTER_RATE_LIMIT || '1000';
 
 const { io: ioClient } = require('socket.io-client');
 const { server, shutdown } = require('../../index');
@@ -388,4 +390,124 @@ test('pulih: snapshot yang match-nya sudah dibatalkan di penyimpanan dilewati da
   assert.equal(roomSnapshot.loadRooms('chess').some(r => r.code === code), true, 'snapshot dibiarkan');
 
   roomRestore.deleteRoomSnapshot(code);
+});
+
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+test('tutup room: room ditutup admin saat match sudah ada langkah membatalkan rekaman dengan room_closed, tanpa Coins atau Elo', async () => {
+  const { host, guest, hostC, guestC, code } = await startPrivateMatch();
+  const matchId = chessEngine.getRoom(code).match.id;
+  await move(hostC, host, code, 'e2', 'e4');
+  await move(guestC, guest, code, 'e7', 'e5');
+
+  const finished = [];
+  const off = events.on('match:finished', payload => finished.push(payload));
+  try {
+    const closed = chessEngine.adminCloseRoom(code, 'uji tutup');
+    assert.equal(closed.ok, true);
+  } finally {
+    off();
+  }
+
+  const detail = chessStore.getMatchDetail(matchId);
+  assert.equal(detail.status, 'cancelled', 'rekaman tidak lagi active');
+  assert.equal(detail.terminationReason, 'room_closed');
+  assert.equal(detail.whiteRatingChange, 0);
+  assert.equal(detail.blackRatingChange, 0);
+  assert.equal(detail.rewardCoins, 0);
+  assert.equal(finished.length, 0, 'tidak ada match:finished');
+  assert.equal(roomCodes.has(code), false, 'kode dilepas');
+});
+
+test('tutup room: pemain keluar setelah ada langkah dihitung menyerah lewat jalur yang ada, bukan dibatalkan', async () => {
+  const { host, guest, hostC, guestC, code } = await startPrivateMatch();
+  const matchId = chessEngine.getRoom(code).match.id;
+  await move(hostC, host, code, 'e2', 'e4');
+  await move(guestC, guest, code, 'e7', 'e5');
+
+  const fakeSocket = { id: 'uji-keluar', data: {}, leave() {} };
+  const res = chessEngine.leaveRoom(fakeSocket, { roomCode: code, token: guest.token });
+  assert.equal(res.ok, true);
+
+  const detail = chessStore.getMatchDetail(matchId);
+  assert.equal(detail.status, 'completed', 'diselesaikan sebagai hasil, bukan dibatalkan');
+  assert.equal(detail.terminationReason, 'resigned');
+  assert.equal(detail.result, '1-0');
+});
+
+test('tutup room: shutdown tidak membatalkan match yang berjalan, dan pemulihan melanjutkannya', async () => {
+  const { host, guest, hostC, guestC, code } = await startPrivateMatch();
+  const matchId = chessEngine.getRoom(code).match.id;
+  await move(hostC, host, code, 'e2', 'e4');
+  await move(guestC, guest, code, 'e7', 'e5');
+
+  chessEngine.closeAllRoomsForShutdown();
+  assert.equal(chessStore.getStoredMatchStatus(matchId), 'active', 'shutdown tidak menutup rekaman');
+
+  const summary = roomRestore.restoreRooms('chess');
+  assert.equal(summary.restored, 1);
+  assert.equal(chessEngine.getRoom(code).match.moves.length, 2, 'langkah tetap ada setelah pulih');
+});
+
+test('sweep: match waiting tanpa room hidup dan lewat batas umur ditutup dengan waiting_expired, yang punya room dan yang baru tidak', async () => {
+  const { code } = await startPrivateMatch();
+  const room = chessEngine.getRoom(code);
+  const [p0, p1] = room.players;
+  const staleId = 'chess_uji_waiting_lama';
+  const liveId = 'chess_uji_waiting_hidup';
+  const freshId = 'chess_uji_waiting_baru';
+  const base = { whitePlayerId: p0.userId, blackPlayerId: p1.userId, initialFen: START_FEN, whiteRemainingTimeMs: 300000, blackRemainingTimeMs: 300000, status: 'waiting' };
+  chessStore.createMatchRecord({ ...base, id: staleId });
+  chessStore.createMatchRecord({ ...base, id: liveId });
+  chessEngine.closeAllRoomsForShutdown();
+  roomRestore.deleteRoomSnapshot(code);
+  // Match 'liveId' berpura-pura punya room hidup: sweep harus melewatinya walau sudah lewat batas umur
+  chessEngine.roomsByMatchId.set(liveId, room);
+
+  await chessEngine.sweepStaleMatches({ now: Date.now() + roomRestore.DEFAULT_RESTORE_MAX_AGE_MS + 1000 });
+  chessEngine.roomsByMatchId.delete(liveId);
+
+  const stale = chessStore.getMatchDetail(staleId);
+  assert.equal(stale.status, 'cancelled');
+  assert.equal(stale.terminationReason, 'waiting_expired');
+  assert.equal(stale.whiteRatingChange, 0);
+  assert.equal(stale.rewardCoins, 0);
+  assert.equal(chessStore.getStoredMatchStatus(liveId), 'waiting', 'match dengan room hidup tidak disentuh');
+
+  // Match yang baru dibuat belum lewat batas umur dan tidak ikut ditutup
+  chessStore.createMatchRecord({ ...base, id: freshId });
+  await chessEngine.sweepStaleMatches({ now: Date.now() });
+  assert.equal(chessStore.getStoredMatchStatus(freshId), 'waiting', 'match baru tidak ditutup');
+
+  chessStore.cancelMatchRecord(liveId, 'uji bersih');
+  chessStore.cancelMatchRecord(freshId, 'uji bersih');
+});
+
+test('pulih: snapshot catur yang gagal dipulihkan dihapus sweep setelah 7 hari, rekaman match tetap dibatalkan', async () => {
+  const { code } = await startPrivateMatch();
+  const matchId = chessEngine.getRoom(code).match.id;
+
+  chessEngine.closeAllRoomsForShutdown();
+  roomSnapshot.saveRoom(code, { id: 'rusak', code, phase: 'playing', match: { id: matchId, status: 'active' } }, 'chess');
+  const errors = console.error;
+  const logs = console.log;
+  console.error = () => {};
+  console.log = () => {};
+  try {
+    roomRestore.restoreRooms('chess');
+  } finally {
+    console.error = errors;
+    console.log = logs;
+  }
+  assert.equal(roomSnapshot.loadRooms('chess').some(r => r.code === code), true, 'snapshot dibiarkan untuk diperiksa');
+
+  // Belum 7 hari sejak kegagalan: tetap ada
+  roomRestore.sweepFailedSnapshots({ now: Date.now() + 6 * 24 * 60 * 60 * 1000 });
+  assert.equal(roomSnapshot.loadRooms('chess').some(r => r.code === code), true);
+
+  const removed = roomRestore.sweepFailedSnapshots({ now: Date.now() + 7 * 24 * 60 * 60 * 1000 + 1000 });
+  assert.ok(removed >= 1);
+  assert.equal(roomSnapshot.loadRooms('chess').some(r => r.code === code), false, 'snapshot gagal dihapus');
+  assert.equal(chessStore.getStoredMatchStatus(matchId), 'cancelled');
+  assert.equal(chessStore.getMatchDetail(matchId).terminationReason, 'server_restart_failed');
 });

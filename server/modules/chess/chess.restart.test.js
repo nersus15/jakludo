@@ -522,18 +522,19 @@ test('restart server dengan PostgreSQL: match aktif tanpa room dibersihkan saat 
       const bootstrapServer = await startServer(dataDir, { DATABASE_URL: pgUrl });
       await bootstrapServer.stop();
       const now = Date.now();
-      const stale = { id: `stale-${crypto.randomBytes(4).toString('hex')}`, room: 'SWPST', updatedAt: now - 2 * 60 * 60 * 1000 };
-      const fresh = { id: `fresh-${crypto.randomBytes(4).toString('hex')}`, room: 'SWPFR', updatedAt: now };
+      const stale = { id: `stale-${crypto.randomBytes(4).toString('hex')}`, room: 'SWPST', updatedAt: now - 2 * 60 * 60 * 1000, status: 'active' };
+      const fresh = { id: `fresh-${crypto.randomBytes(4).toString('hex')}`, room: 'SWPFR', updatedAt: now, status: 'active' };
+      const staleWaiting = { id: `waiting-${crypto.randomBytes(4).toString('hex')}`, room: 'SWPWT', updatedAt: now - 2 * 60 * 60 * 1000, status: 'waiting' };
       const db = new PgClient({ connectionString: pgUrl });
       await db.connect();
       try {
-        for (const m of [stale, fresh]) {
+        for (const m of [stale, fresh, staleWaiting]) {
           await db.query(
             `INSERT INTO chess_matches (id, room_code, match_type, time_control, initial_fen, current_fen, current_turn,
                white_remaining_time_ms, black_remaining_time_ms, increment_seconds, move_version, status,
                started_at, created_at, updated_at)
-             VALUES ($1, $2, 'private', '5+0', $3, $3, 'w', 300000, 300000, 0, 0, 'active', $4, $4, $4)`,
-            [m.id, m.room, initialFen, m.updatedAt]
+             VALUES ($1, $2, 'private', '5+0', $3, $3, 'w', 300000, 300000, 0, 0, $5, $4, $4, $4)`,
+            [m.id, m.room, initialFen, m.updatedAt, m.status]
           );
         }
       } finally {
@@ -549,6 +550,9 @@ test('restart server dengan PostgreSQL: match aktif tanpa room dibersihkan saat 
         assert.equal(row.black_rating_change, 0);
         const still = await readMatchRow(pgUrl, { id: fresh.id });
         assert.equal(still.status, 'active', 'rekaman yang masih baru tidak ikut ditutup');
+        const waitingRow = await waitForMatchRow(pgUrl, { id: staleWaiting.id }, r => r.status === 'cancelled', 'rekaman waiting lama ditutup');
+        assert.equal(waitingRow.termination_reason, 'waiting_expired');
+        assert.equal(waitingRow.white_rating_change, 0);
       } finally {
         await server.stop();
       }

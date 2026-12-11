@@ -209,3 +209,32 @@ test('reset mengembalikan Ludo ke config dan dicatat di audit', async () => {
   assert.deepEqual(logs[0].meta.before.placement[2], [40, 5]);
   assert.deepEqual(logs[0].meta.after.placement[2], [30, 5]);
 });
+
+test('GET menampilkan override yang dibuang beserta alasannya; reset menghapus peringatan', async () => {
+  const admin = await adminUser();
+  const stored = JSON.parse(JSON.stringify(rewards.getDefaultRules('snakes')));
+  stored.kunciLama = 3;
+  const original = console.error;
+  console.error = () => {};
+  try {
+    rewards.stateSlice.apply({
+      rows: [{ game: 'snakes', rules: stored, updated_at: new Date('2031-01-02T00:00:00.000Z'), updated_by: 'adm_lama' }]
+    });
+  } finally {
+    console.error = original;
+  }
+
+  const listed = await apiJson('/api/admin/rewards/rules', { token: admin.token });
+  assert.equal(listed.status, 200);
+  const snakes = listed.data.rules.find(entry => entry.game === 'snakes');
+  assert.equal(snakes.source, 'config');
+  assert.equal(snakes.droppedOverride.reason, 'kunciLama tidak dikenal');
+  assert.equal(snakes.droppedOverride.savedAt, '2031-01-02T00:00:00.000Z');
+  assert.match(snakes.droppedOverride.droppedAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(listed.data.rules.find(entry => entry.game === 'ludo').droppedOverride, null);
+
+  const reset = await apiJson('/api/admin/rewards/rules/snakes/reset', { method: 'POST', token: admin.token });
+  assert.equal(reset.status, 200, JSON.stringify(reset.data));
+  assert.equal(reset.data.rule.droppedOverride, null);
+  assert.equal(reset.data.rule.source, 'config');
+});

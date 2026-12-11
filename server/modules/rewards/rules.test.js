@@ -14,6 +14,7 @@ process.env.NODE_ENV = 'test';
 
 const rewards = require('./index');
 const { GAMES } = require('./config');
+const schema = require('./schema');
 
 test.beforeEach(() => rewards.resetForTests());
 test.after(() => {
@@ -202,4 +203,64 @@ test('hasil baca database menggantikan override lokal (apply)', () => {
   assert.equal(rewards.getRules('quiz').win, 17);
   assert.equal(rewards.describeRule('quiz').updatedBy, 'adm_3');
   assert.equal(rewards.getRules('chess').win, 15);
+});
+
+// Override yang dibuang (D.15): alasan dicatat dan dikirim lewat describeRule, kunci format lama tidak memicu peringatan.
+function loadQuietly(fn) {
+  const original = console.error;
+  console.error = () => {};
+  try {
+    return fn();
+  } finally {
+    console.error = original;
+  }
+}
+
+test('override dengan field yang tidak dikenal dibuang: game memakai default dan alasannya tercatat', () => {
+  const stored = { ...copy(rewards.getDefaultRules('quiz')), hadiahLama: 5 };
+  loadQuietly(() => rewards.stateSlice.load({
+    rewardRules: { quiz: { rules: stored, updatedAt: '2031-01-01T00:00:00.000Z', updatedBy: 'adm_9' } }
+  }));
+  assert.equal(rewards.getRules('quiz').win, 10);
+  assert.equal(rewards.isOverridden('quiz'), false);
+  const info = rewards.describeRule('quiz');
+  assert.equal(info.source, 'config');
+  assert.equal(info.droppedOverride.reason, 'hadiahLama tidak dikenal');
+  assert.equal(info.droppedOverride.savedAt, '2031-01-01T00:00:00.000Z');
+  assert.match(info.droppedOverride.droppedAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(rewards.describeRule('chess').droppedOverride, null);
+});
+
+test('override dengan jumlah angka placement yang salah dibuang, alasan menunjuk path-nya', () => {
+  const stored = copy(rewards.getDefaultRules('ludo'));
+  stored.placement[4] = [30, 20, 15];
+  loadQuietly(() => rewards.stateSlice.apply({
+    rows: [{ game: 'ludo', rules: stored, updated_at: new Date('2031-02-01T00:00:00.000Z'), updated_by: null }]
+  }));
+  assert.equal(rewards.getRules('ludo').placement[4].length, 4);
+  assert.equal(rewards.describeRule('ludo').droppedOverride.reason, 'placement.4 harus berupa daftar 4 angka sesuai jumlah pemain');
+});
+
+test('kunci format lama (botOpponent, winnerMustBeHuman) tidak dianggap alasan dan tidak memicu peringatan', () => {
+  const legacy = { ...copy(rewards.getDefaultRules('chess')), botOpponent: 'allowed', winnerMustBeHuman: true };
+  assert.deepEqual(schema.readStoredRules('chess', legacy).reason, null);
+  rewards.stateSlice.apply({ rows: [{ game: 'chess', rules: legacy, updated_at: new Date(), updated_by: null }] });
+  assert.equal(rewards.isOverridden('chess'), true);
+  assert.equal(rewards.describeRule('chess').droppedOverride, null);
+});
+
+test('droppedOverride hilang setelah aturan disimpan ulang atau direset', async () => {
+  const broken = { ...copy(rewards.getDefaultRules('quiz')), hadiahLama: 1 };
+  const rowFor = rules => ({ rows: [{ game: 'quiz', rules, updated_at: new Date(), updated_by: null }] });
+  loadQuietly(() => rewards.stateSlice.apply(rowFor(broken)));
+  assert.ok(rewards.describeRule('quiz').droppedOverride);
+
+  await rewards.updateRules('quiz', { ...copy(rewards.getDefaultRules('quiz')), win: 12 }, { adminUser: { id: 'adm_1' } });
+  assert.equal(rewards.describeRule('quiz').droppedOverride, null);
+  assert.equal(rewards.getRules('quiz').win, 12);
+
+  loadQuietly(() => rewards.stateSlice.apply(rowFor(broken)));
+  assert.ok(rewards.describeRule('quiz').droppedOverride);
+  await rewards.resetRules('quiz');
+  assert.equal(rewards.describeRule('quiz').droppedOverride, null);
 });

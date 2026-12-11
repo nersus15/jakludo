@@ -219,6 +219,19 @@ export default function CoinRulesPanel({ onToast }) {
               </div>
               <p className="adm-muted">{formatUpdated(entry)}</p>
 
+              {entry.droppedOverride && (
+                <div className="adm-alert adm-alert--warning" role="status">
+                  <span>
+                    Override admin untuk game {meta.label} dibuang karena {entry.droppedOverride.reason}; nilai default
+                    dipakai.
+                  </span>
+                  <p className="adm-muted">
+                    Dibuang saat server memuat aturan {formatDateTime(entry.droppedOverride.droppedAt)}. Simpan aturan
+                    untuk menggantinya, atau kembalikan ke bawaan untuk menghapus override lama.
+                  </p>
+                </div>
+              )}
+
               <div className="adm-form-grid">
                 {(FIELDS[entry.game] || []).map(field => (
                   <div className="adm-field" key={field.id}>
@@ -265,7 +278,7 @@ export default function CoinRulesPanel({ onToast }) {
                   type="button"
                   className="adm-btn adm-btn--secondary"
                   onClick={() => setResetTarget({ game: entry.game, label: meta.label })}
-                  disabled={busy || !isOverride}
+                  disabled={busy || (!isOverride && !entry.droppedOverride)}
                 >
                   Kembalikan ke Bawaan
                 </button>

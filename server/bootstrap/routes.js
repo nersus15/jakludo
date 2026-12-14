@@ -26,6 +26,7 @@ const { registerFeedbackRoutes } = require('../modules/feedback/routes');
 const { registerAdminRoutes } = require('../modules/admin/routes');
 const { registerEmailRoutes } = require('../modules/email/routes');
 const quizEngine = require('../modules/quiz/engine');
+const { registerPublicConfigRoute } = require('../core/http/publicConfig');
 
 // Stok item pemain di cache server berubah: samakan ke room Ludo dan kuis yang sedang berjalan
 function syncUserItemsToRooms(userId) {
@@ -63,6 +64,8 @@ function createApiRouter() {
   registerFeedbackRoutes(api);
   registerAdminRoutes(api);
   registerEmailRoutes(api);
+  // Config publik untuk klien (allowlist, tanpa rahasia)
+  registerPublicConfigRoute(api);
 
   api.use((req, res) => res.status(404).json({ success: false, error: 'Endpoint tidak ditemukan.' }));
 

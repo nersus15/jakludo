@@ -1,9 +1,12 @@
 // Tes modul config terpusat: default dan parsing tiap kunci, kesetaraan dengan default docker-compose lama,
-// dan getter yang membaca env saat diakses.
+// dan larangan membaca process.env di luar modul config.
 'use strict';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 const config = require('./index');
 const { createConfig, DEFINITIONS, DEFAULT_DATA_DIR } = config;
@@ -476,4 +479,39 @@ test('di luar Docker: poolConfig sama dengan implementasi lama', () => {
   // Satu-satunya perbedaan yang disengaja: PGHOST diisi tanpa password memakai default container postgres,
   // seperti yang dulu dilakukan compose (PGPASSWORD=${POSTGRES_PASSWORD:-jakludo_secret}).
   assert.equal(createConfig({ PGHOST: 'postgres' }).db.poolConfig.password, 'jakludo_secret');
+});
+
+// Daftar file non-tes yang masih boleh menyentuh process.env, beserta alasannya.
+const PROCESS_ENV_ALLOWLIST = new Map([
+  ['core/config/index.js', 'modul config itu sendiri'],
+  ['core/config/env.js', 'pemuat .env menulis ke process.env'],
+  ['core/db/backup.js', 'meneruskan env proses ke pg_dump (child process)'],
+  ['run-tests.cjs', 'runner tes menyusun env proses anak'],
+  ['run-pg-tests.cjs', 'runner tes Postgres menyusun env proses anak'],
+  ['testing/helpers.js', 'helper tes']
+]);
+
+test('hanya modul config yang membaca process.env di kode server non-tes', () => {
+  const serverDir = path.join(__dirname, '..', '..');
+  const offenders = [];
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === 'data') continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!/\.(c?js)$/.test(entry.name) || entry.name.endsWith('.test.js')) continue;
+      const rel = path.relative(serverDir, full).split(path.sep).join('/');
+      if (PROCESS_ENV_ALLOWLIST.has(rel)) continue;
+      const lines = fs.readFileSync(full, 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        if (/^\s*\/\//.test(line)) return;
+        if (/process\.env\b/.test(line)) offenders.push(`${rel}:${i + 1}: ${line.trim()}`);
+      });
+    }
+  };
+  walk(serverDir);
+  assert.deepEqual(offenders, [], 'baca env lewat server/core/config, bukan process.env');
 });

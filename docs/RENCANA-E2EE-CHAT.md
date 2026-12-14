@@ -158,7 +158,7 @@ Keputusan tambahan yang diambil saat implementasi:
 
 Verifikasi tahap 1:
 
-- `npm test`: 470 pass, 0 fail, 57 skip (skip = tes PostgreSQL saat `npm test`, dijalankan lewat `test:pg`).
+- `npm test`: 477 pass, 0 fail, 57 skip (skip = tes PostgreSQL saat `npm test`, dijalankan lewat `test:pg`).
 - `npm run test:pg`: semua suite pass (termasuk `chat.test.js` mode PostgreSQL dan restart).
 - `npm run build`: pass.
 - Unit test kripto (`server/modules/social/chatCrypto.test.js`) menguji modul klien yang sama, termasuk kunci server buatan Node.

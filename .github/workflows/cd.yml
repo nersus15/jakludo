@@ -1,0 +1,72 @@
+name: CD
+
+# Deploy production saat tag release (v1.2.3, dst.) di-push. Commit tag wajib sudah ada di main.
+# Secrets yang perlu diisi di Settings > Secrets and variables > Actions (atau environment "production"):
+#   PROD_SSH_HOST         host atau IP server production
+#   PROD_SSH_USER         user SSH yang boleh menjalankan docker
+#   PROD_SSH_KEY          private key SSH khusus deploy (isi file, bukan path)
+#   PROD_SSH_KNOWN_HOSTS  baris known_hosts server (dari: ssh-keyscan -p <port> <host>)
+#   PROD_APP_DIR          path repo di server, mis. /home/deploy/jakludo
+#   PROD_SSH_PORT         opsional, default 22
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+# Satu deploy dalam satu waktu; deploy yang sedang jalan tidak dibatalkan.
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Pastikan tag valid dan commit-nya ada di main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "Nama tag tidak valid: $TAG"; exit 1; }
+          git fetch --quiet origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "Commit tag $TAG belum ada di main. Merge dulu ke main."; exit 1; }
+
+      - name: Siapkan SSH
+        env:
+          SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Jalankan cd.sh di server
+        env:
+          TAG: ${{ github.ref_name }}
+          HOST: ${{ secrets.PROD_SSH_HOST }}
+          USER_NAME: ${{ secrets.PROD_SSH_USER }}
+          PORT: ${{ secrets.PROD_SSH_PORT }}
+          APP_DIR: ${{ secrets.PROD_APP_DIR }}
+        run: |
+          # Server production hanya punya /bin/sh. cd.sh diambil dari tag (bukan file lama di server), disalin
+          # ke .cd.sh.run supaya git checkout di dalamnya tidak mengganti skrip yang sedang dibaca, lalu dihapus.
+          ssh -i ~/.ssh/deploy_key -p "${PORT:-22}" -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            "$USER_NAME@$HOST" \
+            "cd '$APP_DIR' && git fetch --quiet --tags --force origin && git show 'refs/tags/$TAG:cd.sh' > .cd.sh.run || exit 1; sh .cd.sh.run '$TAG'; status=\$?; rm -f .cd.sh.run; exit \$status"
+
+      - name: Hapus kunci SSH
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

@@ -164,6 +164,10 @@ Verifikasi tahap 1:
 - Unit test kripto (`server/modules/social/chatCrypto.test.js`) menguji modul klien yang sama, termasuk kunci server buatan Node.
 - Catatan: satu kali `npm test` di awal (sebelum perubahan apa pun) melaporkan 3 fail; dua proses ulang berikutnya hijau. Tidak diselidiki lebih jauh.
 
+- Sesi kunci (`chatKeySession.mjs`) diuji di `server/modules/social/chatKeySession.test.js` terhadap server sungguhan: login membuka kunci dan mengubah mode server ke password, DM dua arah, sesi terkunci, password salah, reset admin lalu kunci baru dan pesan lama tidak terbuka, ganti password, dan logout.
+- Browser (Chromium headless, lewat CDP): Web Crypto dan modul kripto berjalan di browser. CryptoKey non-extractable tersimpan di IndexedDB, bisa dibaca lagi dan dipakai untuk enkripsi, dan tidak bisa diekspor. Bungkus dan buka private key dengan PBKDF2 600.000 iterasi memakan sekitar 0,4 detik di browser ini.
+
 Belum diverifikasi:
 
-- Alur UI di browser nyata (login, banner buka kunci, kirim dan terima DM, reset admin) belum dijalankan. Tes hanya mencakup server dan modul kripto.
+- Komponen React di browser nyata (banner buka kunci di FriendsModal, form ganti password, form reset admin) belum dijalankan. Penyimpanan IndexedDB di jalur `chatKeySession` (readLocal, writeLocal) belum diuji end-to-end karena tes Node tidak punya IndexedDB.
+- Tes browser ini tidak dimasukkan ke repo. Harness kecil memakai server statis di luar repo.

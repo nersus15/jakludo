@@ -10,6 +10,7 @@ const STORE = 'keys';
 const PEER_CACHE_MS = 5 * 60 * 1000;
 export const LOCKED_TEXT = 'Pesan terenkripsi. Buka kunci chat untuk membacanya.';
 export const OLD_KEY_TEXT = 'Pesan tidak bisa dibuka (kunci lama).';
+export const KEY_LOAD_TEXT = 'Pesan terenkripsi. Kunci lawan bicara gagal dimuat, coba lagi nanti.';
 
 const session = {
   userId: '',
@@ -350,15 +351,22 @@ export async function encryptDirectText(peerId, text) {
 async function openText(message, peerId) {
   if (!message || Number(message.enc) !== 1) return { text: message?.text ?? '', state: 'plain' };
   if (session.status !== 'ready' || !session.privateKey) return { text: LOCKED_TEXT, state: 'locked' };
+  // Gagal mengambil kunci lawan bicara (jaringan, bukan kunci basi)
+  let cached;
+  try {
+    cached = await peerInfo(peerId);
+  } catch {
+    return { text: KEY_LOAD_TEXT, state: 'error' };
+  }
   // Kunci peer di cache bisa basi setelah reset; coba sekali lagi dengan data segar.
-  for (const fresh of [false, true]) {
+  for (const peer of [cached, null]) {
     try {
-      const peer = await peerInfo(peerId, { fresh });
-      if (!peer.publicKey) break;
-      const key = await dmKeyFor(peerId, peer);
+      const current = peer || (await peerInfo(peerId, { fresh: true }));
+      if (!current.publicKey) break;
+      const key = await dmKeyFor(peerId, current);
       return { text: await chat.decryptText(key, message.text, message.encIv), state: 'ok' };
     } catch {
-      // coba lagi dengan data segar, lalu jatuh ke kunci lama
+      // lanjut ke data segar, atau jatuh ke kunci lama
     }
   }
   return { text: OLD_KEY_TEXT, state: 'old-key' };

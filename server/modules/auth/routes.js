@@ -1,7 +1,6 @@
 // Route autentikasi: cek ketersediaan, daftar, masuk, verifikasi email, Google, dan sesi.
 
 const appConfig = require('../../core/config');
-const { getPublicConfig } = appConfig;
 const users = require('../users');
 const accounts = require('./accounts');
 const emailVerification = require('./emailVerification');
@@ -324,17 +323,16 @@ function registerAuthRoutes(api, { recordAdminAudit, sendAccountVerificationEmai
     });
   }));
 
-  // Endpoint lama dipertahankan untuk kompatibilitas; klien baru memakai GET /api/config.
   api.get('/auth/recaptcha/config', (req, res) => {
     loadDotEnv(true);
-    const { recaptcha: publicRecaptcha } = getPublicConfig();
-    res.json({ success: true, ...publicRecaptcha });
+    const { siteKey, isConfigured } = appConfig.recaptcha;
+    res.json({ success: true, enabled: isConfigured && Boolean(siteKey), siteKey });
   });
 
   api.get('/auth/google/config', (req, res) => {
     loadDotEnv(true);
-    const { google } = getPublicConfig();
-    res.json({ success: true, ...google });
+    const { clientId } = appConfig.google;
+    res.json({ success: true, enabled: Boolean(clientId), clientId });
   });
 
   api.post('/auth/google', asyncRoute(async (req, res) => {

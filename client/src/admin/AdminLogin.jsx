@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from './api';
-import { loadConfig } from '../shared/config';
 import AdminIcon from './components/AdminIcons';
 import playgoLogo from '../assets/playgo-logo-sm.webp';
 
@@ -61,12 +60,15 @@ export default function AdminLogin({ nonAdminUser = null, onLoginSuccess, onSwit
 
   useEffect(() => {
     let active = true;
-    loadConfig({ refresh: true }).then(({ recaptcha }) => {
-      if (active && recaptcha.enabled && recaptcha.siteKey) {
-        setRecaptchaCfg({ enabled: true, siteKey: recaptcha.siteKey });
-        loadRecaptchaScript(recaptcha.siteKey);
-      }
-    });
+    fetch('/api/auth/recaptcha/config')
+      .then(r => r.json())
+      .then(data => {
+        if (active && data?.success && data.enabled && data.siteKey) {
+          setRecaptchaCfg({ enabled: true, siteKey: data.siteKey });
+          loadRecaptchaScript(data.siteKey);
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };

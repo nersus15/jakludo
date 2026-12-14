@@ -19,7 +19,7 @@ const config = require('../config');
 
 // Snapshot yang lebih tua dari batas ini ditutup dan tidak dipulihkan. Dapat diatur lewat ROOM_RESTORE_MAX_AGE_MS
 // (milidetik). Nilai kosong atau tidak valid memakai default.
-const DEFAULT_RESTORE_MAX_AGE_MS = config.defaultOf('ROOM_RESTORE_MAX_AGE_MS');
+const DEFAULT_RESTORE_MAX_AGE_MS = config.load({}).rooms.restoreMaxAgeMs;
 
 function getRestoreMaxAgeMs() {
   return config.rooms.restoreMaxAgeMs;
@@ -27,7 +27,7 @@ function getRestoreMaxAgeMs() {
 
 // Snapshot yang gagal dipulihkan dibiarkan untuk diperiksa, lalu dihapus sweep setelah batas ini (sejak kegagalan
 // tercatat). Dapat diatur lewat ROOM_FAILED_SNAPSHOT_MAX_AGE_MS (milidetik). Nilai kosong atau tidak valid memakai default.
-const DEFAULT_FAILED_SNAPSHOT_MAX_AGE_MS = config.defaultOf('ROOM_FAILED_SNAPSHOT_MAX_AGE_MS');
+const DEFAULT_FAILED_SNAPSHOT_MAX_AGE_MS = config.load({}).rooms.failedSnapshotMaxAgeMs;
 const FAILED_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
 function getFailedSnapshotMaxAgeMs() {

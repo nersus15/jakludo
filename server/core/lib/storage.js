@@ -11,7 +11,6 @@ const {
 } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const config = require('../config');
-const { createConfig } = config;
 
 const PRESIGN_TTL_SEC = config.s3.presignTtlSec; // default 10 menit
 
@@ -24,7 +23,7 @@ let mockAdapter = null;
 
 // Setelan S3 dari core/config; argumen env opsional untuk membaca objek env selain process.env (tes).
 function getS3Config(env) {
-  return (env ? createConfig(env) : config).s3.settings;
+  return (env ? config.load(env) : config).s3.settings;
 }
 
 function getClients() {

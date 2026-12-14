@@ -14,7 +14,7 @@ const { spawnSync } = require('child_process');
 const { Pool } = require('pg');
 const { loadDotEnv, reloadDotEnvIfChanged } = require('../config/env');
 const config = require('../config');
-const { createConfig, parseDatabaseUrl } = config;
+const { parseDatabaseUrl } = config;
 
 const MIGRATIONS_DIR = path.join(__dirname, 'migrations');
 const DEFAULT_DATA_DIR = config.paths.dataDir;
@@ -25,7 +25,7 @@ const MIGRATION_LOCK_ID = 74656231;
 // Argumen env opsional dipakai tes dan bootstrap.init({ env }) untuk membaca objek env selain process.env.
 function getPoolConfig(env) {
   loadDotEnv();
-  return (env ? createConfig(env) : config).db.poolConfig;
+  return (env ? config.load(env) : config).db.poolConfig;
 }
 
 function listMigrationFiles(dir = MIGRATIONS_DIR) {

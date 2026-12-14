@@ -242,9 +242,10 @@ function legacyComposeEnv(dotenv) {
   };
 }
 
-// Env container jakludo menurut docker-compose.yml baru: env_file .env, lalu hanya NODE_ENV, PORT, dan PGHOST.
+// Env container jakludo menurut docker-compose.yml baru: tanpa blok environment. NODE_ENV dan PORT berasal dari
+// ENV di Dockerfile dan bisa ditimpa .env (env_file). PGHOST=postgres ditulis di .env prod.
 function newComposeEnv(dotenv) {
-  return { ...dotenv, NODE_ENV: 'production', PORT: '5172', PGHOST: dotenv.PGHOST || 'postgres' };
+  return { NODE_ENV: 'production', PORT: '5172', ...dotenv, PGHOST: dotenv.PGHOST || 'postgres' };
 }
 
 const DOTENV_CASES = [

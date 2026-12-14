@@ -36,23 +36,16 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "${PORT:-5172}:5172"
+      - "${PORT:-5172}:${PORT:-5172}"
+    # Semua setelan aplikasi dibaca dari .env; yang tidak diisi memakai default di server/core/config/index.js.
     env_file:
       - .env
-    # Semua setelan aplikasi dibaca dari .env; default-nya ada di server/core/config/index.js.
-    # Blok environment hanya berisi yang khusus topologi Docker.
-    environment:
-      - NODE_ENV=production
-      - PORT=5172
-      # Host database = service postgres di jaringan internal Docker (bukan localhost). User, password,
-      # dan nama database mengikuti POSTGRES_USER/POSTGRES_PASSWORD/POSTGRES_DB di .env, sama dengan service postgres.
-      - PGHOST=${PGHOST:-postgres}
     volumes:
       # Folder data lokal tetap di-mount agar saat pertama kali deploy dengan PostgreSQL,
       # file jakludo.db lama otomatis dimigrasikan ke PostgreSQL dan hasil backup tersimpan di host.
       - ./server/data:/app/server/data
     healthcheck:
-      test: [ "CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5172/health" ]
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:$${PORT:-5172}/health" ]
       interval: 30s
       timeout: 5s
       retries: 3

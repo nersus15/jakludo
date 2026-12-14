@@ -362,6 +362,34 @@ function registerSocialRoutes(api) {
     const user = requireUser(req, res);
     if (!user) return;
     const result = await social.sendGroupTextMessage(req.params.id, user.id, req.body || {});
+    if (result.error) {
+      return res.status(result.status || 400).json({ success: false, error: result.error, ...(result.code ? { code: result.code } : {}) });
+    }
+    res.json({ success: true, ...result });
+  }));
+
+  // Kunci grup tahap 2 (docs/RENCANA-E2EE-CHAT.md): kunci saya, anggota yang belum punya kunci, dan pembagian kunci.
+  api.get('/groups/:id/chat-keys', asyncRoute(async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const result = social.getGroupChatKeysFor(req.params.id, user.id);
+    if (result.error) return res.status(result.status || 400).json({ success: false, error: result.error });
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, ...result });
+  }));
+
+  api.get('/groups/:id/chat-keys/pending', asyncRoute(async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const result = await social.getGroupChatKeyPending(req.params.id, user.id);
+    if (result.error) return res.status(result.status || 400).json({ success: false, error: result.error });
+    res.json({ success: true, ...result });
+  }));
+
+  api.post('/groups/:id/chat-keys', asyncRoute(async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const result = await social.postGroupChatKeys(req.params.id, user.id, req.body || {});
     if (result.error) return res.status(result.status || 400).json({ success: false, error: result.error });
     res.json({ success: true, ...result });
   }));

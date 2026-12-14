@@ -145,3 +145,48 @@ export async function decryptText(aesKey, ciphertextBase64, ivBase64) {
   if (typeof parsed?.text !== 'string') throw new Error('Format pesan terenkripsi tidak dikenal.');
   return parsed.text;
 }
+
+// ==========================================
+// KUNCI GRUP (tahap 2): AES-GCM 256 acak per versi, dibungkus untuk tiap anggota
+// ==========================================
+
+const GROUP_WRAP_SALT = encoder.encode('group_wrap');
+const GROUP_WRAP_INFO = encoder.encode('playgo-group-wrap-v1');
+
+// Kunci grup mentah (32 byte). Disimpan hanya di memori browser karena perlu dibungkus ulang untuk anggota lain.
+export function generateGroupKeyBytes() {
+  return randomBytes(32);
+}
+
+export function importGroupKey(rawBytes) {
+  return subtle.importKey('raw', rawBytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+// Kunci pembungkus: ECDH(privat saya, publik anggota) lalu HKDF. Pembagi dan anggota menghitung kunci yang sama.
+export async function deriveGroupWrapKey(myPrivateKey, theirPublicKey) {
+  const shared = await subtle.deriveBits({ name: 'ECDH', public: theirPublicKey }, myPrivateKey, 256);
+  const hkdfKey = await subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']);
+  return subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: GROUP_WRAP_SALT, info: GROUP_WRAP_INFO },
+    hkdfKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+// Hasil: 48 byte (kunci 32 byte + tag 16 byte) dan IV 12 byte, siap dikirim ke POST /api/groups/:id/chat-keys.
+export async function wrapGroupKey(wrapKey, rawBytes) {
+  const iv = randomBytes(12);
+  const sealed = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, wrapKey, rawBytes));
+  return { wrappedKey: toBase64(sealed), wrapIv: toBase64(iv) };
+}
+
+export async function unwrapGroupKey(wrapKey, wrappedKeyBase64, wrapIvBase64) {
+  const plain = await subtle.decrypt(
+    { name: 'AES-GCM', iv: fromBase64(wrapIvBase64) },
+    wrapKey,
+    fromBase64(wrappedKeyBase64)
+  );
+  return new Uint8Array(plain);
+}

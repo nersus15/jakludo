@@ -24,6 +24,7 @@ process.env.JAKLUDO_DATA_DIR = dataDir;
 process.env.NODE_ENV = 'test';
 
 const { io: ioClient } = require('socket.io-client');
+const fixture = require('../../testing/chatKeyFixture');
 const { server, shutdown } = require('../../index');
 const bootstrap = require('../../bootstrap/state');
 const storage = require('../../core/lib/storage');
@@ -109,6 +110,13 @@ function apiFetch(token, method, route, body) {
     },
     body: body ? JSON.stringify(body) : undefined
   }).then(async r => ({ status: r.status, ...(await r.json()) }));
+}
+
+// Teks grup wajib terenkripsi (tahap 2 E2EE). Isi acak dengan bentuk valid; server tidak membukanya.
+async function sendGroupText(token, groupId, fields = {}) {
+  const { ciphertext, body } = await fixture.encryptedGroupText(apiFetch, token, groupId, fields);
+  const res = await apiFetch(token, 'POST', `/api/groups/${groupId}/messages`, body);
+  return { ...res, ciphertext };
 }
 
 function wavBuffer(pcmDataSize = 1600) {
@@ -314,21 +322,26 @@ test('riwayat grup: kirim, paginasi, pesan terakhir dan urutan daftar grup, repl
   await wait(40);
 
   // 35 teks bolak-balik. Genap dari owner, ganjil dari member.
+  const cipherOf = new Map(); // id pesan -> ciphertext yang dikirim
   for (let i = 0; i < 35; i++) {
     const sender = i % 2 === 0 ? owner : member;
-    const res = await apiFetch(sender.token, 'POST', `/api/groups/${groupId}/messages`, { text: `grp-${i}` });
+    const res = await sendGroupText(sender.token, groupId);
     assert.equal(res.success, true);
+    assert.equal(res.message.enc, 1);
+    assert.equal(res.message.text, res.ciphertext, 'server menyimpan ciphertext utuh');
+    cipherOf.set(res.message.id, res.ciphertext);
     grpIds.push(res.message.id);
   }
 
   // Balasan ke pesan lama (sender grp-2 adalah owner).
-  const reply = await apiFetch(member.token, 'POST', `/api/groups/${groupId}/messages`, { text: 'balas grp-2', replyToId: grpIds[4] });
+  const reply = await sendGroupText(member.token, groupId, { replyToId: grpIds[4] });
   assert.equal(reply.message.replyToId, grpIds[4]);
-  assert.equal(reply.message.replyTo.text, 'grp-2');
+  assert.equal(reply.message.replyTo.text, cipherOf.get(grpIds[4]), 'snippet balasan berisi ciphertext pesan asli');
+  assert.equal(reply.message.replyTo.enc, 1);
   assert.equal(reply.message.replyTo.sender.userId, owner.user.id);
   grpIds.push(reply.message.id);
 
-  const orphan = await apiFetch(owner.token, 'POST', `/api/groups/${groupId}/messages`, { text: 'yatim', replyToId: 'msg_tidak_ada' });
+  const orphan = await sendGroupText(owner.token, groupId, { replyToId: 'msg_tidak_ada' });
   assert.equal(orphan.message.replyTo, null);
   grpIds.push(orphan.message.id);
 
@@ -343,7 +356,7 @@ test('riwayat grup: kirim, paginasi, pesan terakhir dan urutan daftar grup, repl
 
   // Event group:message ke anggota yang sedang di room grup: sama dengan respons HTTP.
   const grpEvent = once(sockMember, 'group:message');
-  const live = await apiFetch(owner.token, 'POST', `/api/groups/${groupId}/messages`, { text: 'realtime grup' });
+  const live = await sendGroupText(owner.token, groupId);
   const received = await grpEvent;
   assert.deepEqual(received, live.message);
   grpIds.push(live.message.id);
@@ -377,7 +390,7 @@ test('riwayat grup: kirim, paginasi, pesan terakhir dan urutan daftar grup, repl
   assert.match(g2.groups[0].lastMessage.text, /dibuat oleh/);
 
   // Pesan baru di grup pertama: grup itu kembali ke atas.
-  const back = await apiFetch(member.token, 'POST', `/api/groups/${groupId}/messages`, { text: 'balik ke grup satu' });
+  const back = await sendGroupText(member.token, groupId);
   assert.equal(back.success, true);
   const g3 = await apiFetch(owner.token, 'GET', '/api/groups');
   assert.deepEqual(g3.groups.map(g => g.id), [groupId, groupTwoId]);

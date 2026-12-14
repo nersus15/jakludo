@@ -158,7 +158,7 @@ async function shareRoomToChat(socket, target, { baseUrl } = {}) {
 
   let result;
   if (target.type === 'group') {
-    result = await social.sendGroupTextMessage(String(target.id), ctx.senderUserId, { text });
+    result = await social.sendGroupServerTextMessage(String(target.id), ctx.senderUserId, { text });
   } else if (target.type === 'dm') {
     result = await social.sendDirectServerTextMessage(ctx.senderUserId, String(target.id), { text });
   } else {

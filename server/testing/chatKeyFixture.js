@@ -55,4 +55,58 @@ async function encryptedDmText(getJson, toId, fields = {}) {
   };
 }
 
-module.exports = { clientKeyPayload, rewrapPayloadFor, randomCiphertext, randomPublicKeyB64, encryptedDmText };
+// Kunci grup untuk tes (tahap 2): body POST /api/groups/:id/chat-keys dengan pembungkus acak per anggota.
+// members: [{ userId, keyVersion }] dari GET .../chat-keys/pending.
+function groupKeysBody({ version, expectedVersion, distributorKeyVersion, members }) {
+  return {
+    version,
+    expectedVersion,
+    distributorKeyVersion,
+    keys: members.map(m => ({
+      userId: m.userId,
+      memberKeyVersion: m.keyVersion,
+      wrappedKey: crypto.randomBytes(48).toString('base64'),
+      wrapIv: crypto.randomBytes(12).toString('base64')
+    }))
+  };
+}
+
+// Membuat versi kunci grup bila perlu, seperti klien: versi pertama, atau versi baru saat rotasi. request(token, method,
+// route, body) mengembalikan JSON respons beserta status. Mengembalikan versi kunci yang dipakai untuk mengirim.
+async function ensureGroupKey(request, token, groupId) {
+  const pending = await request(token, 'GET', `/api/groups/${groupId}/chat-keys/pending`);
+  if (pending.chatKeyVersion >= 1 && !pending.rotationPending) return pending.chatKeyVersion;
+  const me = await request(token, 'GET', '/api/chat-keys/me');
+  const version = pending.chatKeyVersion + 1;
+  const res = await request(
+    token,
+    'POST',
+    `/api/groups/${groupId}/chat-keys`,
+    groupKeysBody({
+      version,
+      expectedVersion: pending.chatKeyVersion,
+      distributorKeyVersion: me.keyVersion,
+      members: pending.members.map(m => ({ userId: m.userId, keyVersion: m.keyVersion }))
+    })
+  );
+  if (!res.success) throw new Error(`POST chat-keys grup gagal: ${res.status} ${res.error}`);
+  return version;
+}
+
+// Body POST /api/groups/:id/messages untuk teks grup terenkripsi. ciphertext dikembalikan agar tes bisa mencocokkan.
+async function encryptedGroupText(request, token, groupId, fields = {}) {
+  const keyVersion = await ensureGroupKey(request, token, groupId);
+  const { ciphertext, iv } = randomCiphertext();
+  return { ciphertext, body: { enc: 1, ciphertext, iv, keyVersion, ...fields } };
+}
+
+module.exports = {
+  clientKeyPayload,
+  rewrapPayloadFor,
+  randomCiphertext,
+  randomPublicKeyB64,
+  encryptedDmText,
+  groupKeysBody,
+  ensureGroupKey,
+  encryptedGroupText
+};

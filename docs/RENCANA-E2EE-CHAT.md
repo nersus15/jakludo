@@ -1,6 +1,6 @@
 # Rencana Enkripsi End-to-End Chat PlayGo
 
-Status: tahap 1 (kunci user dan DM teks) selesai dan sudah diperbaiki keamanannya (lihat "Perbaikan keamanan tahap 1"). Tahap 2 dan 3 belum. Dibuat 14 Des 2026.
+Status: tahap 1 (kunci user dan DM teks) selesai dan sudah diperbaiki keamanannya (lihat "Perbaikan keamanan tahap 1"). Tahap 2 (grup teks) selesai. Tahap 3 (media) belum. Dibuat 14 Des 2026.
 
 ## Keputusan
 
@@ -111,7 +111,11 @@ Ciphertext disimpan di kolom `text` yang sudah ada (base64) supaya alur simpan, 
 | `GET /api/chat-keys/me` | Kunci saya. Mode password: blob terbungkus + salt. Mode server: private key yang sudah dibuka server (lewat TLS). Selalu menyertakan `history`: private key riwayat mode server milik sendiri (`Cache-Control: no-store`). |
 | `PUT /api/chat-keys/me` | Simpan kunci baru atau bungkus ulang, dengan `expectedVersion` agar tidak tertimpa dari dua perangkat. Dari mode server wajib pasangan baru (versi naik). |
 | `GET /api/chat-keys?userIds=` | Public key versi aktif teman atau sesama anggota grup saja. |
-| `GET /api/chat-keys/history?userId=` | Semua public key teman (versi lama dan aktif), hanya untuk teman atau diri sendiri. Dipakai untuk pesan dengan versi lama lawan bicara. |
+| `GET /api/chat-keys/history?userId=` | Semua public key teman atau sesama anggota grup (versi lama dan aktif), dan diri sendiri. Dipakai untuk pesan dengan versi lama lawan bicara dan untuk membuka kunci grup. |
+| `GET /api/groups/:id/chat-keys` | Kunci grup yang dibungkus untuk saya (semua versi), versi terbaru, dan status rotasi. `Cache-Control: no-store`. |
+| `GET /api/groups/:id/chat-keys/pending` | Semua anggota dengan public key versi aktifnya dan `hasKey` (sudah punya kunci versi terbaru). Dipakai pembagi. |
+| `POST /api/groups/:id/chat-keys` | Buat versi baru (`version = chatKeyVersion + 1`, `expectedVersion = chatKeyVersion`, wajib mencakup semua anggota) atau bagikan versi yang ada (`version = chatKeyVersion`) ke anggota yang belum punya atau kuncinya berganti. Versi kunci pembagi dan anggota dicek server. |
+| `POST .../messages` (grup) | Teks grup wajib `enc: 1` dengan `keyVersion` = versi terbaru. 409 `rotation_required` bila rotasi menunggu. |
 | `GET /api/groups/:id/chat-keys` | Kunci grup yang dibungkus untuk saya (semua versi yang saya punya). |
 | `POST /api/groups/:id/chat-keys` | Bagikan kunci versi tertentu ke anggota yang belum punya, atau buat versi baru (`expectedVersion`). |
 | `PATCH /api/auth/profile` | Bila password berubah, wajib menyertakan blob kunci baru. |
@@ -121,11 +125,12 @@ Event socket `dm:message` dan pesan grup ikut membawa `enc`, `encIv`, dan versi 
 
 ## Kunci grup
 
-- Grup baru: pembuat grup membuat versi 1 dan membungkusnya untuk semua anggota.
-- **Anggota masuk:** anggota online yang memegang kunci terbaru membungkusnya untuk anggota baru secara otomatis saat membuka grup. Anggota baru tidak bisa membaca pesan dari versi sebelum ia masuk.
-- **Anggota keluar atau dikeluarkan:** server menandai grup perlu rotasi. Pengirim berikutnya membuat versi baru untuk anggota yang tersisa sebelum mengirim.
+- Grup baru: pembuat grup **tidak** membuat kunci. Versi 1 dibuat pengirim pertama yang kuncinya sudah siap (`expectedVersion = 0`).
+- **Anggota masuk:** anggota online yang memegang kunci terbaru membungkusnya untuk anggota baru secara otomatis saat membuka grup (`syncGroupKeys`). Anggota baru tidak bisa membaca pesan dari versi sebelum ia masuk.
+- **Anggota keluar atau dikeluarkan:** server menandai grup perlu rotasi. Pengirim berikutnya membuat versi baru untuk anggota yang tersisa sebelum mengirim. Pengiriman yang masuk sebelum rotasi dibuat ditolak 409 `rotation_required`, klien membuat versi lalu mengirim ulang.
 - **Belum ada yang online untuk membagikan kunci:** anggota baru boleh membuat versi baru sendiri lewat `expectedVersion`. Bila bentrok, server menolak dan klien mengambil versi terbaru.
-- Pesan sistem dan kartu match tetap plaintext (K6).
+- Pesan sistem dan kartu match tetap plaintext (K6). Link undangan room ke grup juga tetap `enc = 0`, teksnya utuh, sehingga kartu "Gabung" tetap bisa dibaca setelah merge.
+- Media grup tetap plaintext sampai tahap 3.
 
 ## Yang berubah di fitur lain
 
@@ -217,3 +222,25 @@ Tes (ditambahkan atau diubah):
 - `server/modules/social/chatKeySession.test.js`: login memakai pasangan baru (tidak pernah sama dengan kunci server sebelumnya); pesan sebelum reset terbaca lawan bicara; DM tetap terkirim setelah reset; pesan dengan versi lama lawan bicara terbaca; pesan dengan versi yang hilang tampil "kunci lama".
 - `server/modules/social/chatEncryption.test.js`: DM ke user setelah reset admin tetap terkirim dengan versi server sementara; riwayat public key pesan dengan versi lama lawan bicara.
 - `server/core/db/db.pg.test.js`: migrasi 043 dan arsip versi di PostgreSQL.
+
+### Tahap 2: grup teks (selesai)
+
+Keputusan tambahan yang diambil saat implementasi:
+
+- **Migrasi 044** (`044_group_chat_keys.sql`): `groups.chat_key_version`, `groups.chat_key_rotation_pending`, tabel `group_chat_keys`, dan kolom `enc`, `enc_iv`, `group_key_version` di `group_messages`. Tabel riwayat ada di 043.
+- **Kolom tambahan di `group_chat_keys`:** `member_key_version` (versi kunci anggota saat dibungkus) dan `distributor_key_version`. Tanpa `member_key_version`, entri yang dibungkus untuk kunci lama anggota tidak bisa dikenali sebagai basi setelah ia ganti kunci (peralihan server -> password, reset admin). Anggota yang kuncinya berganti dibagi ulang lewat `hasKey = false`.
+- **Pembagi tidak diverifikasi.** Server tidak bisa memeriksa bahwa pembagi benar-benar memegang kunci versi itu (isinya terbungkus). Server hanya memeriksa bentuk, versi kunci pembagi, dan keanggotaan. Anggota yang nakal bisa mengirim bungkusan rusak; anggota lain tidak bisa membuka versi itu (pesan tampil "kunci lama"). Risiko ini diterima untuk tahap 2.
+- **Anggota yang dikeluarkan kehilangan akses ke kunci grup** (`GET /chat-keys` 403). Pesan yang sudah ada dan kuncinya dimiliknya hanya terbuka selama sesi itu. Setelah dikeluarkan, ia tidak mendapat versi baru dan tidak bisa membuka pesan versi baru. Ini yang dijanjikan rotasi.
+- **Akses kunci publik grup:** diri sendiri, teman, atau sesama anggota grup yang sama (`canReadChatKeys`). Orang lain tetap 403.
+- **Kunci grup hanya di memori browser** (bytes mentah, tidak di IndexedDB). Perlu dibagi ulang lewat `syncGroupKeys` setiap kali sesi dibuka. Bytes mentah perlu untuk membungkus ulang ke anggota lain.
+- **Pratinjau pesan grup terakhir** di daftar grup dan event socket dibuka di browser sebelum ditampilkan, sama seperti DM. Balasan (`replyTo`) juga memakai `groupKeyVersion` di snippet.
+- **Pengiriman gagal 409** (rotasi atau versi berubah): klien sekali lagi mengambil status lalu mengirim ulang. Lebih dari sekali gagal ditampilkan sebagai error.
+- **Ukuran pesan grup** sama dengan DM: ciphertext sampai 8.192 karakter base64.
+- Route `POST /groups/:id/messages` menolak teks polos dengan 400. Pesan sistem dan undangan room dibuat server dengan `sendGroupServerTextMessage` (`enc = 0`).
+
+Tes (ditambahkan atau diubah):
+
+- `server/modules/social/groupChatKeys.test.js` (juga di `test:pg`): versi 1 lewat `expectedVersion` dan konflik 409; versi baru wajib mencakup semua anggota; pembagi harus memakai versi sekarang; teks polos ditolak; rotasi memaksa versi baru dan anggota yang keluar tidak mendapat versi baru; anggota baru dan kunci yang berganti dibagi ulang; kunci publik sesama anggota grup; pesan sistem tetap plaintext.
+- `server/modules/social/chatKeySession.test.js`: pengirim pertama membuat versi 1; anggota membuka pesan; anggota baru membaca pesan versi lama lewat pembagian dari anggota lain; rotasi setelah keluar, dan anggota yang keluar tidak bisa membuka pesan versi baru.
+- `server/modules/social/chat.test.js` dan `social.test.js`: teks grup dikirim terenkripsi; snippet balasan berisi ciphertext utuh.
+- `server/test/contract.test.js` snapshot rute baru dan field `enc`, `encIv`, `groupKeyVersion` di pratinjau grup.

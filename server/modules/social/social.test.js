@@ -183,10 +183,15 @@ test('chat grup: kirim teks, kompresi foto (WebP) & voice note ke MinIO dengan p
   const { group } = await apiFetch(u.token, 'POST', '/api/groups', { name: 'Grup Media' });
 
   // Kirim pesan teks
-  const txtRes = await apiFetch(u.token, 'POST', `/api/groups/${group.id}/messages`, { text: 'Halo semuanya!' });
+  // Teks grup wajib terenkripsi (tahap 2 E2EE): server menyimpan ciphertext yang dikirim klien
+  const { ciphertext, body } = await chatKeyFixture.encryptedGroupText(apiFetch, u.token, group.id);
+  const txtRes = await apiFetch(u.token, 'POST', `/api/groups/${group.id}/messages`, body);
   assert.equal(txtRes.success, true);
   assert.equal(txtRes.message.type, 'text');
-  assert.equal(txtRes.message.text, 'Halo semuanya!');
+  assert.equal(txtRes.message.enc, 1);
+  assert.equal(txtRes.message.text, ciphertext);
+  const plainRes = await apiFetch(u.token, 'POST', `/api/groups/${group.id}/messages`, { text: 'polos' });
+  assert.equal(plainRes.status, 400, 'teks grup polos ditolak');
 
   // Buat gambar PNG 2400x1200 lalu unggah -> harus dikompresi ke WebP <= 1600px dan diunggah ke MinIO
   const pngBuffer = await sharp({

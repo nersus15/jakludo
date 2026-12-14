@@ -19,7 +19,8 @@ const state = {
   groups: new Map(),           // groupId -> { id, name, ownerId, createdAt }
   groupMembers: new Map(),     // groupId -> Map<userId, { groupId, userId, role, joinedAt }>
   groupInvites: new Map(),     // inviteId -> { id, groupId, inviterId, inviteeId, createdAt }
-  groupMessages: new Map()     // groupId -> Array<msgRow> (urut lama -> baru)
+  groupMessages: new Map(),    // groupId -> Array<msgRow> (urut lama -> baru)
+  groupChatKeys: new Map()     // groupId -> Array<entri kunci grup> (lihat "KUNCI GRUP")
 };
 
 // Kehadiran online per userId -> Set<socketId>
@@ -90,6 +91,9 @@ function groupMsgFromRow(r) {
     mediaDurationMs: r.media_duration_ms ? Number(r.media_duration_ms) : null,
     matchCode: r.match_code || null,
     replyToId: r.reply_to_id || null,
+    enc: r.enc ? 1 : 0,
+    encIv: r.enc_iv || null,
+    groupKeyVersion: r.group_key_version == null ? null : Number(r.group_key_version),
     createdAt: Number(r.created_at)
   };
 }
@@ -261,7 +265,8 @@ function persistLocalSocial() {
       groups: Array.from(state.groups.values()),
       groupMembers: Array.from(state.groupMembers.values()).flatMap(m => Array.from(m.values())),
       groupInvites: Array.from(state.groupInvites.values()),
-      groupMessages: Array.from(state.groupMessages.values()).flat()
+      groupMessages: Array.from(state.groupMessages.values()).flat(),
+      groupChatKeys: Array.from(state.groupChatKeys.values()).flat()
     };
     fs.writeFileSync(LOCAL_SOCIAL_FILE, JSON.stringify(dump));
   } catch (err) {
@@ -285,7 +290,7 @@ function bootstrapLocalSocial() {
       list.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
     }
     for (const g of dump.groups || []) {
-      state.groups.set(g.id, g);
+      state.groups.set(g.id, { chatKeyVersion: 0, chatKeyRotationPending: false, ...g });
       if (!state.groupMembers.has(g.id)) state.groupMembers.set(g.id, new Map());
       if (!state.groupMessages.has(g.id)) state.groupMessages.set(g.id, []);
     }
@@ -295,6 +300,10 @@ function bootstrapLocalSocial() {
     }
     for (const inv of dump.groupInvites || []) {
       state.groupInvites.set(inv.id, inv);
+    }
+    for (const k of dump.groupChatKeys || []) {
+      if (!state.groupChatKeys.has(k.groupId)) state.groupChatKeys.set(k.groupId, []);
+      state.groupChatKeys.get(k.groupId).push(k);
     }
     for (const msg of dump.groupMessages || []) {
       if (!state.groupMessages.has(msg.groupId)) state.groupMessages.set(msg.groupId, []);
@@ -320,13 +329,15 @@ async function hydrateFromPostgres() {
   state.groupMembers.clear();
   state.groupInvites.clear();
   state.groupMessages.clear();
+  state.groupChatKeys.clear();
 
   // Riwayat chat tidak dimuat di sini. Pesan dibaca per percakapan saat dibutuhkan (lihat usesPgChat).
-  const [friendsRes, groupsRes, membersRes, invitesRes] = await Promise.all([
+  const [friendsRes, groupsRes, membersRes, invitesRes, groupKeysRes] = await Promise.all([
     pool.query('SELECT * FROM friendships'),
     pool.query('SELECT * FROM groups'),
     pool.query('SELECT * FROM group_members'),
-    pool.query('SELECT * FROM group_invites')
+    pool.query('SELECT * FROM group_invites'),
+    pool.query('SELECT * FROM group_chat_keys')
   ]);
 
   for (const r of friendsRes.rows) {
@@ -345,9 +356,15 @@ async function hydrateFromPostgres() {
       name: r.name,
       ownerId: r.owner_id,
       avatar: r.avatar || null,
-      createdAt: Number(r.created_at)
+      createdAt: Number(r.created_at),
+      chatKeyVersion: Number(r.chat_key_version || 0),
+      chatKeyRotationPending: Boolean(r.chat_key_rotation_pending)
     });
     state.groupMembers.set(r.id, new Map());
+  }
+  for (const r of groupKeysRes.rows) {
+    if (!state.groupChatKeys.has(r.group_id)) state.groupChatKeys.set(r.group_id, []);
+    state.groupChatKeys.get(r.group_id).push(groupKeyRowFromDb(r));
   }
   for (const r of membersRes.rows) {
     if (!state.groupMembers.has(r.group_id)) state.groupMembers.set(r.group_id, new Map());
@@ -737,7 +754,7 @@ async function resolveReplyId(lookup, replyToId) {
 function buildReplySummary(target, replyToId) {
   if (!replyToId) return null;
   if (!target) {
-    return { id: replyToId, type: 'text', senderId: null, sender: null, text: '', enc: 0, encIv: null };
+    return { id: replyToId, type: 'text', senderId: null, sender: null, text: '', enc: 0, encIv: null, groupKeyVersion: null };
   }
   const sender = target.senderId ? userSummary(target.senderId) : null;
   // Pesan terenkripsi: text berisi ciphertext utuh, klien yang membuka. Tidak boleh dipotong.
@@ -755,7 +772,8 @@ function buildReplySummary(target, replyToId) {
     sender,
     text: snippet,
     enc: isEnc ? 1 : 0,
-    encIv: isEnc ? target.encIv || null : null
+    encIv: isEnc ? target.encIv || null : null,
+    groupKeyVersion: target.groupKeyVersion ?? null
   };
 }
 
@@ -806,6 +824,9 @@ async function formatGroupMessage(msg, replyTargets) {
     match: matchObj,
     replyToId: msg.replyToId || null,
     replyTo,
+    enc: msg.enc ? 1 : 0,
+    encIv: msg.encIv || null,
+    groupKeyVersion: msg.groupKeyVersion ?? null,
     createdAt: new Date(msg.createdAt).toISOString()
   };
 }
@@ -818,7 +839,8 @@ async function formatGroupMessages(groupId, rows) {
 
 // Menulis satu pesan grup. Di PostgreSQL baris ditulis dan ditunggu selesai sebelum pesan dikirim ke klien,
 // supaya pembacaan berikutnya pasti melihatnya.
-async function appendRawGroupMessage({ groupId, senderId = null, type, text = '', mediaKey = null, mediaMime = null, mediaSize = null, mediaWidth = null, mediaHeight = null, mediaDurationMs = null, matchCode = null, replyToId = null }) {
+// enc: null untuk pesan plaintext (sistem, match, undangan room, media). Pesan teks pemain memberi { iv, keyVersion }.
+async function appendRawGroupMessage({ groupId, senderId = null, type, text = '', mediaKey = null, mediaMime = null, mediaSize = null, mediaWidth = null, mediaHeight = null, mediaDurationMs = null, matchCode = null, replyToId = null, enc = null }) {
   const id = 'msg_' + crypto.randomUUID();
   const createdAt = nextMessageStamp();
   const row = {
@@ -826,7 +848,7 @@ async function appendRawGroupMessage({ groupId, senderId = null, type, text = ''
     groupId,
     senderId,
     type,
-    text: String(text || '').slice(0, 1000),
+    text: enc ? String(text) : String(text || '').slice(0, 1000),
     mediaKey,
     mediaMime,
     mediaSize,
@@ -835,6 +857,9 @@ async function appendRawGroupMessage({ groupId, senderId = null, type, text = ''
     mediaDurationMs,
     matchCode,
     replyToId: replyToId || null,
+    enc: enc ? 1 : 0,
+    encIv: enc ? enc.iv : null,
+    groupKeyVersion: enc ? enc.keyVersion : null,
     createdAt
   };
   if (!usesPgChat()) {
@@ -845,9 +870,28 @@ async function appendRawGroupMessage({ groupId, senderId = null, type, text = ''
 
   await coreDb.execPg(
     `INSERT INTO group_messages
-      (id, group_id, sender_id, type, text, media_key, media_mime, media_size, media_width, media_height, media_duration_ms, match_code, reply_to_id, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-    [id, groupId, senderId, type, row.text, mediaKey, mediaMime, mediaSize, mediaWidth, mediaHeight, mediaDurationMs, matchCode, row.replyToId, createdAt]
+      (id, group_id, sender_id, type, text, media_key, media_mime, media_size, media_width, media_height, media_duration_ms, match_code, reply_to_id, created_at,
+       enc, enc_iv, group_key_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+    [
+      id,
+      groupId,
+      senderId,
+      type,
+      row.text,
+      mediaKey,
+      mediaMime,
+      mediaSize,
+      mediaWidth,
+      mediaHeight,
+      mediaDurationMs,
+      matchCode,
+      row.replyToId,
+      createdAt,
+      row.enc,
+      row.encIv,
+      row.groupKeyVersion
+    ]
   );
 
   return row;
@@ -951,7 +995,7 @@ async function createGroup(userId, { name }) {
 
   const id = 'grp_' + crypto.randomUUID();
   const now = Date.now();
-  const groupRow = { id, name: valid.cleanName, ownerId: userId, avatar: null, createdAt: now };
+  const groupRow = { id, name: valid.cleanName, ownerId: userId, avatar: null, createdAt: now, chatKeyVersion: 0, chatKeyRotationPending: false };
   const memberRow = { groupId: id, userId, role: 'owner', joinedAt: now };
 
   state.groups.set(id, groupRow);
@@ -1037,6 +1081,7 @@ async function deleteGroup(groupId, actorId) {
   state.groups.delete(groupId);
   state.groupMembers.delete(groupId);
   state.groupMessages.delete(groupId);
+  state.groupChatKeys.delete(groupId);
   persistLocalSocial();
 
   coreDb.execPg('DELETE FROM groups WHERE id = $1', [groupId]);
@@ -1248,8 +1293,11 @@ async function removeGroupMember(groupId, actorId, targetUserId) {
   }
 
   members.delete(targetUserId);
+  // Kunci grup harus diganti sebelum pengirim berikutnya mengirim (lihat "KUNCI GRUP")
+  g.chatKeyRotationPending = true;
   persistLocalSocial();
   coreDb.execPg('DELETE FROM group_members WHERE group_id = $1 AND user_id = $2', [groupId, targetUserId]);
+  coreDb.execPg('UPDATE groups SET chat_key_rotation_pending = TRUE WHERE id = $1', [groupId]);
 
   leaveUserSocketsFromGroup(targetUserId, groupId);
   emitToUser(targetUserId, 'group:removed', { groupId });
@@ -1268,6 +1316,243 @@ async function removeGroupMember(groupId, actorId, targetUserId) {
   emitToGroup(groupId, 'group:updated', { groupId });
 
   return { success: true };
+}
+
+// ==========================================
+// KUNCI GRUP (tahap 2 E2EE, docs/RENCANA-E2EE-CHAT.md "Kunci grup")
+// ==========================================
+// Setiap versi kunci grup adalah AES-GCM 256 acak. Kunci itu dibungkus untuk tiap anggota dengan ECDH antara
+// pembagi dan anggota. Server hanya memeriksa bentuk dan versi, tidak pernah membuka kunci.
+// - Versi 1 dibuat pengirim pertama yang kuncinya siap (expectedVersion = 0). Pembuat grup tidak wajib membuatnya.
+// - Versi baru hanya dibuat saat rotasi (chat_key_rotation_pending) dan harus mencakup semua anggota saat itu.
+// - Anggota baru dan anggota yang kuncinya berganti dibagi ulang oleh anggota online yang memegang versi terbaru.
+const GROUP_WRAPPED_KEY_BYTES = 48; // kunci AES-256 mentah (32 byte) + tag GCM (16 byte)
+const GROUP_WRAP_IV_BYTES = 12;
+const GROUP_KEY_SHARE_MAX = 50;
+const GROUP_KEY_CONFLICT_MESSAGE = 'Kunci grup sudah berubah. Muat ulang grup lalu coba lagi.';
+
+function groupKeyRowFromDb(r) {
+  return {
+    groupId: r.group_id,
+    version: Number(r.version),
+    memberId: r.member_id,
+    memberKeyVersion: Number(r.member_key_version),
+    distributorId: r.distributor_id,
+    distributorKeyVersion: Number(r.distributor_key_version),
+    wrappedKey: r.wrapped_key,
+    wrapIv: r.wrap_iv,
+    createdAt: Number(r.created_at)
+  };
+}
+
+function groupKeyEntries(groupId) {
+  return state.groupChatKeys.get(groupId) || [];
+}
+
+// Pembungkus kunci grup: base64 kanonik dengan panjang yang tepat.
+function isWrappedGroupKey(value) {
+  return isCanonicalBase64(value) && Buffer.from(value, 'base64').length === GROUP_WRAPPED_KEY_BYTES;
+}
+
+function isGroupWrapIv(value) {
+  return isCanonicalBase64(value) && Buffer.from(value, 'base64').length === GROUP_WRAP_IV_BYTES;
+}
+
+// Teks grup terenkripsi: ciphertext base64 (tanpa batas kecil seperti DM, tetapi tetap dibatasi 8.192 karakter).
+function parseGroupEncryptedTextBody(body = {}) {
+  const { ciphertext, iv, keyVersion } = body;
+  if (typeof ciphertext !== 'string' || ciphertext.length > ENC_TEXT_MAX_CHARS || !isCanonicalBase64(ciphertext)) {
+    return { error: 'Isi pesan terenkripsi tidak valid.' };
+  }
+  if (Buffer.from(ciphertext, 'base64').length < 17) return { error: 'Isi pesan terenkripsi tidak valid.' };
+  if (!isCanonicalBase64(iv) || Buffer.from(iv, 'base64').length !== ENC_IV_BYTES) {
+    return { error: 'IV pesan terenkripsi tidak valid.' };
+  }
+  const version = Number(keyVersion);
+  if (!Number.isInteger(version) || version < 1) return { error: 'Versi kunci grup wajib dikirim.' };
+  return { value: { ciphertext, iv, keyVersion: version } };
+}
+
+// Kunci grup milik saya (semua versi yang pernah dibungkus untuk saya) plus status rotasi grup.
+function getGroupChatKeysFor(groupId, userId) {
+  if (!state.groups.has(groupId)) return { error: 'Grup tidak ditemukan.', status: 404 };
+  if (!isGroupMember(groupId, userId)) return { error: 'Kamu bukan anggota grup ini.', status: 403 };
+  const g = state.groups.get(groupId);
+  const keys = groupKeyEntries(groupId)
+    .filter(e => e.memberId === userId)
+    .sort((a, b) => a.version - b.version)
+    .map(e => ({
+      version: e.version,
+      distributorId: e.distributorId,
+      distributorKeyVersion: e.distributorKeyVersion,
+      memberKeyVersion: e.memberKeyVersion,
+      wrappedKey: e.wrappedKey,
+      wrapIv: e.wrapIv
+    }));
+  return { chatKeyVersion: g.chatKeyVersion, rotationPending: g.chatKeyRotationPending, keys };
+}
+
+// Anggota grup beserta public key versi aktifnya, dan apakah ia sudah punya kunci versi terbaru.
+// Dipakai pembagi: yang belum punya (hasKey false) dibungkuskan kunci.
+async function getGroupChatKeyPending(groupId, userId) {
+  if (!state.groups.has(groupId)) return { error: 'Grup tidak ditemukan.', status: 404 };
+  if (!isGroupMember(groupId, userId)) return { error: 'Kamu bukan anggota grup ini.', status: 403 };
+  const g = state.groups.get(groupId);
+  const memberIds = Array.from(state.groupMembers.get(groupId).keys());
+  const keys = await usersApi().chatKeys.getPublicKeysFor(memberIds);
+  const current = g.chatKeyVersion;
+  const entriesNow = new Map(
+    groupKeyEntries(groupId).filter(e => current && e.version === current).map(e => [e.memberId, e])
+  );
+  return {
+    chatKeyVersion: current,
+    rotationPending: g.chatKeyRotationPending,
+    members: memberIds.map(id => {
+      const key = keys.get(id);
+      const entry = entriesNow.get(id);
+      return {
+        userId: id,
+        keyVersion: key.keyVersion,
+        publicKey: key.publicKey,
+        hasKey: Boolean(entry && entry.memberKeyVersion === key.keyVersion)
+      };
+    })
+  };
+}
+
+// Menerima kunci grup yang dibungkus pembagi untuk anggota.
+//  - create: version = chatKeyVersion + 1 dan expectedVersion = chatKeyVersion; keys wajib mencakup semua anggota.
+//  - share: version = chatKeyVersion (expectedVersion sama); keys untuk anggota yang belum punya atau kuncinya berganti.
+// distributorKeyVersion harus versi kunci pembagi yang sekarang. memberKeyVersion harus versi kunci anggota sekarang.
+async function postGroupChatKeys(groupId, userId, body = {}) {
+  if (!state.groups.has(groupId)) return { error: 'Grup tidak ditemukan.', status: 404 };
+  if (!isGroupMember(groupId, userId)) return { error: 'Kamu bukan anggota grup ini.', status: 403 };
+
+  const version = Number(body.version);
+  const expectedVersion = Number(body.expectedVersion);
+  const distributorKeyVersion = Number(body.distributorKeyVersion);
+  if (!Number.isInteger(version) || version < 1) return { error: 'Versi kunci grup tidak valid.', status: 400 };
+  if (!Number.isInteger(expectedVersion) || expectedVersion < 0) return { error: 'expectedVersion tidak valid.', status: 400 };
+  if (!Number.isInteger(distributorKeyVersion) || distributorKeyVersion < 1) {
+    return { error: 'Versi kunci pembagi tidak valid.', status: 400 };
+  }
+  if (!Array.isArray(body.keys) || body.keys.length < 1 || body.keys.length > GROUP_KEY_SHARE_MAX) {
+    return { error: 'Daftar kunci grup tidak valid.', status: 400 };
+  }
+
+  const parsed = [];
+  const seen = new Set();
+  for (const k of body.keys) {
+    const memberId = String(k?.userId || '');
+    const memberKeyVersion = Number(k?.memberKeyVersion);
+    if (!memberId || seen.has(memberId)) return { error: 'Daftar kunci grup tidak valid.', status: 400 };
+    if (!Number.isInteger(memberKeyVersion) || memberKeyVersion < 1) return { error: 'Versi kunci anggota tidak valid.', status: 400 };
+    if (!isWrappedGroupKey(k.wrappedKey) || !isGroupWrapIv(k.wrapIv)) {
+      return { error: 'Kunci grup terbungkus tidak valid.', status: 400 };
+    }
+    seen.add(memberId);
+    parsed.push({ memberId, memberKeyVersion, wrappedKey: k.wrappedKey, wrapIv: k.wrapIv });
+  }
+
+  const g = state.groups.get(groupId);
+  const members = state.groupMembers.get(groupId);
+  const current = g.chatKeyVersion;
+  let mode;
+  if (version === current + 1 && expectedVersion === current) {
+    mode = 'create';
+    const coversAll = members.size === parsed.length && Array.from(members.keys()).every(id => seen.has(id));
+    if (!coversAll) return { error: 'Kunci versi baru harus dibagikan ke semua anggota grup.', status: 400 };
+  } else if (version === current && expectedVersion === current && current > 0) {
+    mode = 'share';
+    if (parsed.some(k => !members.has(k.memberId))) return { error: 'Kunci hanya bisa dibagikan ke anggota grup.', status: 400 };
+  } else {
+    return { error: GROUP_KEY_CONFLICT_MESSAGE, status: 409 };
+  }
+
+  const self = (await usersApi().chatKeys.getPublicKeysFor([userId])).get(userId);
+  if (self.keyVersion !== distributorKeyVersion) {
+    return { error: 'Kunci chat kamu sudah berubah. Muat ulang halaman lalu coba lagi.', status: 409 };
+  }
+  const memberKeys = await usersApi().chatKeys.getPublicKeysFor(parsed.map(k => k.memberId));
+  if (parsed.some(k => memberKeys.get(k.memberId).keyVersion !== k.memberKeyVersion)) {
+    return { error: 'Kunci chat anggota sudah berubah. Muat ulang grup lalu coba lagi.', status: 409 };
+  }
+  // Sesudah await, versi bisa sudah berganti (pembuat lain). Periksa lagi sebelum menulis.
+  if (g.chatKeyVersion !== current) return { error: GROUP_KEY_CONFLICT_MESSAGE, status: 409 };
+
+  const now = Date.now();
+  const rows = mode === 'share'
+    ? parsed.filter(k => !groupKeyEntries(groupId).some(e => e.version === version && e.memberId === k.memberId && e.memberKeyVersion === k.memberKeyVersion))
+    : parsed;
+  const entries = rows.map(k => ({
+    groupId,
+    version,
+    memberId: k.memberId,
+    memberKeyVersion: k.memberKeyVersion,
+    distributorId: userId,
+    distributorKeyVersion,
+    wrappedKey: k.wrappedKey,
+    wrapIv: k.wrapIv,
+    createdAt: now
+  }));
+
+  if (usesPgChat()) {
+    try {
+      await coreDb.execPgTransaction(async client => {
+        if (mode === 'create') {
+          const res = await client.query(
+            'UPDATE groups SET chat_key_version = $2, chat_key_rotation_pending = FALSE WHERE id = $1 AND chat_key_version = $3',
+            [groupId, version, current]
+          );
+          if (res.rowCount !== 1) throw groupKeyConflictError();
+        }
+        for (const e of entries) {
+          await client.query(
+            `INSERT INTO group_chat_keys
+              (group_id, version, member_id, member_key_version, distributor_id, distributor_key_version, wrapped_key, wrap_iv, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             ON CONFLICT (group_id, version, member_id) DO UPDATE SET
+               member_key_version = EXCLUDED.member_key_version,
+               distributor_id = EXCLUDED.distributor_id,
+               distributor_key_version = EXCLUDED.distributor_key_version,
+               wrapped_key = EXCLUDED.wrapped_key,
+               wrap_iv = EXCLUDED.wrap_iv,
+               created_at = EXCLUDED.created_at
+             WHERE group_chat_keys.member_key_version <> EXCLUDED.member_key_version`,
+            [e.groupId, e.version, e.memberId, e.memberKeyVersion, e.distributorId, e.distributorKeyVersion, e.wrappedKey, e.wrapIv, e.createdAt]
+          );
+        }
+      });
+    } catch (err) {
+      if (err.groupKeyConflict) return { error: GROUP_KEY_CONFLICT_MESSAGE, status: 409 };
+      throw err;
+    }
+  }
+
+  if (mode === 'create') {
+    g.chatKeyVersion = version;
+    g.chatKeyRotationPending = false;
+  }
+  const list = (state.groupChatKeys.get(groupId) || []).filter(
+    e => !entries.some(n => n.version === e.version && n.memberId === e.memberId)
+  );
+  state.groupChatKeys.set(groupId, list.concat(entries));
+  persistLocalSocial();
+  return { success: true, chatKeyVersion: g.chatKeyVersion, rotationPending: g.chatKeyRotationPending };
+}
+
+function groupKeyConflictError() {
+  const err = new Error(GROUP_KEY_CONFLICT_MESSAGE);
+  err.groupKeyConflict = true;
+  return err;
+}
+
+// Dua user berbagi grup: boleh mengambil public key dan riwayat kuncinya (selain teman).
+function sharesGroup(userId, otherId) {
+  for (const members of state.groupMembers.values()) {
+    if (members.has(userId) && members.has(otherId)) return true;
+  }
+  return false;
 }
 
 // ==========================================
@@ -1290,22 +1575,46 @@ async function listGroupMessages(groupId, userId, { before, limit = 30 } = {}) {
   };
 }
 
-async function sendGroupTextMessage(groupId, userId, { text, replyToId = null }) {
+// Teks pemain di grup wajib terenkripsi (tahap 2 E2EE). Server memeriksa bentuk dan versi kunci grup.
+async function sendGroupTextMessage(groupId, userId, body = {}) {
   if (!state.groups.has(groupId)) return { error: 'Grup tidak ditemukan.', status: 404 };
   if (!isGroupMember(groupId, userId)) return { error: 'Kamu bukan anggota grup ini.', status: 403 };
+  if (Number(body.enc) !== 1) {
+    return { error: 'Pesan grup wajib terenkripsi. Muat ulang halaman lalu coba lagi.', status: 400 };
+  }
+  const parsed = parseGroupEncryptedTextBody(body);
+  if (parsed.error) return { error: parsed.error, status: 400 };
+  const { ciphertext, iv, keyVersion } = parsed.value;
 
-  const clean = String(text || '').trim();
-  if (!clean) return { error: 'Pesan tidak boleh kosong.' };
-  if (clean.length > 1000) return { error: 'Pesan maksimal 1.000 karakter.' };
+  const g = state.groups.get(groupId);
+  if (g.chatKeyRotationPending) {
+    return { error: 'Anggota grup berubah. Kunci grup diperbarui dulu sebelum mengirim.', status: 409, code: 'rotation_required' };
+  }
+  if (keyVersion !== g.chatKeyVersion) {
+    return { error: 'Kunci grup sudah berubah. Muat ulang grup lalu coba lagi.', status: 409 };
+  }
 
-  const validReplyId = await resolveReplyId(ids => replyTargetsGroup(groupId, ids), replyToId);
+  const validReplyId = await resolveReplyId(ids => replyTargetsGroup(groupId, ids), body.replyToId);
   const row = await appendRawGroupMessage({
     groupId,
     senderId: userId,
     type: 'text',
-    text: clean,
-    replyToId: validReplyId
+    text: ciphertext,
+    replyToId: validReplyId,
+    enc: { iv, keyVersion }
   });
+  const message = await broadcastNewGroupMessage(row);
+  return { message };
+}
+
+// Teks yang dibuat server atas nama pemain (link undangan room ke grup). Tetap plaintext (enc = 0), sesuai K6.
+async function sendGroupServerTextMessage(groupId, userId, { text }) {
+  if (!state.groups.has(groupId)) return { error: 'Grup tidak ditemukan.', status: 404 };
+  if (!isGroupMember(groupId, userId)) return { error: 'Kamu bukan anggota grup ini.', status: 403 };
+  const clean = String(text || '').trim();
+  if (!clean) return { error: 'Pesan tidak boleh kosong.' };
+  if (clean.length > 1000) return { error: 'Pesan maksimal 1.000 karakter.' };
+  const row = await appendRawGroupMessage({ groupId, senderId: userId, type: 'text', text: clean });
   const message = await broadcastNewGroupMessage(row);
   return { message };
 }
@@ -1694,13 +2003,18 @@ function parseEncryptedTextBody(body = {}) {
   return { value: { ciphertext, iv, senderKeyVersion, recipientKeyVersion: recipientVersion } };
 }
 
-// Public key chat untuk teman sendiri (dan diri sendiri). Grup menyusul di tahap 2.
+// Public key chat: diri sendiri, teman, atau sesama anggota grup (tahap 2).
+function canReadChatKeys(userId, otherId) {
+  return userId === otherId || areFriends(userId, otherId) || sharesGroup(userId, otherId);
+}
+
+// Public key chat untuk teman sendiri (dan diri sendiri).
 async function listChatPublicKeys(userId, rawIds) {
   const ids = [...new Set(String(rawIds || '').split(',').map(s => s.trim()).filter(Boolean))];
   if (ids.length === 0 || ids.length > 50) return { error: 'userIds tidak valid.', status: 400 };
   for (const id of ids) {
-    if (id !== userId && !areFriends(userId, id)) {
-      return { error: 'Kunci chat hanya bisa diambil untuk teman.', status: 403 };
+    if (!canReadChatKeys(userId, id)) {
+      return { error: 'Kunci chat hanya bisa diambil untuk teman atau anggota grup yang sama.', status: 403 };
     }
   }
   const keys = await usersApi().chatKeys.getPublicKeysFor(ids);
@@ -1711,8 +2025,8 @@ async function listChatPublicKeys(userId, rawIds) {
 async function listChatPublicKeyHistory(userId, targetId) {
   const id = String(targetId || '').trim();
   if (!id) return { error: 'userId tidak valid.', status: 400 };
-  if (id !== userId && !areFriends(userId, id)) {
-    return { error: 'Kunci chat hanya bisa diambil untuk teman.', status: 403 };
+  if (!canReadChatKeys(userId, id)) {
+    return { error: 'Kunci chat hanya bisa diambil untuk teman atau anggota grup yang sama.', status: 403 };
   }
   const keys = await usersApi().chatKeys.getPublicKeyHistoryFor(id);
   return { keys };
@@ -2191,6 +2505,10 @@ module.exports = {
   removeGroupMember,
   listGroupMessages,
   sendGroupTextMessage,
+  sendGroupServerTextMessage,
+  getGroupChatKeysFor,
+  getGroupChatKeyPending,
+  postGroupChatKeys,
   sendGroupMediaMessage,
   getGroupMessageAudio,
   postGroupMatchMessage,

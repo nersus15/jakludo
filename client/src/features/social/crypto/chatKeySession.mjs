@@ -26,6 +26,8 @@ const session = {
   peers: new Map(),       // peerId -> { at, info } (kunci aktif lawan bicara)
   peerHistory: new Map(), // peerId -> { at, keys: Map(versi -> publicKey) }
   dmKeys: new Map(),      // "versiSaya|peer|versiPeer" -> Promise<CryptoKey>
+  groupKeys: new Map(),   // groupId -> Map(versi -> bytes kunci grup mentah). Hanya di memori.
+  groupCryptoKeys: new Map(), // "groupId|versi" -> CryptoKey (AES-GCM) untuk enkripsi dan dekripsi
   listeners: new Set(),
   snapshot: { status: 'idle', error: '', keyVersion: 0, userId: '' }
 };
@@ -62,6 +64,8 @@ function resetMemory() {
   session.peers.clear();
   session.peerHistory.clear();
   session.dmKeys.clear();
+  session.groupKeys.clear();
+  session.groupCryptoKeys.clear();
 }
 
 // ==========================================
@@ -403,4 +407,154 @@ export async function revealDirectMessage(message, peerId) {
     replyTo = { ...replyTo, text: reply.text };
   }
   return { ...message, text: main.text, encState: main.state, replyTo };
+}
+
+// ==========================================
+// GRUP: KUNCI GRUP DAN PESAN GRUP TERENKRIPSI (tahap 2)
+// ==========================================
+// Kunci grup versi v dibungkus untuk tiap anggota (ECDH + HKDF). Anggota membuka dengan private key versi kunci
+// miliknya (memberKeyVersion) dan public key pembagi (distributorKeyVersion). Lihat docs/RENCANA-E2EE-CHAT.md.
+
+function groupVersionsOf(groupId) {
+  let versions = session.groupKeys.get(groupId);
+  if (!versions) {
+    versions = new Map();
+    session.groupKeys.set(groupId, versions);
+  }
+  return versions;
+}
+
+async function groupAesKey(groupId, version, raw) {
+  const id = `${groupId}|${version}`;
+  if (!session.groupCryptoKeys.has(id)) {
+    const promise = chat.importGroupKey(raw);
+    session.groupCryptoKeys.set(id, promise);
+    promise.catch(() => session.groupCryptoKeys.delete(id));
+  }
+  return session.groupCryptoKeys.get(id);
+}
+
+const groupPendingUrl = groupId => `/api/groups/${encodeURIComponent(groupId)}/chat-keys/pending`;
+const groupChatKeysUrl = groupId => `/api/groups/${encodeURIComponent(groupId)}/chat-keys`;
+
+// Buka kunci grup yang dibungkus untuk saya dan bisa saya buka. Versi yang tidak bisa dibuka dilewati.
+async function openGroupKeysFor(groupId, status) {
+  const versions = groupVersionsOf(groupId);
+  for (const entry of status.keys || []) {
+    if (versions.has(entry.version)) continue;
+    const myPrivate = session.privateKeys.get(entry.memberKeyVersion);
+    if (!myPrivate) continue;
+    try {
+      const distributorPublic =
+        (await peerVersionKey(entry.distributorId, entry.distributorKeyVersion)) ||
+        (await peerVersionKey(entry.distributorId, entry.distributorKeyVersion, { fresh: true }));
+      if (!distributorPublic) continue;
+      const wrapKey = await chat.deriveGroupWrapKey(myPrivate, await chat.importPublicKey(distributorPublic));
+      versions.set(entry.version, await chat.unwrapGroupKey(wrapKey, entry.wrappedKey, entry.wrapIv));
+    } catch {
+      // Kunci versi ini tidak bisa dibuka: pesannya tampil "kunci lama"
+    }
+  }
+}
+
+// Bungkus kunci grup (raw) untuk anggota yang kuncinya diberikan server (publicKey dan keyVersion).
+async function wrapGroupKeyForMembers(raw, members) {
+  const keys = [];
+  for (const m of members) {
+    const wrapKey = await chat.deriveGroupWrapKey(session.privateKey, await chat.importPublicKey(m.publicKey));
+    const { wrappedKey, wrapIv } = await chat.wrapGroupKey(wrapKey, raw);
+    keys.push({ userId: m.userId, memberKeyVersion: m.keyVersion, wrappedKey, wrapIv });
+  }
+  return keys;
+}
+
+// Anggota yang belum punya kunci versi terbaru (anggota baru, atau kuncinya berganti) dibagi oleh saya, bila saya
+// memegang versi itu. Rotasi yang menunggu tidak dikerjakan di sini (dikerjakan saat mengirim).
+async function shareMissingGroupKeys(groupId, status) {
+  if (!status.chatKeyVersion || status.rotationPending) return;
+  const raw = groupVersionsOf(groupId).get(status.chatKeyVersion);
+  if (!raw || !session.privateKey) return;
+  const pending = await api('GET', groupPendingUrl(groupId));
+  const missing = pending.members.filter(m => !m.hasKey && m.userId !== session.userId);
+  if (missing.length === 0) return;
+  const keys = await wrapGroupKeyForMembers(raw, missing);
+  await api('POST', groupChatKeysUrl(groupId), {
+    version: status.chatKeyVersion,
+    expectedVersion: status.chatKeyVersion,
+    distributorKeyVersion: session.keyVersion,
+    keys
+  });
+}
+
+// Sinkron sebelum membuka riwayat grup: buka kunci yang bisa saya buka, lalu bagikan yang kurang.
+// Mengembalikan null bila kunci belum terbuka.
+export async function syncGroupKeys(groupId) {
+  if (session.status !== 'ready' || !session.privateKey) return null;
+  const status = await api('GET', groupChatKeysUrl(groupId));
+  await openGroupKeysFor(groupId, status);
+  try {
+    await shareMissingGroupKeys(groupId, status);
+  } catch {
+    // Pembagian gagal tidak menghentikan membuka pesan; dicoba lagi saat grup dibuka berikutnya
+  }
+  return status;
+}
+
+// Versi yang dipakai mengirim. Membuat versi baru bila belum ada atau rotasi menunggu (anggota keluar).
+async function ensureSendableGroupKey(groupId) {
+  const status = (await syncGroupKeys(groupId)) || (await api('GET', groupChatKeysUrl(groupId)));
+  if (status.chatKeyVersion >= 1 && !status.rotationPending) {
+    const raw = groupVersionsOf(groupId).get(status.chatKeyVersion);
+    if (raw) return { version: status.chatKeyVersion, raw };
+  }
+  if (status.chatKeyVersion >= 1 && !status.rotationPending) {
+    throw new Error('Kunci grup belum tersedia. Muat ulang grup lalu coba lagi.');
+  }
+  const pending = await api('GET', groupPendingUrl(groupId));
+  const version = pending.chatKeyVersion + 1;
+  const raw = chat.generateGroupKeyBytes();
+  const keys = await wrapGroupKeyForMembers(raw, pending.members);
+  await api('POST', groupChatKeysUrl(groupId), {
+    version,
+    expectedVersion: pending.chatKeyVersion,
+    distributorKeyVersion: session.keyVersion,
+    keys
+  });
+  groupVersionsOf(groupId).set(version, raw);
+  return { version, raw };
+}
+
+// Body untuk POST /api/groups/:id/messages. Melempar error bila kunci belum terbuka.
+export async function encryptGroupText(groupId, text) {
+  if (session.status !== 'ready' || !session.privateKey) {
+    throw new Error('Kunci chat belum terbuka. Masukkan password chat dulu.');
+  }
+  const { version, raw } = await ensureSendableGroupKey(groupId);
+  const sealed = await chat.encryptText(await groupAesKey(groupId, version, raw), text);
+  return { enc: 1, ciphertext: sealed.ciphertext, iv: sealed.iv, keyVersion: version };
+}
+
+// Pesan grup siap ditampilkan: text sudah plaintext, dan balasannya juga. Pesan plaintext (sistem, match) lewat apa adanya.
+export async function revealGroupMessage(message) {
+  const main = await openGroupText(message);
+  let replyTo = message.replyTo || null;
+  if (replyTo && Number(replyTo.enc) === 1) {
+    const reply = await openGroupText({ ...replyTo, groupId: message.groupId });
+    replyTo = { ...replyTo, text: reply.text };
+  }
+  return { ...message, text: main.text, encState: main.state, replyTo };
+}
+
+async function openGroupText(message) {
+  if (!message || Number(message.enc) !== 1) return { text: message?.text ?? '', state: 'plain' };
+  if (session.status !== 'ready' || !session.privateKey) return { text: LOCKED_TEXT, state: 'locked' };
+  const version = Number(message.groupKeyVersion);
+  const raw = groupVersionsOf(message.groupId).get(version);
+  if (!raw) return { text: OLD_KEY_TEXT, state: 'old-key' };
+  try {
+    const key = await groupAesKey(message.groupId, version, raw);
+    return { text: await chat.decryptText(key, message.text, message.encIv), state: 'ok' };
+  } catch {
+    return { text: OLD_KEY_TEXT, state: 'old-key' };
+  }
 }

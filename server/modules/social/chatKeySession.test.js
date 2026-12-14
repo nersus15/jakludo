@@ -207,3 +207,67 @@ test('logout menghapus sesi kunci dari memori', async () => {
   assert.equal(session.getChatKeyState().status, 'idle');
   await assert.rejects(session.encryptDirectText(users.budi.user.id, 'x'), /belum terbuka/);
 });
+
+test('grup: kunci grup dibuat pengirim pertama, dibagi ke anggota baru, dan pesan baru tidak terbuka oleh anggota yang keluar', async () => {
+  const cici = await register();
+  users.cici = cici;
+  const ana = users.ana;
+  const budi = users.budi;
+
+  // Ana membuat grup dan mengundang Budi
+  const grp = await api(ana.token, 'POST', '/api/groups', { name: 'Grup Sesi Kunci' });
+  const groupId = grp.group.id;
+  const invBudi = await api(ana.token, 'POST', `/api/groups/${groupId}/invites`, { username: budi.user.username });
+  await api(budi.token, 'POST', `/api/group-invites/${invBudi.invite.id}/accept`);
+
+  // Pengirim pertama membuat versi 1 (tidak ada yang membuatnya saat grup dibuat)
+  await session.startChatKeys({ userId: ana.user.id, token: ana.token, password: 'Baru#Lagi777' });
+  const hello = await session.encryptGroupText(groupId, 'Halo grup!');
+  const sent = await api(ana.token, 'POST', `/api/groups/${groupId}/messages`, hello);
+  assert.equal(sent.status, 200);
+  assert.equal(sent.message.enc, 1);
+  assert.equal(sent.message.groupKeyVersion, 1);
+  assert.notEqual(sent.message.text, 'Halo grup!');
+  const own = await session.revealGroupMessage(sent.message);
+  assert.equal(own.text, 'Halo grup!');
+
+  // Budi membuka grup: kunci versi 1 dibuka dari bungkusan untuknya
+  await session.startChatKeys({ userId: budi.user.id, token: budi.token, password: PASSWORD });
+  await session.syncGroupKeys(groupId);
+  const readByBudi = await session.revealGroupMessage(sent.message);
+  assert.equal(readByBudi.text, 'Halo grup!');
+  assert.equal(readByBudi.encState, 'ok');
+
+  // Cici masuk grup setelah versi 1 ada. Budi (anggota online yang punya kunci) membagikannya saat membuka grup.
+  const invCici = await api(ana.token, 'POST', `/api/groups/${groupId}/invites`, { username: cici.user.username });
+  await api(cici.token, 'POST', `/api/group-invites/${invCici.invite.id}/accept`);
+  await session.startChatKeys({ userId: budi.user.id, token: budi.token, password: PASSWORD });
+  await session.syncGroupKeys(groupId);
+  await session.startChatKeys({ userId: cici.user.id, token: cici.token, password: PASSWORD });
+  await session.syncGroupKeys(groupId);
+  const readByCici = await session.revealGroupMessage(sent.message);
+  assert.equal(readByCici.text, 'Halo grup!', 'anggota baru bisa membaca pesan versi yang sudah dibagikan kepadanya');
+
+  // Ana mengeluarkan Budi: rotasi menunggu. Cici mengirim dan membuat versi 2 untuk Ana dan Cici.
+  const kick = await api(ana.token, 'DELETE', `/api/groups/${groupId}/members/${budi.user.id}`);
+  assert.equal(kick.success, true);
+  const afterKick = await session.encryptGroupText(groupId, 'setelah Budi keluar');
+  assert.equal(afterKick.keyVersion, 2);
+  const sentAfter = await api(cici.token, 'POST', `/api/groups/${groupId}/messages`, afterKick);
+  assert.equal(sentAfter.status, 200);
+  assert.equal(sentAfter.message.groupKeyVersion, 2);
+  const cipherAfter = await session.revealGroupMessage(sentAfter.message);
+  assert.equal(cipherAfter.text, 'setelah Budi keluar');
+
+  // Budi yang sudah keluar tidak bisa membuka pesan versi 2
+  await session.startChatKeys({ userId: budi.user.id, token: budi.token, password: PASSWORD });
+  await assert.rejects(session.syncGroupKeys(groupId), /tidak|anggota/i);
+  const hidden = await session.revealGroupMessage(sentAfter.message);
+  assert.equal(hidden.encState, 'old-key');
+  assert.equal(hidden.text, session.OLD_KEY_TEXT);
+
+  // Pesan sistem tetap plaintext dan terbuka apa adanya
+  const sys = await session.revealGroupMessage({ id: 'x', groupId, enc: 0, type: 'system', text: 'Grup dibuat' });
+  assert.equal(sys.text, 'Grup dibuat');
+  assert.equal(sys.encState, 'plain');
+});

@@ -564,6 +564,30 @@
   },
   {
     "kind": "route",
+    "method": "GET",
+    "path": "/api/groups/:id/chat-keys",
+    "handlers": [
+      "<anonymous>"
+    ]
+  },
+  {
+    "kind": "route",
+    "method": "GET",
+    "path": "/api/groups/:id/chat-keys/pending",
+    "handlers": [
+      "<anonymous>"
+    ]
+  },
+  {
+    "kind": "route",
+    "method": "POST",
+    "path": "/api/groups/:id/chat-keys",
+    "handlers": [
+      "<anonymous>"
+    ]
+  },
+  {
+    "kind": "route",
     "method": "POST",
     "path": "/api/groups/:id/media",
     "handlers": [

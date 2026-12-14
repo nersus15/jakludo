@@ -749,6 +749,8 @@
     "messages": {
       "$array": {
         "createdAt": "string",
+        "enc": "number",
+        "encIv": "string",
         "id": "string",
         "media": "null",
         "pairKey": "string",
@@ -760,6 +762,7 @@
           "username": "string"
         },
         "recipientId": "string",
+        "recipientKeyVersion": "number",
         "replyTo": "null",
         "replyToId": "null",
         "sender": {
@@ -770,6 +773,7 @@
           "username": "string"
         },
         "senderId": "string",
+        "senderKeyVersion": "number",
         "text": "string",
         "type": "string"
       }
@@ -1360,6 +1364,8 @@
   "POST /api/friends/:userId/messages": {
     "message": {
       "createdAt": "string",
+      "enc": "number",
+      "encIv": "string",
       "id": "string",
       "media": "null",
       "pairKey": "string",
@@ -1371,6 +1377,7 @@
         "username": "string"
       },
       "recipientId": "string",
+      "recipientKeyVersion": "number",
       "replyTo": "null",
       "replyToId": "null",
       "sender": {
@@ -1381,6 +1388,7 @@
         "username": "string"
       },
       "senderId": "string",
+      "senderKeyVersion": "number",
       "text": "string",
       "type": "string"
     },

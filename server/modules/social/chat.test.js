@@ -30,6 +30,7 @@ const storage = require('../../core/lib/storage');
 const coreDb = require('../../core/db');
 const social = require('./store');
 const reader = require('./chat.reader');
+const chatKeyFixture = require('../../testing/chatKeyFixture');
 
 // Proses baru untuk tes restart: nyalakan server dari awal, baca snapshot yang sama, tulis ke berkas.
 // Dijalankan lewat node -e supaya tidak ada berkas tambahan yang mengimpor modul server (lihat server/architecture).
@@ -172,34 +173,38 @@ test('riwayat DM: kirim, paginasi, pesan terakhir di daftar teman, reply preview
   await wait(40);
 
   // 35 pesan teks bolak-balik. Genap dari Alice, ganjil dari Bob.
+  // Pesan DM wajib terenkripsi: server menyimpan ciphertext apa adanya (isi tes acak, bentuknya valid).
   const dmIds = [];
+  const dmCiphers = [];
   for (let i = 0; i < 35; i++) {
     const sender = i % 2 === 0 ? alice : bob;
     const to = i % 2 === 0 ? bob.user.id : alice.user.id;
-    const res = await apiFetch(sender.token, 'POST', `/api/friends/${to}/messages`, { text: `dm-${i}` });
+    const sent = await chatKeyFixture.encryptedDmText(route => apiFetch(sender.token, 'GET', route), to);
+    const res = await apiFetch(sender.token, 'POST', `/api/friends/${to}/messages`, sent.body);
     assert.equal(res.success, true);
-    assert.equal(res.message.text, `dm-${i}`);
+    assert.equal(res.message.enc, 1);
+    assert.equal(res.message.text, sent.ciphertext);
     dmIds.push(res.message.id);
+    dmCiphers.push(sent.ciphertext);
   }
 
   // Balasan ke pesan yang sudah lama (di luar 30 pesan terakhir). Sender dm-3 adalah Bob.
-  const reply = await apiFetch(alice.token, 'POST', `/api/friends/${bob.user.id}/messages`, {
-    text: 'balas dm-3',
+  const reply = await apiFetch(alice.token, 'POST', `/api/friends/${bob.user.id}/messages`, (await chatKeyFixture.encryptedDmText(route => apiFetch(alice.token, 'GET', route), bob.user.id, {
     replyToId: dmIds[3]
-  });
+  })).body);
   assert.equal(reply.message.replyToId, dmIds[3]);
   assert.equal(reply.message.replyTo.id, dmIds[3]);
   assert.equal(reply.message.replyTo.type, 'text');
   assert.equal(reply.message.replyTo.senderId, bob.user.id);
   assert.equal(reply.message.replyTo.sender.userId, bob.user.id);
-  assert.equal(reply.message.replyTo.text, 'dm-3');
+  assert.equal(reply.message.replyTo.text, dmCiphers[3], 'balasan membawa ciphertext pesan asal');
+  assert.equal(reply.message.replyTo.enc, 1);
   dmIds.push(reply.message.id);
 
   // Balasan ke id yang tidak ada di riwayat diabaikan: replyToId dan replyTo kosong.
-  const orphan = await apiFetch(bob.token, 'POST', `/api/friends/${alice.user.id}/messages`, {
-    text: 'balasan yatim',
+  const orphan = await apiFetch(bob.token, 'POST', `/api/friends/${alice.user.id}/messages`, (await chatKeyFixture.encryptedDmText(route => apiFetch(bob.token, 'GET', route), alice.user.id, {
     replyToId: 'dm_tidak_ada'
-  });
+  })).body);
   assert.equal(orphan.message.replyToId, null);
   assert.equal(orphan.message.replyTo, null);
   dmIds.push(orphan.message.id);
@@ -217,7 +222,8 @@ test('riwayat DM: kirim, paginasi, pesan terakhir di daftar teman, reply preview
 
   // Event socket dm:message harus sama persis dengan respons HTTP.
   const dmEvent = once(sockBob, 'dm:message');
-  const live = await apiFetch(alice.token, 'POST', `/api/friends/${bob.user.id}/messages`, { text: 'realtime dm' });
+  const liveDm = await chatKeyFixture.encryptedDmText(route => apiFetch(alice.token, 'GET', route), bob.user.id);
+  const live = await apiFetch(alice.token, 'POST', `/api/friends/${bob.user.id}/messages`, liveDm.body);
   const received = await dmEvent;
   assert.deepEqual(received, live.message);
   dmIds.push(live.message.id);
@@ -250,9 +256,9 @@ test('riwayat DM: kirim, paginasi, pesan terakhir di daftar teman, reply preview
   // Daftar teman: pesan terakhir berisi bentuk ringkas (id, senderId, type, text, createdAt).
   const friendsAlice = await apiFetch(alice.token, 'GET', '/api/friends');
   const bobRow = friendsAlice.friends.find(f => f.userId === bob.user.id);
-  assert.deepEqual(Object.keys(bobRow.lastMessage).sort(), ['createdAt', 'id', 'senderId', 'text', 'type']);
+  assert.deepEqual(Object.keys(bobRow.lastMessage).sort(), ['createdAt', 'enc', 'encIv', 'id', 'senderId', 'text', 'type']);
   assert.equal(bobRow.lastMessage.id, live.message.id);
-  assert.equal(bobRow.lastMessage.text, 'realtime dm');
+  assert.equal(bobRow.lastMessage.text, liveDm.ciphertext);
   assert.equal(bobRow.lastMessage.senderId, alice.user.id);
 
   // Stream voice note DM: 206 untuk pemain yang berhak, 403 untuk orang luar.

@@ -136,6 +136,15 @@ function registerSocialRoutes(api) {
     res.json({ success: true });
   });
 
+  // Public key chat teman (tahap 1 E2EE). Server membuat kunci mode server bila lawan bicara belum punya.
+  api.get('/chat-keys', asyncRoute(async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const result = await social.listChatPublicKeys(user.id, req.query.userIds);
+    if (result.error) return res.status(result.status || 400).json({ success: false, error: result.error });
+    res.json({ success: true, keys: result.keys });
+  }));
+
   api.get('/friends/:userId/messages', asyncRoute(async (req, res) => {
     const user = requireUser(req, res);
     if (!user) return;

@@ -158,6 +158,22 @@
   },
   {
     "kind": "route",
+    "method": "GET",
+    "path": "/api/chat-keys/me",
+    "handlers": [
+      "<anonymous>"
+    ]
+  },
+  {
+    "kind": "route",
+    "method": "PUT",
+    "path": "/api/chat-keys/me",
+    "handlers": [
+      "<anonymous>"
+    ]
+  },
+  {
+    "kind": "route",
     "method": "PUT",
     "path": "/api/auth/profile",
     "handlers": [
@@ -364,6 +380,14 @@
     "kind": "route",
     "method": "DELETE",
     "path": "/api/friends/:userId",
+    "handlers": [
+      "<anonymous>"
+    ]
+  },
+  {
+    "kind": "route",
+    "method": "GET",
+    "path": "/api/chat-keys",
     "handlers": [
       "<anonymous>"
     ]

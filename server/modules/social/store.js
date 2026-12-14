@@ -67,6 +67,10 @@ function dmFromRow(r) {
     mediaHeight: r.media_height ? Number(r.media_height) : null,
     mediaDurationMs: r.media_duration_ms ? Number(r.media_duration_ms) : null,
     replyToId: r.reply_to_id || null,
+    enc: Number(r.enc || 0),
+    encIv: r.enc_iv || null,
+    senderKeyVersion: r.sender_key_version == null ? null : Number(r.sender_key_version),
+    recipientKeyVersion: r.recipient_key_version == null ? null : Number(r.recipient_key_version),
     createdAt: Number(r.created_at)
   };
 }
@@ -566,6 +570,8 @@ async function listFriends(userId) {
           senderId: raw.senderId,
           type: raw.type,
           text: raw.text || '',
+          enc: raw.enc ? 1 : 0,
+          encIv: raw.encIv || null,
           createdAt: new Date(raw.createdAt).toISOString()
         }
       : null;
@@ -731,11 +737,13 @@ async function resolveReplyId(lookup, replyToId) {
 function buildReplySummary(target, replyToId) {
   if (!replyToId) return null;
   if (!target) {
-    return { id: replyToId, type: 'text', senderId: null, sender: null, text: '' };
+    return { id: replyToId, type: 'text', senderId: null, sender: null, text: '', enc: 0, encIv: null };
   }
   const sender = target.senderId ? userSummary(target.senderId) : null;
-  let snippet = String(target.text || '').trim().slice(0, 120);
-  if (!snippet) {
+  // Pesan terenkripsi: text berisi ciphertext utuh, klien yang membuka. Tidak boleh dipotong.
+  const isEnc = Number(target.enc || 0) === 1;
+  let snippet = isEnc ? String(target.text || '') : String(target.text || '').trim().slice(0, 120);
+  if (!snippet && !isEnc) {
     if (target.type === 'image') snippet = '📷 Foto';
     else if (target.type === 'audio') snippet = '🎤 Voice note';
     else if (target.type === 'match') snippet = '🎲 Match Grup';
@@ -745,7 +753,9 @@ function buildReplySummary(target, replyToId) {
     type: target.type,
     senderId: target.senderId || null,
     sender,
-    text: snippet
+    text: snippet,
+    enc: isEnc ? 1 : 0,
+    encIv: isEnc ? target.encIv || null : null
   };
 }
 
@@ -1546,11 +1556,16 @@ async function formatDirectMessage(msg, replyTargets) {
     media: mediaObj,
     replyToId: msg.replyToId || null,
     replyTo,
+    enc: msg.enc ? 1 : 0,
+    encIv: msg.encIv || null,
+    senderKeyVersion: msg.senderKeyVersion ?? null,
+    recipientKeyVersion: msg.recipientKeyVersion ?? null,
     createdAt: new Date(msg.createdAt).toISOString()
   };
 }
 
 // Menulis satu pesan privat. Di PostgreSQL baris ditulis dan ditunggu selesai sebelum pesan dikirim ke klien.
+// Pesan terenkripsi (enc = 1): text berisi ciphertext base64 dan tidak dipotong. Pesan plaintext dipotong 1000 karakter.
 async function appendRawDirectMessage({
   senderId,
   recipientId,
@@ -1562,7 +1577,8 @@ async function appendRawDirectMessage({
   mediaWidth = null,
   mediaHeight = null,
   mediaDurationMs = null,
-  replyToId = null
+  replyToId = null,
+  enc = null
 }) {
   const id = 'dm_' + crypto.randomUUID();
   const createdAt = nextMessageStamp();
@@ -1573,7 +1589,7 @@ async function appendRawDirectMessage({
     senderId,
     recipientId,
     type,
-    text: String(text || '').slice(0, 1000),
+    text: enc ? String(text) : String(text || '').slice(0, 1000),
     mediaKey,
     mediaMime,
     mediaSize,
@@ -1581,6 +1597,10 @@ async function appendRawDirectMessage({
     mediaHeight,
     mediaDurationMs,
     replyToId: replyToId || null,
+    enc: enc ? 1 : 0,
+    encIv: enc ? enc.iv : null,
+    senderKeyVersion: enc ? enc.senderKeyVersion : null,
+    recipientKeyVersion: enc ? enc.recipientKeyVersion : null,
     createdAt
   };
   if (!usesPgChat()) {
@@ -1591,8 +1611,9 @@ async function appendRawDirectMessage({
 
   await coreDb.execPg(
     `INSERT INTO direct_messages
-      (id, pair_key, sender_id, recipient_id, type, text, media_key, media_mime, media_size, media_width, media_height, media_duration_ms, reply_to_id, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      (id, pair_key, sender_id, recipient_id, type, text, media_key, media_mime, media_size, media_width, media_height, media_duration_ms, reply_to_id, created_at,
+       enc, enc_iv, sender_key_version, recipient_key_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
     [
       id,
       pk,
@@ -1607,7 +1628,11 @@ async function appendRawDirectMessage({
       mediaHeight,
       mediaDurationMs,
       row.replyToId,
-      createdAt
+      createdAt,
+      row.enc,
+      row.encIv,
+      row.senderKeyVersion,
+      row.recipientKeyVersion
     ]
   );
 
@@ -1641,22 +1666,93 @@ async function listDirectMessages(userId, friendId, { before, limit = 30 } = {})
   };
 }
 
-async function sendDirectTextMessage(userId, friendId, { text, replyToId = null }) {
+// Pesan teks privat wajib terenkripsi (tahap 1 E2EE). Server memeriksa bentuk dan versi kunci, tidak membaca isi.
+const ENC_TEXT_MAX_CHARS = 8192;
+const ENC_IV_BYTES = 12;
+
+function isCanonicalBase64(value) {
+  if (typeof value !== 'string' || value.length === 0 || value.length % 4 !== 0) return false;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return false;
+  return Buffer.from(value, 'base64').toString('base64') === value;
+}
+
+function parseEncryptedTextBody(body = {}) {
+  const { ciphertext, iv, keyVersion, recipientKeyVersion } = body;
+  if (typeof ciphertext !== 'string' || ciphertext.length > ENC_TEXT_MAX_CHARS || !isCanonicalBase64(ciphertext)) {
+    return { error: 'Isi pesan terenkripsi tidak valid.' };
+  }
+  // Ciphertext AES-GCM selalu memuat tag 16 byte, jadi minimal 17 byte
+  if (Buffer.from(ciphertext, 'base64').length < 17) return { error: 'Isi pesan terenkripsi tidak valid.' };
+  if (!isCanonicalBase64(iv) || Buffer.from(iv, 'base64').length !== ENC_IV_BYTES) {
+    return { error: 'IV pesan terenkripsi tidak valid.' };
+  }
+  const senderKeyVersion = Number(keyVersion);
+  const recipientVersion = Number(recipientKeyVersion);
+  if (!Number.isInteger(senderKeyVersion) || senderKeyVersion < 1 || !Number.isInteger(recipientVersion) || recipientVersion < 1) {
+    return { error: 'Versi kunci chat wajib dikirim.' };
+  }
+  return { value: { ciphertext, iv, senderKeyVersion, recipientKeyVersion: recipientVersion } };
+}
+
+// Public key chat untuk teman sendiri (dan diri sendiri). Grup menyusul di tahap 2.
+async function listChatPublicKeys(userId, rawIds) {
+  const ids = [...new Set(String(rawIds || '').split(',').map(s => s.trim()).filter(Boolean))];
+  if (ids.length === 0 || ids.length > 50) return { error: 'userIds tidak valid.', status: 400 };
+  for (const id of ids) {
+    if (id !== userId && !areFriends(userId, id)) {
+      return { error: 'Kunci chat hanya bisa diambil untuk teman.', status: 403 };
+    }
+  }
+  const keys = await usersApi().chatKeys.getPublicKeysFor(ids);
+  return { keys: ids.map(id => keys.get(id)) };
+}
+
+// Teks yang dibuat server atas nama pemain (link undangan room). Tetap plaintext (enc = 0), sesuai K6 rencana E2EE.
+async function sendDirectServerTextMessage(userId, friendId, { text }) {
   if (!areFriends(userId, friendId)) {
     return { error: 'Kamu hanya dapat berkirim pesan private dengan teman.', status: 403 };
   }
   const clean = String(text || '').trim();
   if (!clean) return { error: 'Pesan tidak boleh kosong.' };
   if (clean.length > 1000) return { error: 'Pesan maksimal 1.000 karakter.' };
+  const row = await appendRawDirectMessage({ senderId: userId, recipientId: friendId, type: 'text', text: clean });
+  const message = await broadcastNewDirectMessage(row);
+  return { message };
+}
+
+async function sendDirectTextMessage(userId, friendId, body = {}) {
+  if (!areFriends(userId, friendId)) {
+    return { error: 'Kamu hanya dapat berkirim pesan private dengan teman.', status: 403 };
+  }
+  if (Number(body.enc) !== 1) {
+    return { error: 'Pesan teks wajib terenkripsi. Muat ulang halaman lalu coba lagi.', status: 400 };
+  }
+  const parsed = parseEncryptedTextBody(body);
+  if (parsed.error) return { error: parsed.error, status: 400 };
+  const { ciphertext, iv, senderKeyVersion, recipientKeyVersion } = parsed.value;
+
+  const keys = await usersApi().chatKeys.getPublicKeysFor([userId, friendId]);
+  const mine = keys.get(userId);
+  const theirs = keys.get(friendId);
+  if (mine.keyVersion !== senderKeyVersion) {
+    return { error: 'Kunci chat kamu sudah berubah. Muat ulang halaman lalu coba lagi.', status: 409 };
+  }
+  if (theirs.mode === 'lost') {
+    return { error: 'Lawan bicara belum punya kunci chat baru. Pesan belum bisa dikirim.', status: 409 };
+  }
+  if (theirs.keyVersion !== recipientKeyVersion) {
+    return { error: 'Kunci chat lawan bicara berubah. Muat ulang chat lalu coba lagi.', status: 409 };
+  }
 
   const pk = pairKey(userId, friendId);
-  const validReplyId = await resolveReplyId(ids => replyTargetsDirect(pk, ids), replyToId);
+  const validReplyId = await resolveReplyId(ids => replyTargetsDirect(pk, ids), body.replyToId);
   const row = await appendRawDirectMessage({
     senderId: userId,
     recipientId: friendId,
     type: 'text',
-    text: clean,
-    replyToId: validReplyId
+    text: ciphertext,
+    replyToId: validReplyId,
+    enc: { iv, senderKeyVersion, recipientKeyVersion }
   });
   const message = await broadcastNewDirectMessage(row);
   return { message };
@@ -2055,6 +2151,7 @@ function getUserPublicProfile(targetIdOrUsername, viewerUserId = null) {
 }
 
 module.exports = {
+  listChatPublicKeys,
   init,
   hydrateFromPostgres,
   identifySocket,
@@ -2092,6 +2189,7 @@ module.exports = {
   getGroupLeaderboard,
   listDirectMessages,
   sendDirectTextMessage,
+  sendDirectServerTextMessage,
   sendDirectMediaMessage,
   getDirectMessageAudio,
   uploadUserAvatar,

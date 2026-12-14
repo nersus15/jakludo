@@ -33,14 +33,17 @@ npm start
 
 Server melayani folder `dist` dan Socket.IO pada `PORT` (default 5172). Panduan Docker + Nginx ada di [DEPLOYMENT.md](DEPLOYMENT.md).
 
-Variabel lingkungan:
+Variabel lingkungan dibaca lewat satu modul config, `server/core/config/index.js`. Tabel `DEFINITIONS` di sana memuat setiap variabel beserta tipe, default, dan tanda rahasia/publik. Kode server membaca `config.db.poolConfig`, `config.payments.gateway`, dan seterusnya, bukan `process.env`. Daftar lengkap beserta keterangannya ada di [.env.example](.env.example). Variabel yang paling sering diubah:
 
 | Variabel | Default | Kegunaan |
 | :--- | :--- | :--- |
 | `PORT` | `5172` | Port HTTP/Socket.IO |
 | `TRUST_PROXY` | `0` | Set `1` jika di belakang Nginx agar rate limit login memakai IP asli |
 | `CORS_ORIGIN` | kosong | Daftar origin (dipisah koma) bila klien di-host di domain lain |
-| `DATABASE_URL` | kosong | URL koneksi PostgreSQL (`postgresql://user:pass@host:5432/jakludo`) |
+| `PUBLIC_URL` | kosong | URL publik situs (canonical, sitemap, email, URL kembali pembayaran) |
+| `DATABASE_URL` | kosong | URL koneksi PostgreSQL (`postgresql://user:pass@host:5432/jakludo`); diabaikan bila `PGHOST` diisi |
+| `PGHOST` | kosong (`postgres` di Docker Compose) | Host PostgreSQL; kredensial memakai `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `jakludo` / `jakludo_secret` / `jakludo` | Kredensial container postgres. Ganti password di production |
 | `PGSSLMODE` | kosong | Set `require` atau `verify-full` jika PostgreSQL mewajibkan koneksi SSL |
 | `JAKLUDO_DATA_DIR` | `server/data` | Folder data untuk backup & sumber migrasi otomatis `jakludo.db` lama |
 | `S3_ENDPOINT` | kosong | Endpoint internal/publik MinIO S3 (`https://minio.contoh.com`) untuk unggah foto & voice note grup |
@@ -50,6 +53,10 @@ Variabel lingkungan:
 | `S3_BUCKET` | `jakludo` | Nama bucket privat di MinIO |
 | `S3_REGION` | `us-east-1` | Region S3 / MinIO |
 | `S3_FORCE_PATH_STYLE` | `true` | Path-style URL untuk kompatibilitas MinIO |
+| `PAYMENT_GATEWAY` | `midtrans` | Gateway aktif: `midtrans`, `doku`, atau `duitku` |
+| `RECAPTCHA_MIN_SCORE` | `0.5` | Skor minimum reCAPTCHA v3 |
+
+Config untuk klien dikirim saat runtime, bukan saat build, sehingga satu image bisa dipakai di semua lingkungan. Server menyisipkan `window.__PLAYGO_CONFIG__` ke `index.html` dan menyediakan `GET /api/config`. Klien membacanya lewat `client/src/shared/config.js`. Isinya hanya allowlist kunci publik: `PUBLIC_URL`, `RECAPTCHA_SITE_KEY`, `GOOGLE_CLIENT_ID`, `MIDTRANS_CLIENT_KEY`, `PAYMENT_GATEWAY`, dan flag `*_IS_PRODUCTION`. Rahasia tidak pernah dikirim ke klien.
 
 ## Fitur Sosial, Grup & MinIO Media
 

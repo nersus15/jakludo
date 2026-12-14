@@ -2,6 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Modal from '../../shared/components/Modal';
 import Icon from '../../shared/components/Icon';
 import { sound } from '../../shared/audio/sound';
+import { getConfig, loadConfig } from '../../shared/config';
 import { startChatKeys } from '../social/crypto/chatKeySession';
 
 function GoogleIcon({ size = 20 }) {
@@ -135,8 +136,8 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   const [resendLoading, setResendLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resendFeedback, setResendFeedback] = useState({ type: '', text: '' });
-  const [googleConfig, setGoogleConfig] = useState({ enabled: false, clientId: '' });
-  const [recaptchaConfig, setRecaptchaConfig] = useState({ enabled: false, siteKey: '' });
+  const [googleConfig, setGoogleConfig] = useState(() => getConfig().google);
+  const [recaptchaConfig, setRecaptchaConfig] = useState(() => getConfig().recaptcha);
   const [googleHelpOpen, setGoogleHelpOpen] = useState(false);
   const [gisReady, setGisReady] = useState(false);
   const googleBtnRef = useRef(null);
@@ -146,26 +147,15 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    fetch('/api/auth/google/config')
-      .then(res => res.json())
-      .then(data => {
-        if (active && data?.success) {
-          setGoogleConfig({ enabled: Boolean(data.enabled), clientId: data.clientId || '' });
-        }
-      })
-      .catch(() => {});
-
-    fetch('/api/auth/recaptcha/config')
-      .then(res => res.json())
-      .then(data => {
-        if (active && data?.success) {
-          setRecaptchaConfig({ enabled: Boolean(data.enabled), siteKey: data.siteKey || '' });
-          if (data.siteKey) {
-            loadRecaptchaScript(data.siteKey).catch(() => {});
-          }
-        }
-      })
-      .catch(() => {});
+    // Selalu tanya ulang ke server saat modal dibuka agar perubahan .env di server langsung terlihat
+    loadConfig({ refresh: true }).then(({ google, recaptcha }) => {
+      if (!active) return;
+      setGoogleConfig(google);
+      setRecaptchaConfig(recaptcha);
+      if (recaptcha.siteKey) {
+        loadRecaptchaScript(recaptcha.siteKey).catch(() => {});
+      }
+    });
 
     return () => {
       active = false;

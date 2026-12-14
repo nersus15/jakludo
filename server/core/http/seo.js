@@ -1,7 +1,9 @@
 // Helper SEO dan SSR meta untuk server PlayGo: robots.txt, ads.txt, sitemap.xml, dan index.html
-// dengan meta per game. Modul ini hanya membaca dist dan env; tidak mengimpor modul domain.
+// dengan meta per game. Modul ini hanya membaca dist dan config; tidak mengimpor modul domain.
 const fs = require('fs');
 const path = require('path');
+const config = require('../config');
+const { injectPublicConfig } = require('./publicConfig');
 
 // Escape untuk nilai yang disisipkan ke HTML/XML (atribut & teks)
 const escapeHtml = value =>
@@ -11,8 +13,8 @@ const escapeHtml = value =>
 // Tanpa PUBLIC_URL, header Host/X-Forwarded-* dipakai tapi divalidasi: hanya http/https dan host
 // berformat nama domain/IP + port, supaya header palsu tidak bisa menyisipkan HTML.
 function getPublicOrigin(req) {
-  if (process.env.PUBLIC_URL) {
-    return String(process.env.PUBLIC_URL).replace(/\/+$/, '');
+  if (config.app.publicUrl) {
+    return String(config.app.publicUrl).replace(/\/+$/, '');
   }
   const rawProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim().toLowerCase();
   const proto = rawProto === 'https' ? 'https' : 'http';
@@ -227,6 +229,9 @@ function registerSsrRoutes(app, { dist }) {
 
     // URL dan aset di data terstruktur (JSON-LD) harus absolut
     html = html.replace(/"(url|logo|image)": "\//g, `"$1": "${safeOrigin}/`);
+
+    // Config publik runtime (window.__PLAYGO_CONFIG__) agar klien tidak perlu fetch /api/config saat start
+    html = injectPublicConfig(html);
 
     res.type('text/html; charset=utf-8').send(html);
   });

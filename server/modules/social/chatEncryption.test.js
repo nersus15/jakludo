@@ -108,28 +108,51 @@ test('versi kunci basi ditolak: pengirim dan penerima', async () => {
   assert.equal(staleRecipient.status, 409);
 });
 
-test('lawan bicara yang kuncinya di-reset admin belum bisa menerima pesan sampai membuat kunci baru', async () => {
+test('setelah reset admin, DM ke lawan bicara tetap terkirim (kunci server sementara, versi baru)', async () => {
   const gita = await register();
   const hadi = await register();
   await makeFriends(gita, hadi);
-  // Hadi punya kunci password (mode password), lalu admin mereset password-nya
-  const hadiKey = await call(hadi.token, 'GET', '/api/chat-keys/me');
-  await call(hadi.token, 'PUT', '/api/chat-keys/me', fixture.clientKeyPayload({ publicKey: hadiKey.publicKey, expectedVersion: 1 }));
+  // Hadi punya kunci password (mode password, versi 2), lalu admin mereset password-nya
+  const hadiServer = await call(hadi.token, 'GET', '/api/chat-keys/me');
+  await call(hadi.token, 'PUT', '/api/chat-keys/me', fixture.clientKeyPayload({ expectedVersion: hadiServer.keyVersion }));
   await usersApi.adminUpdateUser(hadi.user.id, { newPassword: 'Reset#Admin123' });
 
-  // Pengirim tidak bisa mengambil kunci lama Hadi dan mengenkripsi untuknya
   const keys = await call(gita.token, 'GET', `/api/chat-keys?userIds=${hadi.user.id}`);
-  assert.equal(keys.keys[0].mode, 'lost');
-  assert.equal(keys.keys[0].publicKey, null);
+  assert.equal(keys.keys[0].mode, 'server');
+  assert.equal(keys.keys[0].keyVersion, 3);
+  assert.equal(Buffer.from(keys.keys[0].publicKey, 'base64').length, 91);
 
-  const blocked = await call(gita.token, 'POST', `/api/friends/${hadi.user.id}/messages`, {
-    ...fixture.randomCiphertext(),
-    enc: 1,
-    keyVersion: 1,
-    recipientKeyVersion: keys.keys[0].keyVersion
+  const sent = await fixture.encryptedDmText(getJson(gita.token), hadi.user.id);
+  const res = await call(gita.token, 'POST', `/api/friends/${hadi.user.id}/messages`, sent.body);
+  assert.equal(res.status, 200);
+  assert.equal(res.message.recipientKeyVersion, 3);
+});
+
+test('pesan dengan versi kunci lama yang sudah diganti tetap bisa dibuka: riwayat public key', async () => {
+  const ratna = await register();
+  const surya = await register();
+  await makeFriends(ratna, surya);
+  // Surya ganti dari kunci server (v1) ke kunci password (v2)
+  const suryaServer = await call(surya.token, 'GET', '/api/chat-keys/me');
+  await call(surya.token, 'PUT', '/api/chat-keys/me', fixture.clientKeyPayload({ expectedVersion: suryaServer.keyVersion }));
+
+  // Pesan dari Ratna ke Surya memakai versi 1 Surya (sebelum peralihan)
+  const oldVersion = suryaServer.keyVersion;
+  const fromRatna = await call(ratna.token, 'GET', '/api/chat-keys/me');
+  const toSurya = await call(ratna.token, 'GET', `/api/chat-keys?userIds=${surya.user.id}`);
+  assert.equal(toSurya.keys[0].keyVersion, 2);
+  const { ciphertext, iv } = fixture.randomCiphertext();
+  const stored = await call(ratna.token, 'POST', `/api/friends/${surya.user.id}/messages`, {
+    enc: 1, ciphertext, iv, keyVersion: fromRatna.keyVersion, recipientKeyVersion: 2
   });
-  assert.equal(blocked.status, 409);
-  assert.match(blocked.error, /belum punya kunci chat baru/);
+  assert.equal(stored.status, 200);
+  assert.equal(stored.message.recipientKeyVersion, 2);
+
+  // Riwayat public key Surya: versi 1 (sudah diganti) dan versi 2 (aktif), keduanya bisa diambil teman
+  const history = await call(ratna.token, 'GET', `/api/chat-keys/history?userId=${surya.user.id}`);
+  assert.equal(history.status, 200);
+  assert.deepEqual(history.keys.map(k => k.keyVersion), [oldVersion, 2]);
+  assert.equal(history.keys[0].publicKey, suryaServer.publicKey, 'public key versi lama tetap tersimpan');
 });
 
 test('kunci chat teman bisa diambil, orang asing ditolak', async () => {

@@ -145,6 +145,15 @@ function registerSocialRoutes(api) {
     res.json({ success: true, keys: result.keys });
   }));
 
+  // Riwayat public key satu teman (semua versi kunci). Dipakai untuk pesan dengan versi lama lawan bicara.
+  api.get('/chat-keys/history', asyncRoute(async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const result = await social.listChatPublicKeyHistory(user.id, req.query.userId);
+    if (result.error) return res.status(result.status || 400).json({ success: false, error: result.error });
+    res.json({ success: true, keys: result.keys });
+  }));
+
   api.get('/friends/:userId/messages', asyncRoute(async (req, res) => {
     const user = requireUser(req, res);
     if (!user) return;

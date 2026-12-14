@@ -1,7 +1,8 @@
 // Tes sesi kunci chat di browser (client/src/features/social/crypto/chatKeySession.mjs) terhadap server sungguhan.
-// Yang dikunci: login membuka kunci dan mengubah mode server -> password, sesi dipulihkan tanpa password
-// (locked), password salah ditolak, pesan DM dua arah terbaca, reset admin membuat needs-key lalu kunci baru,
-// pesan lama dari kunci lama tidak terbuka, ganti password membungkus ulang kunci, dan logout menghapus sesi.
+// Yang dikunci: login membuka kunci dan mengganti kunci mode server dengan pasangan baru (mode password, versi naik),
+// sesi dipulihkan tanpa password (locked), password salah ditolak, pesan DM dua arah terbaca, reset admin membuat
+// kunci server sementara (DM tetap terkirim), pesan dengan versi kunci lama tetap terbaca oleh lawan bicara yang
+// masih memegang kuncinya, ganti password membungkus ulang kunci, dan logout menghapus sesi.
 // Tanpa IndexedDB (Node): penyimpanan lokal dilewati, jadi yang diuji adalah alur kunci dan API.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -61,16 +62,24 @@ async function makeFriends(a, b) {
 
 const users = {};
 
-test('login dengan password membuka kunci dan mengubah kunci server menjadi mode password', async () => {
+test('login dengan password membuka kunci: pasangan baru (versi naik), kunci server lama pindah ke riwayat', async () => {
   users.ana = await register();
   users.budi = await register();
   await makeFriends(users.ana, users.budi);
+  const serverBefore = await api(users.ana.token, 'GET', '/api/chat-keys/me');
+  assert.equal(serverBefore.mode, 'server');
 
   await session.startChatKeys({ userId: users.ana.user.id, token: users.ana.token, password: PASSWORD });
   assert.equal(session.getChatKeyState().status, 'ready');
+  assert.equal(session.getChatKeyState().keyVersion, 2);
   const me = await api(users.ana.token, 'GET', '/api/chat-keys/me');
-  assert.equal(me.mode, 'password', 'salinan mode server diganti blob yang dibungkus password');
+  assert.equal(me.mode, 'password');
+  assert.equal(me.keyVersion, 2);
+  assert.notEqual(me.publicKey, serverBefore.publicKey, 'kunci password tidak pernah sama dengan kunci server sebelumnya');
   assert.equal(me.privateKey, undefined);
+  // Riwayat: private key versi server masih milik Ana (dibuka server, hanya untuk pemiliknya)
+  assert.deepEqual(me.history.map(h => h.keyVersion), [1]);
+  assert.equal(me.history[0].privateKey, serverBefore.privateKey);
 });
 
 test('pesan DM dua arah terbaca oleh lawan bicara, dan isi yang terkirim berupa ciphertext', async () => {
@@ -117,37 +126,51 @@ test('sesi dipulihkan tanpa password: terkunci, password salah ditolak, password
   assert.equal(session.getChatKeyState().status, 'ready');
 });
 
-test('reset admin: kunci lama hilang, login meminta kunci baru, pesan lama tidak terbuka', async () => {
-  // Pesan Ana ke Budi dibuat dengan kunci sebelum reset
+test('reset admin: DM tetap terkirim, pesan lama tetap terbaca lawan bicara, kunci lama hilang di sisi pemilik', async () => {
+  // Ana (versi 2, mode password) dan Budi (versi 2) saling kirim pesan sebelum reset
   await session.startChatKeys({ userId: users.ana.user.id, token: users.ana.token, password: PASSWORD });
   const preReset = await session.encryptDirectText(users.budi.user.id, 'sebelum reset');
   const sentPre = await api(users.ana.token, 'POST', `/api/friends/${users.budi.user.id}/messages`, preReset);
   assert.equal(sentPre.status, 200);
 
+  await session.startChatKeys({ userId: users.budi.user.id, token: users.budi.token, password: PASSWORD });
+  const preBudi = await session.encryptDirectText(users.ana.user.id, 'balas sebelum reset');
+  const sentPreBudi = await api(users.budi.token, 'POST', `/api/friends/${users.ana.user.id}/messages`, preBudi);
+  assert.equal(sentPreBudi.status, 200);
+
   await usersApi.adminUpdateUser(users.ana.user.id, { newPassword: 'Reset#Admin999' });
 
-  await session.startChatKeys({ userId: users.ana.user.id, token: users.ana.token, password: 'Reset#Admin999' });
-  assert.equal(session.getChatKeyState().status, 'needs-key');
-  await assert.rejects(session.encryptDirectText(users.budi.user.id, 'kirim'), /belum terbuka/);
+  // Budi tetap bisa mengirim DM ke Ana: Ana punya kunci server sementara (versi baru)
+  const afterReset = await session.encryptDirectText(users.ana.user.id, 'setelah reset');
+  assert.equal(afterReset.recipientKeyVersion, 3);
+  const sentAfter = await api(users.budi.token, 'POST', `/api/friends/${users.ana.user.id}/messages`, afterReset);
+  assert.equal(sentAfter.status, 200, JSON.stringify(sentAfter));
 
-  // Kunci baru dibuat dari password reset, versi naik
-  await session.createChatKey('Reset#Admin999');
+  // Budi membaca pesan lama dari kunci Ana yang sudah direset (public key versi lama tetap ada)
+  const readOld = await session.revealDirectMessage(sentPre.message, users.ana.user.id);
+  assert.equal(readOld.text, 'sebelum reset');
+  assert.equal(readOld.encState, 'ok');
+  const ownOld = await session.revealDirectMessage(sentPreBudi.message, users.ana.user.id);
+  assert.equal(ownOld.text, 'balas sebelum reset');
+
+  // Ana login dengan password baru: kunci server sementara diganti kunci password (versi 4)
+  await session.startChatKeys({ userId: users.ana.user.id, token: users.ana.token, password: 'Reset#Admin999' });
   assert.equal(session.getChatKeyState().status, 'ready');
-  assert.equal(session.getChatKeyState().keyVersion, 2);
+  assert.equal(session.getChatKeyState().keyVersion, 4);
+  const mine = await api(users.ana.token, 'GET', '/api/chat-keys/me');
+  assert.deepEqual(mine.history.map(h => h.keyVersion), [1, 3], 'riwayat: versi server awal dan server sementara');
 
-  // Budi tidak bisa membuka pesan dari kunci lama Ana
-  await session.startChatKeys({ userId: users.budi.user.id, token: users.budi.token, password: PASSWORD });
-  const oldMsg = await session.revealDirectMessage(sentPre.message, users.ana.user.id);
-  assert.equal(oldMsg.encState, 'old-key');
-  assert.equal(oldMsg.text, session.OLD_KEY_TEXT);
+  // Pesan Ana sebelum reset (versi 2, kuncinya sudah hilang) tampil "kunci lama", baik sebagai pengirim maupun penerima
+  const lostOwn = await session.revealDirectMessage(sentPre.message, users.budi.user.id);
+  assert.equal(lostOwn.encState, 'old-key');
+  assert.equal(lostOwn.text, session.OLD_KEY_TEXT);
+  const lostInbox = await session.revealDirectMessage(sentPreBudi.message, users.budi.user.id);
+  assert.equal(lostInbox.encState, 'old-key');
 
-  // Pesan baru dengan kunci baru terbaca
-  await session.startChatKeys({ userId: users.ana.user.id, token: users.ana.token, password: 'Reset#Admin999' });
-  const fresh = await session.encryptDirectText(users.budi.user.id, 'setelah kunci baru');
-  const sentFresh = await api(users.ana.token, 'POST', `/api/friends/${users.budi.user.id}/messages`, fresh);
-  await session.startChatKeys({ userId: users.budi.user.id, token: users.budi.token, password: PASSWORD });
-  const readFresh = await session.revealDirectMessage(sentFresh.message, users.ana.user.id);
-  assert.equal(readFresh.text, 'setelah kunci baru');
+  // Pesan yang dikirim Budi setelah reset (versi server sementara Ana) tetap terbaca Ana
+  const back = await session.revealDirectMessage(sentAfter.message, users.budi.user.id);
+  assert.equal(back.text, 'setelah reset');
+  assert.equal(back.encState, 'ok');
 });
 
 test('ganti password membungkus ulang kunci: password lama tidak lagi membuka', async () => {

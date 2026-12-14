@@ -762,7 +762,7 @@ async function updateUserProfile(userId, { name, username, email, currentPasswor
     lb.username = nextUsername;
   }
 
-  if (keyPlan) chatKeys.applyOwnKeyToState(keyPlan.row);
+  if (keyPlan) chatKeys.applyOwnKeyToState(keyPlan);
   persistLocalFallback();
 
   return { success: true, user: sanitizeUser(findUserById(userId)) };
@@ -960,13 +960,15 @@ async function adminUpdateUser(userId, { name, username, email, role, newPasswor
   }
 
   let nextPasswordHash = row.passwordHash;
-  // Reset password admin: kunci chat mode password lama tidak bisa dibuka lagi (ditandai lost)
+  // Reset password admin: kunci chat mode password lama tidak bisa dibuka lagi. Kunci mode server sementara dibuat
+  // (lihat chatKeys.planKeyReset) supaya teman tetap bisa mengirim DM.
   const passwordReset = newPassword !== undefined && newPassword !== null && String(newPassword) !== '';
   if (passwordReset) {
     const passValid = validatePassword(newPassword);
     if (!passValid.valid) return { error: passValid.message, status: 400 };
     nextPasswordHash = await hashPassword(newPassword);
   }
+  const keyReset = passwordReset ? chatKeys.planKeyReset(userId) : null;
 
   const curEntry = leaderboard.ensureLeaderboardEntry(row);
   let nextPoints = Number(curEntry.points || 0);
@@ -994,9 +996,10 @@ async function adminUpdateUser(userId, { name, username, email, role, newPasswor
           authType: nextAuthType
         });
         await leaderboard.setAdminFieldsTx(client, userId, { name: nextName, username: nextUsername, authType: nextAuthType, points: nextPoints });
-        if (passwordReset) await chatKeys.markLostTx(client, userId);
+        if (keyReset) await chatKeys.resetKeyTx(client, keyReset);
       });
     } catch (err) {
+      if (err.chatKeyConflict) return { error: err.message, status: 409 };
       if (String(err.code) === '23505' || String(err.message).includes('unique')) {
         return { error: 'Username atau email sudah digunakan oleh akun lain.', status: 400 };
       }
@@ -1024,7 +1027,7 @@ async function adminUpdateUser(userId, { name, username, email, role, newPasswor
   row.passwordHash = nextPasswordHash;
   row.role = nextRole;
   row.authType = nextAuthType;
-  if (passwordReset) chatKeys.markLostInState(userId);
+  if (keyReset) chatKeys.applyKeyResetToState(keyReset);
 
   curEntry.name = nextName;
   curEntry.username = nextUsername;

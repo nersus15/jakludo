@@ -87,7 +87,8 @@ test('Update profil: nama, username, email, dan password', async () => {
   });
   assert.equal(badPassRes.status, 400);
 
-  // 5. Update password dengan password lama yang benar -> harus berhasil
+  // 5. Update password dengan password lama yang benar -> harus berhasil. Kunci user masih mode server (versi 1),
+  // jadi kunci password memakai pasangan baru dengan versi berikutnya (lihat chatKeys.js).
   const goodPassRes = await fetch(`${url}/api/auth/profile`, {
     method: 'PUT',
     headers: {
@@ -97,7 +98,7 @@ test('Update profil: nama, username, email, dan password', async () => {
     body: JSON.stringify({
       currentPassword: oldPassword,
       newPassword: newPassword,
-      chatKey: await chatKeyFixture.rewrapPayloadFor(url, token)
+      chatKey: chatKeyFixture.clientKeyPayload({ expectedVersion: 1 })
     })
   });
   assert.equal(goodPassRes.status, 200);

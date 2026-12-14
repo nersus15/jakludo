@@ -166,7 +166,7 @@ export default function UsersModule({ currentUser, onToast }) {
     e.preventDefault();
     if (!editForm || !editTarget) return;
     if (editForm.newPassword && !editForm.resetAck) {
-      onToast?.('error', 'Centang konfirmasi reset password dulu. Kunci chat pemain akan hilang.');
+      onToast?.('error', 'Centang konfirmasi reset password dulu. Pemain tidak bisa lagi membaca pesan terenkripsi lama.');
       return;
     }
     setEditBusy(true);
@@ -769,7 +769,7 @@ export default function UsersModule({ currentUser, onToast }) {
                 {editForm.newPassword && (
                   <div className="adm-chat-reset-warning" role="alert">
                     <p>
-                      <strong>Kunci chat pemain akan hilang.</strong> Pesan terenkripsi lama tidak bisa dibaca lagi. Pemain akan diminta membuat kunci chat baru saat login.
+                      <strong>Kunci chat pemain diganti.</strong> Pemain tidak bisa lagi membaca pesan terenkripsi lama yang dikirim atau diterimanya. Teman tetap bisa mengirim pesan; kunci chat baru dibuat dari password baru saat pemain login.
                     </p>
                     <label className="adm-check">
                       <input

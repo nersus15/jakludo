@@ -367,7 +367,7 @@ function DirectChatView({ friend, currentUser, social, onBack, onViewProfile }) 
       </div>
 
       <div className="group-chat">
-        <ChatKeyPrompt chatKey={social.chatKey} onUnlock={social.actions.unlockChat} onCreate={social.actions.createChatKeyFor} />
+        <ChatKeyPrompt chatKey={social.chatKey} onUnlock={social.actions.unlockChat} />
         <div className="group-chat__messages" ref={listRef} onScroll={onScrollList}>
           {hasMore && (
             <div className="group-chat__more">

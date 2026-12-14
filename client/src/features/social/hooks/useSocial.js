@@ -3,7 +3,6 @@ import { storage } from '../../../shared/utils/storage';
 import { sound } from '../../../shared/audio/sound';
 import { notify } from '../../../shared/utils/notifications';
 import {
-  createChatKey,
   encryptDirectText,
   getChatKeyState,
   revealDirectMessage,
@@ -740,7 +739,6 @@ export function useSocial({ socket, authToken, currentUser, onUpdateUser, onCrop
       reloadFriends: loadFriends,
       reloadGroups: loadGroups,
       unlockChat: unlockChatKey,
-      createChatKeyFor: createChatKey,
       sendFriendRequest,
       acceptFriendRequest,
       removeFriend,

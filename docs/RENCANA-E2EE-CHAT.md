@@ -1,6 +1,6 @@
 # Rencana Enkripsi End-to-End Chat PlayGo
 
-Status: tahap 1 (kunci user dan DM teks) selesai. Tahap 2 dan 3 belum. Dibuat 14 Des 2026.
+Status: tahap 1 (kunci user dan DM teks) selesai dan sudah diperbaiki keamanannya (lihat "Perbaikan keamanan tahap 1"). Tahap 2 dan 3 belum. Dibuat 14 Des 2026.
 
 ## Keputusan
 
@@ -23,12 +23,14 @@ Status: tahap 1 (kunci user dan DM teks) selesai. Tahap 2 dan 3 belum. Dibuat 14
 | Admin yang membuka DB atau panel admin | Tidak (mode password). Ya untuk mode server bila ia punya kunci server. |
 | Admin yang mengubah kode server | Ya. Password dikirim ke server saat login dan JS klien disajikan server, jadi server yang dikuasai bisa menangkap password atau kunci. Ini batas semua E2EE di web dan kita terima. |
 | Admin yang membuat akun dengan password awal (`/api/admin/register-basic`) | Ya, sampai pemain mengganti password. |
+| Admin yang mereset password pemain | Pesan yang dikirim setelah reset dan sebelum pemain login lagi: ya (kunci server sementara). Pesan sebelum reset: tidak, kecuali lawan bicara yang bisa membukanya dengan kuncinya sendiri. |
+| Orang yang memegang `CHAT_SERVER_KEY` dan backup DB dari sebelum user login | Tidak, sejak perbaikan keamanan: kunci password adalah pasangan baru yang tidak pernah ada di server. Pesan lama dari kunci server tetap terbaca, itu memang sudah bisa dibaca server sejak awal. |
 
 ## Kriptografi
 
 Semua memakai Web Crypto (`crypto.subtle`), yang juga tersedia di Node 24 sehingga kode yang sama bisa dites di server.
 
-- **Pasangan kunci user:** ECDH P-256. Public key disimpan terbuka (format SPKI, base64).
+- **Pasangan kunci user:** ECDH P-256. Public key disimpan terbuka (format SPKI, base64). Setiap peralihan versi memakai pasangan baru yang dibuat browser (mode password) atau server (kunci sementara).
 - **Pembungkus private key (mode password):** PBKDF2-SHA256, 600.000 iterasi, salt acak 16 byte dari password, menghasilkan kunci AES-GCM 256. Private key (PKCS8) dienkripsi dengan kunci itu. Salt dan jumlah iterasi disimpan agar bisa dinaikkan nanti.
 - **Pembungkus private key (mode server):** AES-GCM dengan kunci server `CHAT_SERVER_KEY` (env). Bila env kosong, server membuat kunci sekali di `server/data/chat-server.key`.
 - **Kunci DM:** ECDH(private saya, public teman), lalu HKDF-SHA256 dengan salt `pair_key` dan info `playgo-dm-v1`, menghasilkan kunci AES-GCM 256. Kedua sisi menghitung kunci yang sama tanpa pertukaran apa pun.
@@ -40,14 +42,15 @@ Tidak ada forward secrecy: bila private key user bocor, semua pesan lama user it
 ## Siklus kunci user
 
 1. **Pemain lama dan pemain Google:** server membuat pasangan kunci mode server untuk user yang belum punya kunci (malas, saat pertama dibutuhkan). Jadi pengirim selalu punya public key tujuan dan tidak pernah perlu mengirim plaintext.
-2. **Login dengan password:** klien mengambil kunci. Bila masih mode server, klien membungkus ulang dengan password dan menyimpannya sebagai mode password; salinan mode server dihapus. Bila mode password, klien membuka dengan password.
-3. **Setelah dibuka:** private key diimpor ulang sebagai CryptoKey non-extractable dan disimpan di IndexedDB per userId, supaya reload halaman tidak meminta password. Logout menghapusnya.
-4. **IndexedDB kosong tapi sesi masih aktif** (data browser dihapus, perangkat lain dengan token lama): tampilkan "Masukkan password untuk membuka chat".
-5. **Ganti password di profil:** klien sudah punya password lama dan baru, jadi membungkus ulang kunci dan mengirim blob baru di request yang sama dengan perubahan password. Server menyimpan keduanya dalam satu transaksi.
-6. **Pemain Google membuat password pertama kali:** sama dengan poin 5; mode berubah dari server ke password.
-7. **Admin mereset password:** kunci lama tidak bisa dibuka. Saat login berikutnya klien menawarkan "Buat kunci chat baru? Pesan lama tidak bisa dibaca lagi". Kunci baru mendapat `key_version` berikutnya. Panel admin menampilkan peringatan ini sebelum reset.
+2. **Login dengan password (mode server):** klien membuat pasangan kunci BARU, membungkusnya dengan password, dan mengirim PUT dengan `expectedVersion` versi sekarang. Server memindahkan kunci server lama ke `user_chat_key_history` (private key tetap dibungkus `CHAT_SERVER_KEY`) dan menaikkan versi. Server tidak pernah melihat private key baru. Kalau gagal, sesi memakai kunci server dan upgrade dicoba lagi saat login berikutnya.
+3. **Login dengan password (mode password):** klien membuka blob dengan password. Tidak ada perubahan versi.
+4. **Setelah dibuka:** private key diimpor ulang sebagai CryptoKey non-extractable dan disimpan di IndexedDB per userId, supaya reload halaman tidak meminta password. Logout menghapusnya. Private key riwayat (mode server) diimpor dari `GET /api/chat-keys/me` setiap sesi dibuka.
+5. **IndexedDB kosong tapi sesi masih aktif** (data browser dihapus, perangkat lain dengan token lama): tampilkan "Masukkan password untuk membuka chat".
+6. **Ganti password di profil (mode password):** pasangan sama dibungkus ulang dengan password baru, versi tetap. Request PATCH membawa blob baru dan perubahan password dalam satu transaksi.
+7. **Ganti password di profil (mode server):** sama dengan poin 2, dibuat dalam request PATCH yang sama (pasangan baru, versi naik).
+8. **Admin mereset password (mode password):** kunci password diarsipkan ke riwayat tanpa private key (hanya public key), lalu server membuat kunci mode server SEMENTARA dengan versi berikutnya. Teman tetap bisa mengirim DM. Saat user login dengan password baru, kunci sementara itu diganti pasangan baru (poin 2). Pesan yang hanya bisa dibuka dengan kunci yang hilang tampil "kunci lama". Reset admin tidak mengubah kunci user yang masih mode server.
 
-Belum ada alur lupa password untuk pemain. Bila nanti dibuat, konsekuensinya sama dengan poin 7.
+Belum ada alur lupa password untuk pemain. Bila nanti dibuat, konsekuensinya sama dengan poin 8.
 
 ## Skema database (migrasi baru)
 
@@ -62,6 +65,18 @@ CREATE TABLE user_chat_keys (
   kdf_salt TEXT,            -- hanya mode password
   kdf_iterations INTEGER,   -- hanya mode password
   updated_at BIGINT NOT NULL
+);
+
+-- Migrasi 043 (riwayat): versi kunci yang sudah diganti. Public key semua versi; private key hanya mode server.
+CREATE TABLE user_chat_key_history (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key_version INTEGER NOT NULL,
+  mode TEXT NOT NULL,            -- mode saat versi itu aktif: 'server' (wrapped_private_key terisi) atau 'password' (kosong, kunci hilang)
+  public_key TEXT NOT NULL,
+  wrapped_private_key TEXT NOT NULL DEFAULT '',
+  wrap_iv TEXT NOT NULL DEFAULT '',
+  retired_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, key_version)
 );
 
 CREATE TABLE group_chat_keys (
@@ -93,9 +108,10 @@ Ciphertext disimpan di kolom `text` yang sudah ada (base64) supaya alur simpan, 
 
 | Endpoint | Fungsi |
 |---|---|
-| `GET /api/chat-keys/me` | Kunci saya. Mode password: blob terbungkus + salt. Mode server: private key yang sudah dibuka server (lewat TLS). |
-| `PUT /api/chat-keys/me` | Simpan kunci baru atau bungkus ulang, dengan `expectedVersion` agar tidak tertimpa dari dua perangkat. |
-| `GET /api/chat-keys?userIds=` | Public key teman atau sesama anggota grup saja. |
+| `GET /api/chat-keys/me` | Kunci saya. Mode password: blob terbungkus + salt. Mode server: private key yang sudah dibuka server (lewat TLS). Selalu menyertakan `history`: private key riwayat mode server milik sendiri (`Cache-Control: no-store`). |
+| `PUT /api/chat-keys/me` | Simpan kunci baru atau bungkus ulang, dengan `expectedVersion` agar tidak tertimpa dari dua perangkat. Dari mode server wajib pasangan baru (versi naik). |
+| `GET /api/chat-keys?userIds=` | Public key versi aktif teman atau sesama anggota grup saja. |
+| `GET /api/chat-keys/history?userId=` | Semua public key teman (versi lama dan aktif), hanya untuk teman atau diri sendiri. Dipakai untuk pesan dengan versi lama lawan bicara. |
 | `GET /api/groups/:id/chat-keys` | Kunci grup yang dibungkus untuk saya (semua versi yang saya punya). |
 | `POST /api/groups/:id/chat-keys` | Bagikan kunci versi tertentu ke anggota yang belum punya, atau buat versi baru (`expectedVersion`). |
 | `PATCH /api/auth/profile` | Bila password berubah, wajib menyertakan blob kunci baru. |
@@ -141,7 +157,7 @@ Tes tiap tahap: modul kripto diuji di Node (Web Crypto yang sama), alur kunci da
 Keputusan tambahan yang diambil saat implementasi:
 
 - **Migrasi dipecah.** `042_chat_keys_dm.sql` hanya membuat `user_chat_keys` dan kolom `enc` di `direct_messages`. Tabel grup (`group_chat_keys`, `groups.chat_key_version`, dan kolom `group_messages`) menjadi migrasi 043 di tahap 2.
-- **Mode `lost` ditambahkan** ke `CHECK` pada `user_chat_keys.mode` (dokumen hanya menyebut `password` dan `server`). Reset password admin mengubah baris mode `password` menjadi `lost`, menaikkan `key_version`, dan mengosongkan public key. Mode ini dipakai untuk "kunci lama" dan membuat pengiriman DM ke user tersebut ditolak sampai ia membuat kunci baru.
+- **Mode `lost` ditambahkan** ke `CHECK` pada `user_chat_keys.mode` (dokumen hanya menyebut `password` dan `server`). *Diganti di perbaikan keamanan (lihat bagian di bawah):* reset admin sekarang membuat kunci mode server sementara, sehingga mode `lost` tidak dipakai lagi. Baris `lost` sisa tahap 1 diubah menjadi `server` saat pertama dibaca (versi tetap).
 - **Teks DM dari pemain wajib terenkripsi** (`enc: 1`). Permintaan tanpa `enc` ditolak 400. Ini menjalankan "hanya pesan baru yang terenkripsi". Pesan yang dibuat server (link undangan room) memakai `sendDirectServerTextMessage` dan tetap `enc = 0` (K6).
 - **Bentuk request DM:** `{ enc: 1, ciphertext, iv, keyVersion, recipientKeyVersion, replyToId? }`. Dokumen menyebut `keyVersion` saja. Server memeriksa keduanya: versi pengirim harus versi kunci saat ini, dan versi penerima harus cocok dengan kunci penerima saat ini. Jika tidak, 409 dan klien memuat ulang kunci. Batas ciphertext 8.192 karakter base64.
 - **Snippet balasan dan pratinjau `lastMessage` berisi ciphertext utuh** beserta `enc` dan `encIv`. Klien yang membukanya. Server tidak pernah memotong ciphertext (`slice(0, 1000)` hanya untuk plaintext).
@@ -152,7 +168,7 @@ Keputusan tambahan yang diambil saat implementasi:
 - **Kunci server:** `CHAT_SERVER_KEY` (32 byte base64), atau `data/chat-server.key` yang dibuat sekali dengan `flag: 'wx'` (mode 0600). Didokumentasikan di `.env.example`.
 - **Kunci publik hanya untuk diri sendiri dan teman.** Grup menyusul di tahap 2.
 - **Notifikasi browser** memakai teks yang sudah dibuka. Server tidak mengirim notifikasi atau email berisi isi DM, jadi tidak ada kebocoran lewat jalur itu.
-- **Reset admin di UI:** form reset password menampilkan peringatan dan checkbox konfirmasi wajib sebelum tombol simpan aktif. Peringatan memakai kelas `adm-chat-reset-warning`.
+- **Reset admin di UI:** form reset password menampilkan peringatan dan checkbox konfirmasi wajib sebelum tombol simpan aktif. Peringatan memakai kelas `adm-chat-reset-warning` (teks diperbarui di perbaikan keamanan).
 - **Password dipakai sekali.** `startChatKeys({ password })` dipanggil dari AuthModal dan tidak ditunggu, jadi login tidak tertahan oleh PBKDF2 (600.000 iterasi). Password tidak disimpan di mana pun.
 - **Pembaca restart PostgreSQL** (`db.pg.reader.test.js`) membandingkan baris kunci lewat `getRow` (tanpa membuat kunci baru). Dengan begitu hidrasi `user_chat_keys` ikut diuji.
 
@@ -171,3 +187,33 @@ Belum diverifikasi:
 
 - Komponen React di browser nyata (banner buka kunci di FriendsModal, form ganti password, form reset admin) belum dijalankan. Penyimpanan IndexedDB di jalur `chatKeySession` (readLocal, writeLocal) belum diuji end-to-end karena tes Node tidak punya IndexedDB.
 - Tes browser ini tidak dimasukkan ke repo. Harness kecil memakai server statis di luar repo.
+
+### Perbaikan keamanan tahap 1 (migrasi 043)
+
+Masalah dari review: semua kunci user dibuat server lebih dulu (mode server). Saat login dengan password, browser dulu hanya membungkus ulang kunci yang sama. Akibatnya siapa pun yang memegang `CHAT_SERVER_KEY` dan backup DB dari sebelum login bisa membuka kunci user selamanya. Itu melanggar janji utama (admin tidak bisa membaca chat user mode password). Perbaikannya:
+
+- **Peralihan server -> password memakai pasangan baru.** Browser membuat pasangan ECDH baru, membungkusnya dengan password, dan mengirim PUT dengan `expectedVersion` versi sekarang. Server menolak public key yang sama dengan kunci server (400) dan menaikkan versi. Server tidak pernah melihat private key baru.
+- **Riwayat kunci** (`user_chat_key_history`, migrasi 043). Versi yang diganti dipindah ke sini, di transaksi yang sama dengan penulisan versi baru. Private key versi mode server tetap dibungkus `CHAT_SERVER_KEY` dan dikembalikan ke pemiliknya lewat `GET /api/chat-keys/me` (`history`, `no-store`). Ini tidak membuka kerahasiaan baru: server sudah bisa membaca pesan itu sejak awal. Versi mode password yang direset disimpan tanpa private key.
+- **Pesan memakai versi yang tercatat.** Pesan DM sudah menyimpan `sender_key_version` dan `recipient_key_version`. Klien membuka pesan dengan private key versi saya dan public key versi lawan bicara dari `GET /api/chat-keys/history?userId=` (teman atau diri sendiri saja). Akibatnya pesan lama tetap terbaca oleh lawan bicara yang masih memegang kuncinya sendiri.
+- **Reset admin tidak mengosongkan public key.** Kunci password diarsipkan (public key saja), lalu server membuat kunci mode server sementara dengan versi berikutnya. DM ke user tetap terkirim. Saat user login dengan password baru, kunci sementara itu diganti pasangan baru dari browser (versi naik lagi). Reset admin untuk user yang masih mode server tidak mengubah kunci.
+- **Ganti password mode password** tetap memakai pasangan yang sama dan versi tetap (tidak berubah).
+- **UI.** Status `needs-key` dan tombol "Buat kunci" dihapus karena tidak ada lagi kondisi itu. Peringatan reset admin menjelaskan bahwa pemain tidak bisa lagi membaca pesan lama yang dikirim atau diterimanya, sementara teman tetap bisa mengirim.
+
+Model ancaman yang berubah:
+
+- Admin yang mereset password bisa membaca pesan ke/dari user itu di antara reset dan login berikutnya, karena kunci sementara dibuat server. Ini konsekuensi yang diterima supaya DM tetap terkirim (permintaan perbaikan poin 4).
+- Server yang memegang `CHAT_SERVER_KEY` tetap bisa membuka riwayat mode server milik user (pesan lama sebelum peralihan). Pesan sesudah peralihan tidak bisa dibuka server.
+
+Keputusan yang diambil sendiri:
+
+- Mode `lost` tidak dibuat lagi. Baris sisa tahap 1 diubah ke `server` dengan versi yang sama saat pertama dibaca.
+- Peralihan versi di server memakai satu transaksi (arsip + upsert bersyarat); konflik `expectedVersion` atau public key berubah dibatalkan dan dikembalikan 409.
+- `createChatKey` dan status `needs-key` di klien dihapus, bukan dibiarkan sebagai kode mati.
+- Tahap 2 mulai dengan migrasi 044 (tabel grup), karena 043 dipakai untuk riwayat.
+
+Tes (ditambahkan atau diubah):
+
+- `server/modules/users/chatKeys.test.js`: PUT dari mode server membuat pasangan baru dengan versi naik dan kunci server lama masuk riwayat; bungkus ulang tetap versi sama; reset admin membuat kunci server sementara versi baru dan kunci password hilang dari riwayat privat; endpoint riwayat hanya untuk teman dan diri sendiri.
+- `server/modules/social/chatKeySession.test.js`: login memakai pasangan baru (tidak pernah sama dengan kunci server sebelumnya); pesan sebelum reset terbaca lawan bicara; DM tetap terkirim setelah reset; pesan dengan versi lama lawan bicara terbaca; pesan dengan versi yang hilang tampil "kunci lama".
+- `server/modules/social/chatEncryption.test.js`: DM ke user setelah reset admin tetap terkirim dengan versi server sementara; riwayat public key pesan dengan versi lama lawan bicara.
+- `server/core/db/db.pg.test.js`: migrasi 043 dan arsip versi di PostgreSQL.

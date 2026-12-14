@@ -65,6 +65,7 @@ module.exports = {
     ChatKeyConflictError: chatKeys.ChatKeyConflictError,
     getOwnKeyForClient: chatKeys.getOwnKeyForClient,
     getPublicKeysFor: chatKeys.getPublicKeysFor,
+    getPublicKeyHistoryFor: chatKeys.getPublicKeyHistoryFor,
     getRow: chatKeys.getRow,
     saveOwnKey: chatKeys.saveOwnKey
   },

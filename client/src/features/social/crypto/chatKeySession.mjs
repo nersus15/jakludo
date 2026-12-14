@@ -2,7 +2,9 @@
 // Membuka private key user, menyimpan CryptoKey non-extractable di IndexedDB per userId, lalu mengenkripsi dan
 // mendekripsi pesan DM. Password tidak pernah disimpan: hanya dipakai saat membuka atau membungkus ulang kunci.
 //
-// Status: idle | loading | ready | locked (perlu password) | needs-key (kunci lama hilang, buat baru) | error
+// Status: idle | loading | ready | locked (perlu password) | error
+// Kunci versi lama (riwayat) ikut dibuka: private key riwayat mode server dikirim server, public key lawan bicara
+// per versi diambil dari /api/chat-keys/history. Lihat docs/RENCANA-E2EE-CHAT.md, "Siklus kunci user".
 import * as chat from './chatCrypto.mjs';
 
 const DB_NAME = 'playgo-chat-keys';
@@ -20,8 +22,10 @@ const session = {
   keyVersion: 0,
   publicKey: '',
   privateKey: null,
-  peers: new Map(),     // peerId -> { at, info }
-  dmKeys: new Map(),    // "peer|versiSaya|versiPeer" -> Promise<CryptoKey>
+  privateKeys: new Map(), // versi -> CryptoKey (versi aktif dan riwayat milik sendiri)
+  peers: new Map(),       // peerId -> { at, info } (kunci aktif lawan bicara)
+  peerHistory: new Map(), // peerId -> { at, keys: Map(versi -> publicKey) }
+  dmKeys: new Map(),      // "versiSaya|peer|versiPeer" -> Promise<CryptoKey>
   listeners: new Set(),
   snapshot: { status: 'idle', error: '', keyVersion: 0, userId: '' }
 };
@@ -54,7 +58,9 @@ function resetMemory() {
   session.privateKey = null;
   session.publicKey = '';
   session.keyVersion = 0;
+  session.privateKeys.clear();
   session.peers.clear();
+  session.peerHistory.clear();
   session.dmKeys.clear();
 }
 
@@ -146,9 +152,24 @@ async function api(method, route, body) {
 // ==========================================
 
 function adopt(userId, privateKey, publicKey, keyVersion) {
+  session.privateKeys.set(keyVersion, privateKey);
   session.dmKeys.clear();
   publish({ status: 'ready', error: '', privateKey, publicKey, keyVersion });
   writeLocal(userId, privateKey, publicKey, keyVersion);
+}
+
+// Private key riwayat mode server (sudah dibuka server untuk pemiliknya). Gagal impor satu versi tidak
+// menghentikan yang lain: pesan versi itu nanti tampil "kunci lama".
+async function loadHistoryKeys(history = []) {
+  for (const entry of history) {
+    if (session.privateKeys.has(entry.keyVersion)) continue;
+    try {
+      const key = await chat.importPrivateKey(chat.fromBase64(entry.privateKey));
+      session.privateKeys.set(entry.keyVersion, key);
+    } catch {
+      // Diabaikan
+    }
+  }
 }
 
 // Dipanggil saat login (dengan password), saat sesi dipulihkan (tanpa password), dan saat tab dibuka lagi.
@@ -164,26 +185,24 @@ export async function startChatKeys({ userId, token, password = '' }) {
 
   try {
     const server = await api('GET', '/api/chat-keys/me');
-
-    if (server.mode === 'lost') {
-      await removeLocal(userId);
-      resetMemory();
-      publish({ status: 'needs-key', error: '', keyVersion: server.keyVersion });
-      return;
-    }
+    await loadHistoryKeys(server.history);
 
     const local = await readLocal(userId);
-    if (local && local.publicKey === server.publicKey && local.keyVersion === server.keyVersion) {
+    const sameAsLocal = !!local && local.publicKey === server.publicKey && local.keyVersion === server.keyVersion;
+    // Mode server + password: kunci server diganti pasangan baru yang dibungkus password (upgradeServerKey).
+    const wantsUpgrade = server.mode === 'server' && !!password;
+    if (sameAsLocal && !wantsUpgrade) {
       adopt(userId, local.privateKey, local.publicKey, local.keyVersion);
       return;
     }
 
     if (server.mode === 'server') {
-      // Pemain tanpa password (mis. login Google): kunci mode server dipakai apa adanya.
-      const pkcs8 = chat.fromBase64(server.privateKey);
-      const privateKey = await chat.importPrivateKey(pkcs8);
-      if (password) await upgradeServerKey(password, pkcs8, server);
-      adopt(userId, privateKey, server.publicKey, server.keyVersion);
+      // Kunci server lama tetap dipegang sesi ini: pesan yang dibuat dengannya masih bisa dibuka sesudah upgrade.
+      const serverKey = await chat.importPrivateKey(chat.fromBase64(server.privateKey));
+      session.privateKeys.set(server.keyVersion, serverKey);
+      if (wantsUpgrade && (await upgradeServerKey(userId, password, server))) return;
+      // Pemain tanpa password (mis. login Google), atau upgrade gagal: kunci mode server dipakai apa adanya.
+      adopt(userId, serverKey, server.publicKey, server.keyVersion);
       return;
     }
 
@@ -209,19 +228,26 @@ export async function startChatKeys({ userId, token, password = '' }) {
   }
 }
 
-// Mode server -> password: dibungkus dengan password login, lalu salinan server dihapus lewat PUT.
-// Gagal di sini tidak menghentikan chat; upgrade dicoba lagi saat login berikutnya.
-async function upgradeServerKey(password, pkcs8, server) {
+// Mode server -> password: pasangan BARU dibuat di browser, dibungkus dengan password, lalu dikirim. Server tidak
+// pernah melihat private key ini. Kunci server lama pindah ke riwayat di server. Mengembalikan false bila gagal
+// (lalu kunci server dipakai untuk sesi ini dan upgrade dicoba lagi saat login berikutnya).
+async function upgradeServerKey(userId, password, server) {
+  let saved;
+  let publicKey;
+  let privateKey;
   try {
+    const pair = await chat.generateKeyPair();
+    const pkcs8 = await chat.exportPrivateKeyPkcs8(pair.privateKey);
+    publicKey = await chat.exportPublicKeyBase64(pair.publicKey);
     const blob = await chat.wrapPrivateKey(password, pkcs8);
-    await api('PUT', '/api/chat-keys/me', {
-      publicKey: server.publicKey,
-      ...blob,
-      expectedVersion: server.keyVersion
-    });
+    saved = await api('PUT', '/api/chat-keys/me', { publicKey, ...blob, expectedVersion: server.keyVersion });
+    privateKey = await chat.importPrivateKey(pkcs8);
   } catch {
-    // Kunci mode server tetap dipakai untuk sesi ini
+    return false;
   }
+  // Setelah PUT diterima server sudah berganti versi, jadi kunci baru dipakai walau langkah berikutnya gagal
+  adopt(userId, privateKey, publicKey, saved.keyVersion);
+  return true;
 }
 
 // Dipanggil saat App memuat sesi: tidak mengerjakan ulang bila user yang sama sudah siap atau sedang dibuka
@@ -240,31 +266,14 @@ export async function unlockChatKey(password) {
   await startChatKeys({ userId: session.userId, token: session.token, password });
 }
 
-// Kunci lama hilang (reset admin): buat pasangan baru, bungkus dengan password, simpan. Versi tidak diubah server.
-export async function createChatKey(password) {
-  if (!session.userId || !session.token) return;
-  publish({ status: 'loading', error: '' });
-  try {
-    const server = await api('GET', '/api/chat-keys/me');
-    const pair = await chat.generateKeyPair();
-    const pkcs8 = await chat.exportPrivateKeyPkcs8(pair.privateKey);
-    const publicKey = await chat.exportPublicKeyBase64(pair.publicKey);
-    const blob = await chat.wrapPrivateKey(password, pkcs8);
-    await api('PUT', '/api/chat-keys/me', { publicKey, ...blob, expectedVersion: server.keyVersion });
-    const privateKey = await chat.importPrivateKey(pkcs8);
-    adopt(session.userId, privateKey, publicKey, server.keyVersion);
-  } catch (err) {
-    publish({ status: 'needs-key', error: err.message || 'Kunci chat baru gagal dibuat.' });
-    throw err;
-  }
-}
-
 // Dipanggil sebelum PATCH profil yang mengganti password. Mengembalikan blob kunci untuk request itu dan
-// commit() yang dipanggil setelah server menerima perubahan. Kunci lama dibuka dengan password saat ini.
+// commit() yang dipanggil setelah server menerima perubahan. Mode password: pasangan sama, versi tetap.
+// Mode server: pasangan baru, versi naik (sama seperti upgradeServerKey).
 export async function prepareChatKeyForPasswordChange({ currentPassword, newPassword }) {
   const server = await api('GET', '/api/chat-keys/me');
   let pkcs8;
   let publicKey;
+  let keyVersion = server.keyVersion;
   if (server.mode === 'password') {
     try {
       pkcs8 = await chat.unwrapPrivateKey(currentPassword, server);
@@ -272,21 +281,17 @@ export async function prepareChatKeyForPasswordChange({ currentPassword, newPass
       throw new Error('Password saat ini tidak sesuai dengan kunci chat.');
     }
     publicKey = server.publicKey;
-  } else if (server.mode === 'server') {
-    pkcs8 = chat.fromBase64(server.privateKey);
-    publicKey = server.publicKey;
   } else {
-    // lost: kunci baru, versi tetap (sudah naik saat reset)
     const pair = await chat.generateKeyPair();
     pkcs8 = await chat.exportPrivateKeyPkcs8(pair.privateKey);
     publicKey = await chat.exportPublicKeyBase64(pair.publicKey);
+    keyVersion = server.keyVersion + 1;
   }
 
   const blob = await chat.wrapPrivateKey(newPassword, pkcs8);
   const privateKey = await chat.importPrivateKey(pkcs8);
-  const keyVersion = server.keyVersion;
   return {
-    chatKey: { publicKey, ...blob, expectedVersion: keyVersion },
+    chatKey: { publicKey, ...blob, expectedVersion: server.keyVersion },
     commit: () => {
       if (session.userId) adopt(session.userId, privateKey, publicKey, keyVersion);
     }
@@ -315,17 +320,31 @@ async function peerInfo(peerId, { fresh = false } = {}) {
   return info;
 }
 
-function dmKeyFor(peerId, peer) {
-  const id = `${peerId}|${session.keyVersion}|${peer.keyVersion}`;
+// Kunci DM untuk pasangan versi tertentu: ECDH(private versi saya, public versi lawan). Hasil di-cache per kombinasi.
+function dmKeyFor(myVersion, peerId, peerVersion, peerPublicB64) {
+  const id = `${myVersion}|${peerId}|${peerVersion}`;
   if (!session.dmKeys.has(id)) {
     const promise = (async () => {
-      const theirPublic = await chat.importPublicKey(peer.publicKey);
-      return chat.deriveDmKey(session.privateKey, theirPublic);
+      const mine = session.privateKeys.get(myVersion);
+      if (!mine) throw new Error('Kunci chat versi ini tidak tersedia.');
+      const theirPublic = await chat.importPublicKey(peerPublicB64);
+      return chat.deriveDmKey(mine, theirPublic);
     })();
     session.dmKeys.set(id, promise);
     promise.catch(() => session.dmKeys.delete(id));
   }
   return session.dmKeys.get(id);
+}
+
+// Public key lawan bicara untuk satu versi (riwayat). null bila versi itu tidak ada (misalnya versi yang direset).
+async function peerVersionKey(peerId, version, { fresh = false } = {}) {
+  const cached = session.peerHistory.get(peerId);
+  const recent = cached && Date.now() - cached.at < PEER_CACHE_MS;
+  if (!fresh && recent) return cached.keys.get(version) || null;
+  const data = await api('GET', `/api/chat-keys/history?userId=${encodeURIComponent(peerId)}`);
+  const keys = new Map(data.keys.map(k => [Number(k.keyVersion), k.publicKey]));
+  session.peerHistory.set(peerId, { at: Date.now(), keys });
+  return keys.get(version) || null;
 }
 
 // Menghasilkan body untuk POST /api/friends/:id/messages. Melempar error bila kunci belum terbuka.
@@ -335,9 +354,9 @@ export async function encryptDirectText(peerId, text) {
   }
   const peer = await peerInfo(peerId, { fresh: true });
   if (!peer.publicKey) {
-    throw new Error('Lawan bicara belum punya kunci chat baru. Pesan belum bisa dikirim.');
+    throw new Error('Lawan bicara belum punya kunci chat. Pesan belum bisa dikirim.');
   }
-  const key = await dmKeyFor(peerId, peer);
+  const key = await dmKeyFor(session.keyVersion, peerId, peer.keyVersion, peer.publicKey);
   const sealed = await chat.encryptText(key, text);
   return {
     enc: 1,
@@ -348,28 +367,31 @@ export async function encryptDirectText(peerId, text) {
   };
 }
 
+// Pesan dibuka dengan versi kunci yang tercatat di pesan itu: versi saya dan versi lawan bicara.
+// Bila private key versi saya sudah hilang (reset) atau public key versi lawan tidak ada, pesan tampil "kunci lama".
 async function openText(message, peerId) {
   if (!message || Number(message.enc) !== 1) return { text: message?.text ?? '', state: 'plain' };
   if (session.status !== 'ready' || !session.privateKey) return { text: LOCKED_TEXT, state: 'locked' };
-  // Gagal mengambil kunci lawan bicara (jaringan, bukan kunci basi)
-  let cached;
+  const iAmSender = message.senderId === session.userId;
+  const myVersion = Number(iAmSender ? message.senderKeyVersion : message.recipientKeyVersion);
+  const peerVersion = Number(iAmSender ? message.recipientKeyVersion : message.senderKeyVersion);
+  if (!session.privateKeys.has(myVersion)) return { text: OLD_KEY_TEXT, state: 'old-key' };
+
+  let peerPublic;
   try {
-    cached = await peerInfo(peerId);
+    peerPublic = await peerVersionKey(peerId, peerVersion);
+    if (!peerPublic) peerPublic = await peerVersionKey(peerId, peerVersion, { fresh: true });
   } catch {
+    // Gagal mengambil kunci lawan bicara (jaringan, bukan kunci basi)
     return { text: KEY_LOAD_TEXT, state: 'error' };
   }
-  // Kunci peer di cache bisa basi setelah reset; coba sekali lagi dengan data segar.
-  for (const peer of [cached, null]) {
-    try {
-      const current = peer || (await peerInfo(peerId, { fresh: true }));
-      if (!current.publicKey) break;
-      const key = await dmKeyFor(peerId, current);
-      return { text: await chat.decryptText(key, message.text, message.encIv), state: 'ok' };
-    } catch {
-      // lanjut ke data segar, atau jatuh ke kunci lama
-    }
+  if (!peerPublic) return { text: OLD_KEY_TEXT, state: 'old-key' };
+  try {
+    const key = await dmKeyFor(myVersion, peerId, peerVersion, peerPublic);
+    return { text: await chat.decryptText(key, message.text, message.encIv), state: 'ok' };
+  } catch {
+    return { text: OLD_KEY_TEXT, state: 'old-key' };
   }
-  return { text: OLD_KEY_TEXT, state: 'old-key' };
 }
 
 // Pesan DM siap ditampilkan: text sudah plaintext, dan balasannya juga. peerId adalah lawan bicara di chat ini.

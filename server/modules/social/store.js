@@ -1707,6 +1707,17 @@ async function listChatPublicKeys(userId, rawIds) {
   return { keys: ids.map(id => keys.get(id)) };
 }
 
+// Riwayat public key satu teman (semua versi), dipakai klien untuk membuka pesan dengan versi lama lawan bicara.
+async function listChatPublicKeyHistory(userId, targetId) {
+  const id = String(targetId || '').trim();
+  if (!id) return { error: 'userId tidak valid.', status: 400 };
+  if (id !== userId && !areFriends(userId, id)) {
+    return { error: 'Kunci chat hanya bisa diambil untuk teman.', status: 403 };
+  }
+  const keys = await usersApi().chatKeys.getPublicKeyHistoryFor(id);
+  return { keys };
+}
+
 // Teks yang dibuat server atas nama pemain (link undangan room). Tetap plaintext (enc = 0), sesuai K6 rencana E2EE.
 async function sendDirectServerTextMessage(userId, friendId, { text }) {
   if (!areFriends(userId, friendId)) {
@@ -1736,9 +1747,6 @@ async function sendDirectTextMessage(userId, friendId, body = {}) {
   const theirs = keys.get(friendId);
   if (mine.keyVersion !== senderKeyVersion) {
     return { error: 'Kunci chat kamu sudah berubah. Muat ulang halaman lalu coba lagi.', status: 409 };
-  }
-  if (theirs.mode === 'lost') {
-    return { error: 'Lawan bicara belum punya kunci chat baru. Pesan belum bisa dikirim.', status: 409 };
   }
   if (theirs.keyVersion !== recipientKeyVersion) {
     return { error: 'Kunci chat lawan bicara berubah. Muat ulang chat lalu coba lagi.', status: 409 };
@@ -2152,6 +2160,7 @@ function getUserPublicProfile(targetIdOrUsername, viewerUserId = null) {
 
 module.exports = {
   listChatPublicKeys,
+  listChatPublicKeyHistory,
   init,
   hydrateFromPostgres,
   identifySocket,

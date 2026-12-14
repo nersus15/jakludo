@@ -241,3 +241,29 @@ test('pesan sistem dan undangan room di grup tetap plaintext (enc 0)', async () 
   assert.equal(res.message.groupKeyVersion, null);
   assert.equal(res.message.text, 'Ayo main! room: XYZ123');
 });
+
+// Write-through: bila transaksi kunci grup gagal di PostgreSQL, versi kunci di memori tidak boleh ikut naik.
+// Hanya berarti di test:pg; di mode lokal tidak ada tulisan DB.
+test('tulisan kunci grup gagal di DB: versi di memori tetap, request mendapat error', { skip: !process.env.JAKLUDO_TEST_DATABASE_URL }, async () => {
+  const coreDb = require('../../core/db');
+  const owner = await register();
+  const other = await register();
+  const groupId = await makeGroup(owner, [other]);
+  const pending = await call(owner.token, 'GET', `/api/groups/${groupId}/chat-keys/pending`);
+  const me = await call(owner.token, 'GET', '/api/chat-keys/me');
+
+  const original = coreDb.runPgTransaction;
+  coreDb.runPgTransaction = () => Promise.reject(new Error('db mati'));
+  let res;
+  try {
+    res = await call(owner.token, 'POST', `/api/groups/${groupId}/chat-keys`,
+      fixture.groupKeysBody({ version: 1, expectedVersion: 0, distributorKeyVersion: me.keyVersion, members: pending.members }));
+  } finally {
+    coreDb.runPgTransaction = original;
+  }
+  assert.equal(res.status, 500);
+
+  const after = await call(owner.token, 'GET', `/api/groups/${groupId}/chat-keys/pending`);
+  assert.equal(after.chatKeyVersion, 0, 'memori tidak boleh mencatat versi yang gagal ditulis');
+  assert.ok(after.members.every(m => m.hasKey === false));
+});

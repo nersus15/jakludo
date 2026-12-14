@@ -1498,7 +1498,7 @@ async function postGroupChatKeys(groupId, userId, body = {}) {
 
   if (usesPgChat()) {
     try {
-      await coreDb.execPgTransaction(async client => {
+      await coreDb.runPgTransaction(async client => {
         if (mode === 'create') {
           const res = await client.query(
             'UPDATE groups SET chat_key_version = $2, chat_key_rotation_pending = FALSE WHERE id = $1 AND chat_key_version = $3',

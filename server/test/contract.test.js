@@ -522,9 +522,16 @@ const FLOWS = {
     assert.equal(started.ok, true, 'snakes:room:start harus berhasil');
     await wait(200);
     // Satu aksi: lempar dadu. Hanya pemain yang sedang giliran yang berhasil, jadi ack yang dicatat
-    // selalu dari pemain itu.
-    const hostRoll = await callAck(hostC, 'snakes:roll', { token: host.token, roomCode });
-    const roll = hostRoll.ok ? hostRoll : await callAck(guestC, 'snakes:roll', { token: guest.token, roomCode });
+    // selalu dari pemain itu. Dadu dikunci ke 2 (petak 0 -> 2, bukan tangga atau ular) supaya event yang
+    // muncul selalu sama; dadu acak 4 memicu tangga di petak 4 dan membuat snapshot berbeda (flaky).
+    snakesEngine.setTestDiceSequence([2]);
+    let roll;
+    try {
+      const hostRoll = await callAck(hostC, 'snakes:roll', { token: host.token, roomCode });
+      roll = hostRoll.ok ? hostRoll : await callAck(guestC, 'snakes:roll', { token: guest.token, roomCode });
+    } finally {
+      snakesEngine.setTestDiceSequence([]);
+    }
     assert.equal(roll.ok, true, 'salah satu pemain harus bisa melempar dadu saat gilirannya');
     record('snakes:roll', roll);
   }

@@ -1,6 +1,6 @@
 # Rencana Enkripsi End-to-End Chat PlayGo
 
-Status: rancangan, belum dikerjakan. Dibuat 14 Des 2026.
+Status: tahap 1 (kunci user dan DM teks) selesai. Tahap 2 dan 3 belum. Dibuat 14 Des 2026.
 
 ## Keputusan
 
@@ -133,3 +133,37 @@ Enkripsi dan dekripsi terjadi di browser. Server menambah dua tabel kecil dan be
 3. **Media.** Kompresi di browser, enkripsi file sebelum diunggah.
 
 Tes tiap tahap: modul kripto diuji di Node (Web Crypto yang sama), alur kunci dan rotasi grup diuji lewat integration test, dan alur UI dengan harness Chromium headless.
+
+## Catatan implementasi
+
+### Tahap 1: kunci user dan DM teks (selesai)
+
+Keputusan tambahan yang diambil saat implementasi:
+
+- **Migrasi dipecah.** `042_chat_keys_dm.sql` hanya membuat `user_chat_keys` dan kolom `enc` di `direct_messages`. Tabel grup (`group_chat_keys`, `groups.chat_key_version`, dan kolom `group_messages`) menjadi migrasi 043 di tahap 2.
+- **Mode `lost` ditambahkan** ke `CHECK` pada `user_chat_keys.mode` (dokumen hanya menyebut `password` dan `server`). Reset password admin mengubah baris mode `password` menjadi `lost`, menaikkan `key_version`, dan mengosongkan public key. Mode ini dipakai untuk "kunci lama" dan membuat pengiriman DM ke user tersebut ditolak sampai ia membuat kunci baru.
+- **Teks DM dari pemain wajib terenkripsi** (`enc: 1`). Permintaan tanpa `enc` ditolak 400. Ini menjalankan "hanya pesan baru yang terenkripsi". Pesan yang dibuat server (link undangan room) memakai `sendDirectServerTextMessage` dan tetap `enc = 0` (K6).
+- **Bentuk request DM:** `{ enc: 1, ciphertext, iv, keyVersion, recipientKeyVersion, replyToId? }`. Dokumen menyebut `keyVersion` saja. Server memeriksa keduanya: versi pengirim harus versi kunci saat ini, dan versi penerima harus cocok dengan kunci penerima saat ini. Jika tidak, 409 dan klien memuat ulang kunci. Batas ciphertext 8.192 karakter base64.
+- **Snippet balasan dan pratinjau `lastMessage` berisi ciphertext utuh** beserta `enc` dan `encIv`. Klien yang membukanya. Server tidak pernah memotong ciphertext (`slice(0, 1000)` hanya untuk plaintext).
+- **Ganti password wajib membawa `chatKey`** (public key, blob, `kdfSalt`, `kdfIterations`, `expectedVersion`) dalam satu request. Tanpa itu, 400. Konflik versi atau public key yang berubah menghasilkan 409, dan transaksi dibatalkan, sehingga password tidak ikut berubah.
+- **Penulisan kunci bersyarat.** `INSERT ... ON CONFLICT DO UPDATE ... WHERE key_version = $expected AND (mode = 'lost' OR public_key = $pk)`, jadi konflik dua perangkat diputuskan di DB dan tidak perlu `SELECT ... FOR UPDATE`.
+- **Kunci mode server dibuat malas** di `GET /api/chat-keys/me` dan `GET /api/chat-keys?userIds=`. Pembuatan memakai `INSERT ... ON CONFLICT DO NOTHING` lalu membaca ulang baris dari DB, sehingga pembuat paralel tidak menghasilkan dua kunci berbeda.
+- **`GET /api/chat-keys/me` memakai `Cache-Control: no-store`** karena mode server mengirim private key polos (lewat TLS).
+- **Kunci server:** `CHAT_SERVER_KEY` (32 byte base64), atau `data/chat-server.key` yang dibuat sekali dengan `flag: 'wx'` (mode 0600). Didokumentasikan di `.env.example`.
+- **Kunci publik hanya untuk diri sendiri dan teman.** Grup menyusul di tahap 2.
+- **Notifikasi browser** memakai teks yang sudah dibuka. Server tidak mengirim notifikasi atau email berisi isi DM, jadi tidak ada kebocoran lewat jalur itu.
+- **Reset admin di UI:** form reset password menampilkan peringatan dan checkbox konfirmasi wajib sebelum tombol simpan aktif. Peringatan memakai kelas `adm-chat-reset-warning`.
+- **Password dipakai sekali.** `startChatKeys({ password })` dipanggil dari AuthModal dan tidak ditunggu, jadi login tidak tertahan oleh PBKDF2 (600.000 iterasi). Password tidak disimpan di mana pun.
+- **Pembaca restart PostgreSQL** (`db.pg.reader.test.js`) membandingkan baris kunci lewat `getRow` (tanpa membuat kunci baru). Dengan begitu hidrasi `user_chat_keys` ikut diuji.
+
+Verifikasi tahap 1:
+
+- `npm test`: 470 pass, 0 fail, 57 skip (skip = tes PostgreSQL saat `npm test`, dijalankan lewat `test:pg`).
+- `npm run test:pg`: semua suite pass (termasuk `chat.test.js` mode PostgreSQL dan restart).
+- `npm run build`: pass.
+- Unit test kripto (`server/modules/social/chatCrypto.test.js`) menguji modul klien yang sama, termasuk kunci server buatan Node.
+- Catatan: satu kali `npm test` di awal (sebelum perubahan apa pun) melaporkan 3 fail; dua proses ulang berikutnya hijau. Tidak diselidiki lebih jauh.
+
+Belum diverifikasi:
+
+- Alur UI di browser nyata (login, banner buka kunci, kirim dan terima DM, reset admin) belum dijalankan. Tes hanya mencakup server dan modul kripto.

@@ -19,6 +19,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { clientKeyPayload } = require('../../testing/chatKeyFixture');
 
 const PG_URL = process.env.JAKLUDO_TEST_DATABASE_URL || '';
 const SKIP = PG_URL ? false : 'JAKLUDO_TEST_DATABASE_URL belum diset (jalankan: npm run test:pg)';
@@ -472,10 +473,31 @@ t('profil: ganti nama, username, email, password, avatar, dan role tercermin di 
   assert.equal(noCurrent.error, 'Password saat ini wajib diisi untuk mengubah password.');
   const wrongCurrent = await db.updateUserProfile(acc.alice, { currentPassword: 'Salah#999', newPassword: NEW_PASSWORD });
   assert.equal(wrongCurrent.error, 'Password saat ini tidak sesuai.');
-  const changed = await db.updateUserProfile(acc.alice, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
+  // Ganti password wajib membawa kunci chat yang sudah dibungkus ulang (satu transaksi dengan password)
+  const noChatKey = await db.updateUserProfile(acc.alice, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
+  assert.equal(noChatKey.error, 'Kunci chat wajib dikirim bersama password baru.');
+  const aliceKey = await require('../../modules/users').chatKeys.getOwnKeyForClient(acc.alice);
+  const changed = await db.updateUserProfile(acc.alice, {
+    currentPassword: PASSWORD,
+    newPassword: NEW_PASSWORD,
+    chatKey: clientKeyPayload({ publicKey: aliceKey.publicKey, expectedVersion: aliceKey.keyVersion })
+  });
   assert.equal(changed.success, true);
   assert.equal((await db.loginUser({ username: 'pg_alice2', password: NEW_PASSWORD })).user.id, acc.alice);
   assert.equal((await db.loginUser({ username: 'pg_alice2', password: PASSWORD })).error, 'Username atau password salah.');
+
+  // Kunci chat tersimpan di PostgreSQL dalam mode password (transaksi yang sama dengan password)
+  const storedKey = await db.getPool().query('SELECT mode, key_version, public_key FROM user_chat_keys WHERE user_id = $1', [acc.alice]);
+  assert.equal(storedKey.rows[0].mode, 'password');
+  assert.equal(storedKey.rows[0].key_version, 1);
+  assert.equal(storedKey.rows[0].public_key, aliceKey.publicKey);
+
+  // Reset password admin di PostgreSQL: kunci mode password jadi lost dan versi naik
+  const adminReset = await db.adminUpdateUser(acc.alice, { newPassword: 'Reset#Admin999' });
+  assert.equal(adminReset.success, true);
+  const lostRow = await db.getPool().query('SELECT mode, key_version, public_key FROM user_chat_keys WHERE user_id = $1', [acc.alice]);
+  assert.deepEqual(lostRow.rows[0], { mode: 'lost', key_version: 2, public_key: '' });
+  assert.equal((await db.loginUser({ username: 'pg_alice2', password: 'Reset#Admin999' })).user.id, acc.alice);
 
   const emailed = await db.updateUserProfile(acc.alice, { email: 'alice2@example.test' });
   assert.equal(emailed.success, true);

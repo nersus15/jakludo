@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const helpers = require('../../testing/helpers');
+const chatKeyFixture = require('../../testing/chatKeyFixture');
 const dataDir = helpers.useTempDataDir();
 const { server, rooms, shutdown } = require('../../index');
 const bootstrap = require('../../bootstrap/state');
@@ -80,7 +81,8 @@ test('Update profil: nama, username, email, dan password', async () => {
     },
     body: JSON.stringify({
       currentPassword: 'WrongPassword',
-      newPassword: newPassword
+      newPassword: newPassword,
+      chatKey: await chatKeyFixture.rewrapPayloadFor(url, token)
     })
   });
   assert.equal(badPassRes.status, 400);
@@ -94,7 +96,8 @@ test('Update profil: nama, username, email, dan password', async () => {
     },
     body: JSON.stringify({
       currentPassword: oldPassword,
-      newPassword: newPassword
+      newPassword: newPassword,
+      chatKey: await chatKeyFixture.rewrapPayloadFor(url, token)
     })
   });
   assert.equal(goodPassRes.status, 200);

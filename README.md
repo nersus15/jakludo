@@ -33,7 +33,7 @@ npm start
 
 Server melayani folder `dist` dan Socket.IO pada `PORT` (default 5172). Panduan Docker + Nginx ada di [DEPLOYMENT.md](DEPLOYMENT.md).
 
-Variabel lingkungan dibaca lewat satu modul config, `server/core/config/index.js`. Tabel `DEFINITIONS` di sana memuat setiap variabel beserta tipe, default, dan tanda rahasia/publik. Kode server membaca `config.db.poolConfig`, `config.payments.gateway`, dan seterusnya, bukan `process.env`. Daftar lengkap beserta keterangannya ada di [.env.example](.env.example). Variabel yang paling sering diubah:
+Variabel lingkungan dibaca sekali lewat `load()` di `server/core/config/index.js`; tiap variabel cukup satu baris beserta default-nya, mis. `port: str(env.PORT, 5172)`. Kode server membaca `config.db.poolConfig`, `config.payments.gateway`, dan seterusnya, bukan `process.env`. Daftar lengkap beserta keterangannya ada di [.env.example](.env.example). Variabel yang paling sering diubah:
 
 | Variabel | Default | Kegunaan |
 | :--- | :--- | :--- |

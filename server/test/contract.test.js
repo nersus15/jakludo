@@ -45,6 +45,7 @@ const leaderboardApi = () => require('../modules/leaderboard');
 const shopApi = () => require('../modules/shop');
 const coreDb = require('../core/db');
 http.createServer = realCreateServer;
+const chatKeyFixture = require('../testing/chatKeyFixture');
 
 const adminSpectator = require('../modules/admin/spectator');
 const social = require('../modules/social/store');
@@ -820,10 +821,9 @@ test('bentuk respons HTTP top-up, toko, ekonomi, sosial, referral, weekly reward
       await call('accept', 'POST', `/api/friends/${player.user.id}/accept`, friend.token)
     );
     record('GET /api/friends', await call('friends', 'GET', '/api/friends', pt));
-    record(
-      'POST /api/friends/:userId/messages',
-      await call('dm send', 'POST', `/api/friends/${friend.user.id}/messages`, pt, { text: 'Halo' })
-    );
+    // Pesan DM wajib terenkripsi (tahap 1 E2EE): body membawa ciphertext dan versi kunci
+    const dmBody = await chatKeyFixture.encryptedDmText(route => call('dm key', 'GET', route, pt), friend.user.id);
+    record('POST /api/friends/:userId/messages', await call('dm send', 'POST', `/api/friends/${friend.user.id}/messages`, pt, dmBody.body));
     record(
       'GET /api/friends/:userId/messages',
       await call('dm list', 'GET', `/api/friends/${friend.user.id}/messages`, pt)

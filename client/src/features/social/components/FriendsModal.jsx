@@ -3,6 +3,7 @@ import Modal from '../../../shared/components/Modal';
 import { useBackHandler } from '../../../backHandlers';
 import Icon from '../../../shared/components/Icon';
 import VoiceNotePlayer, { formatDuration } from './VoiceNotePlayer';
+import ChatKeyPrompt from './ChatKeyPrompt';
 import {
   ChatReplyBanner,
   ChatReplyButton,
@@ -105,13 +106,15 @@ function DirectChatView({ friend, currentUser, social, onBack, onViewProfile, on
     }
   }, [friendId, social.actions, scrollToBottom]);
 
+  // Saat kunci chat terbuka (setelah password), riwayat dimuat ulang supaya pesan terenkripsi terbaca
+  const chatReady = social.chatKey?.status === 'ready';
   useEffect(() => {
     social.actions.setActiveDmFriend(friendId);
     fetchInitialMessages();
     return () => {
       social.actions.setActiveDmFriend('');
     };
-  }, [friendId, social.actions, fetchInitialMessages]);
+  }, [friendId, social.actions, fetchInitialMessages, chatReady]);
 
   useEffect(() => {
     return () => {
@@ -366,6 +369,7 @@ function DirectChatView({ friend, currentUser, social, onBack, onViewProfile, on
       </div>
 
       <div className="group-chat">
+        <ChatKeyPrompt chatKey={social.chatKey} onUnlock={social.actions.unlockChat} />
         <div className="group-chat__messages" ref={listRef} onScroll={onScrollList}>
           {hasMore && (
             <div className="group-chat__more">

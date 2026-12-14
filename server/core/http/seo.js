@@ -3,7 +3,6 @@
 const fs = require('fs');
 const path = require('path');
 const config = require('../config');
-const { injectPublicConfig } = require('./publicConfig');
 
 // Escape untuk nilai yang disisipkan ke HTML/XML (atribut & teks)
 const escapeHtml = value =>
@@ -229,9 +228,6 @@ function registerSsrRoutes(app, { dist }) {
 
     // URL dan aset di data terstruktur (JSON-LD) harus absolut
     html = html.replace(/"(url|logo|image)": "\//g, `"$1": "${safeOrigin}/`);
-
-    // Config publik runtime (window.__PLAYGO_CONFIG__) agar klien tidak perlu fetch /api/config saat start
-    html = injectPublicConfig(html);
 
     res.type('text/html; charset=utf-8').send(html);
   });

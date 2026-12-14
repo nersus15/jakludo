@@ -2135,14 +2135,6 @@
     ]
   },
   {
-    "kind": "route",
-    "method": "GET",
-    "path": "/api/config",
-    "handlers": [
-      "<anonymous>"
-    ]
-  },
-  {
     "kind": "middleware",
     "path": "/api",
     "handler": "<anonymous>"

@@ -56,8 +56,6 @@ Variabel lingkungan dibaca lewat satu modul config, `server/core/config/index.js
 | `PAYMENT_GATEWAY` | `midtrans` | Gateway aktif: `midtrans`, `doku`, atau `duitku` |
 | `RECAPTCHA_MIN_SCORE` | `0.5` | Skor minimum reCAPTCHA v3 |
 
-Config untuk klien dikirim saat runtime, bukan saat build, sehingga satu image bisa dipakai di semua lingkungan. Server menyisipkan `window.__PLAYGO_CONFIG__` ke `index.html` dan menyediakan `GET /api/config`. Klien membacanya lewat `client/src/shared/config.js`. Isinya hanya allowlist kunci publik: `PUBLIC_URL`, `RECAPTCHA_SITE_KEY`, `GOOGLE_CLIENT_ID`, `MIDTRANS_CLIENT_KEY`, `PAYMENT_GATEWAY`, dan flag `*_IS_PRODUCTION`. Rahasia tidak pernah dikirim ke klien.
-
 ## Fitur Sosial, Grup & MinIO Media
 
 - **Pertemanan & Undangan Match (`username`)**: Pemain terdaftar dapat menambah teman menggunakan `username`, melihat status online realtime, dan mengundang teman atau anggota grup langsung ke dalam lobby room.

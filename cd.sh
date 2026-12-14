@@ -4,9 +4,11 @@
 # Dipanggil otomatis oleh .github/workflows/cd.yml lewat SSH saat tag v* di-push, tapi bisa juga manual.
 # Ditulis untuk POSIX sh (server production hanya punya /bin/sh), jadi tanpa fitur khusus bash.
 #
-# Langkah: ambil tag dari origin, pastikan commit tag ada di main, checkout tag, build image baru selagi
-# container lama tetap jalan, ganti container, tunggu /health. Bila gagal sehat, image dan commit
-# sebelumnya dipulihkan. Migrasi database tidak ikut dibatalkan (migrasi hanya menambah).
+# Langkah: ambil tag dari origin, pastikan commit tag ada di main, checkout tag, build image
+# devgate/playgo:latest (dipakai docker-compose.yml lewat `image:`) selagi container lama tetap jalan,
+# ganti container, tunggu /health. Image yang sedang jalan disimpan dulu sebagai devgate/playgo:previous;
+# bila versi baru gagal sehat, image dan commit itu dipulihkan. Migrasi database tidak ikut dibatalkan
+# (migrasi hanya menambah).
 #
 # Seluruh isi dibungkus main() dan dipanggil di baris terakhir: git checkout di tengah jalan bisa mengganti
 # file ini, dan shell yang sudah membaca seluruh fungsi tidak terpengaruh.
@@ -46,6 +48,8 @@ die() {
 
 SERVICE="jakludo"
 CONTAINER="jakludo-app"
+IMAGE="devgate/playgo"
+PLATFORM="${PLATFORM:-linux/amd64}"
 HEALTH_URL="http://localhost:5172/health"
 HEALTH_TIMEOUT_SEC="${HEALTH_TIMEOUT_SEC:-120}"
 MAIN_BRANCH="${MAIN_BRANCH:-main}"
@@ -64,13 +68,13 @@ wait_healthy() {
     return 1
 }
 
-# Argumen: commit sebelumnya, ID image sebelumnya (boleh kosong), nama image service (boleh kosong).
+# Argumen: commit sebelumnya, 1 bila ada image sebelumnya (devgate/playgo:previous), 0 bila tidak.
 rollback() {
     warn "Memulihkan versi sebelumnya ($(git rev-parse --short "$1"))..."
     git -c advice.detachedHead=false checkout -q "$1"
-    if [ -n "$2" ] && [ -n "$3" ]; then
-        docker tag "$2" "$3"
-        docker compose up -d --no-build "$SERVICE"
+    if [ "$2" = 1 ]; then
+        docker tag "$IMAGE:previous" "$IMAGE:latest"
+        docker compose up -d "$SERVICE"
         if wait_healthy; then
             warn "Versi sebelumnya kembali berjalan."
         else
@@ -115,11 +119,11 @@ main() {
         || die "Commit tag $tag belum ada di $MAIN_BRANCH. Merge dulu ke $MAIN_BRANCH."
 
     prev_commit="$(git rev-parse HEAD)"
-    prev_image_id=""
-    image_name=""
+    # Image yang sedang dipakai container disimpan sebagai :previous untuk rollback
+    has_previous=0
     if docker inspect "$CONTAINER" >/dev/null 2>&1; then
-        prev_image_id="$(docker inspect -f '{{.Image}}' "$CONTAINER")"
-        image_name="$(docker inspect -f '{{.Config.Image}}' "$CONTAINER")"
+        docker tag "$(docker inspect -f '{{.Image}}' "$CONTAINER")" "$IMAGE:previous"
+        has_previous=1
     fi
 
     info "Checkout $tag ($(git rev-parse --short "refs/tags/$tag"))..."
@@ -127,20 +131,20 @@ main() {
 
     # Build dulu selagi container lama masih melayani pemain; downtime hanya saat container diganti.
     info "Build image baru..."
-    if ! docker compose build "$SERVICE"; then
+    if ! docker build --target=production --platform "$PLATFORM" -t "$IMAGE:latest" .; then
         error "Build gagal. Container lama tidak disentuh."
         git -c advice.detachedHead=false checkout -q "$prev_commit"
         exit 1
     fi
 
     info "Mengganti container..."
-    docker compose up -d --no-build "$SERVICE"
+    docker compose up -d "$SERVICE"
 
     info "Menunggu /health (maks $HEALTH_TIMEOUT_SEC detik)..."
     if ! wait_healthy; then
         error "Versi $tag tidak sehat. Log terakhir:"
         docker compose logs --tail 50 "$SERVICE" || true
-        rollback "$prev_commit" "$prev_image_id" "$image_name"
+        rollback "$prev_commit" "$has_previous"
         exit 1
     fi
 

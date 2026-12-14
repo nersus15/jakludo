@@ -1,8 +1,8 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Deploy production PlayGo ke tag release tertentu. Dijalankan di server production, dari folder repo:
-#   sh cd.sh v1.2.3
-# Dipanggil otomatis oleh .github/workflows/cd.yml lewat SSH saat tag v* di-push, tapi bisa juga manual.
-# Ditulis untuk POSIX sh (server production hanya punya /bin/sh), jadi tanpa fitur khusus bash.
+#   bash cd.sh v1.2.3
+# Dipanggil otomatis oleh .github/workflows/cd.yml (self-hosted runner di server) saat tag v* di-push,
+# tapi bisa juga manual. Setup dan alur lengkap: docs/DEPLOY.md.
 #
 # Langkah: ambil tag dari origin, pastikan commit tag ada di main, checkout tag, build image
 # devgate/playgo:latest (dipakai docker-compose.yml lewat `image:`) selagi container lama tetap jalan,
@@ -11,9 +11,9 @@
 # (migrasi hanya menambah).
 #
 # Seluruh isi dibungkus main() dan dipanggil di baris terakhir: git checkout di tengah jalan bisa mengganti
-# file ini, dan shell yang sudah membaca seluruh fungsi tidak terpengaruh.
+# file ini, dan bash yang sudah membaca seluruh fungsi tidak terpengaruh.
 
-set -eu
+set -euo pipefail
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -87,14 +87,8 @@ rollback() {
 
 main() {
     tag="${1:-}"
-    [ -n "$tag" ] || die "Pakai: sh cd.sh <tag-release>, contoh sh cd.sh v1.2.3"
-    case "$tag" in
-        v*) ;;
-        *) die "Nama tag harus diawali v: $tag" ;;
-    esac
-    case "${tag#v}" in
-        '' | *[!0-9A-Za-z._-]*) die "Nama tag tidak valid: $tag" ;;
-    esac
+    [[ -n "$tag" ]] || die "Pakai: bash cd.sh <tag-release>, contoh bash cd.sh v1.2.3"
+    [[ "$tag" =~ ^v[0-9A-Za-z._-]+$ ]] || die "Nama tag tidak valid: $tag"
 
     cd "$(dirname "$0")"
     command -v docker >/dev/null 2>&1 || die "docker tidak ditemukan."

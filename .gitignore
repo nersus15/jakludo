@@ -23,5 +23,5 @@ graphify-out/
 .idea/
 .vscode/
 
-# Salinan sementara cd.sh saat deploy dari GitHub Actions
+# Salinan sementara cd.sh saat deploy dari runner GitHub Actions
 .cd.sh.run

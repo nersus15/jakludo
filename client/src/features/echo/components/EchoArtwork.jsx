@@ -1006,6 +1006,19 @@ function EchoToyBallSvg() {
 
 const clampNum = (v, min, max) => Math.max(min, Math.min(max, v));
 
+const ECHO_WINTER_FLAKES = [
+  { id: 1, left: '6%', size: 4, dur: 11, delay: -2, drift: 10, op: 0.65 },
+  { id: 2, left: '16%', size: 3, dur: 14, delay: -7, drift: -8, op: 0.5 },
+  { id: 3, left: '28%', size: 5, dur: 13, delay: -4, drift: 12, op: 0.58 },
+  { id: 4, left: '39%', size: 3, dur: 12, delay: -9, drift: -10, op: 0.45 },
+  { id: 5, left: '51%', size: 4, dur: 15, delay: -1, drift: 8, op: 0.55 },
+  { id: 6, left: '62%', size: 3, dur: 11, delay: -6, drift: -12, op: 0.48 },
+  { id: 7, left: '74%', size: 5, dur: 14, delay: -10, drift: 11, op: 0.62 },
+  { id: 8, left: '84%', size: 3, dur: 12, delay: -3, drift: -9, op: 0.46 },
+  { id: 9, left: '92%', size: 4, dur: 13, delay: -8, drift: 7, op: 0.54 },
+  { id: 10, left: '46%', size: 3, dur: 16, delay: -5, drift: -6, op: 0.42 }
+];
+
 export function EchoHabitatScene({
   habitatId = 'cozy_garden',
   customizations = {},
@@ -1023,7 +1036,8 @@ export function EchoHabitatScene({
   soundEnabled = true,
   onBallToss,
   onTickleEcho,
-  onTapEcho
+  onTapEcho,
+  seasonal
 }) {
   const sceneRef = useRef(null);
   const [pointerGaze, setPointerGaze] = useState(null);
@@ -1499,6 +1513,8 @@ export function EchoHabitatScene({
   const shadowScale = ball.active ? clampNum(1.05 - ((85 - ball.y) / 110), 0.45, 1.05) : 1;
 
   const isMoonlight = habitatId === 'moonlight_sanctuary';
+  const isWinter = Boolean(seasonal?.active);
+  const showWinterSnow = Boolean(seasonal?.active && seasonal?.snowEnabled);
   const hasLamp = customizations?.lightingItemId === 'dec_garden_lamp' || customizations?.lightingItemId === 'crafted_moon_lamp';
   const isMoonLamp = customizations?.lightingItemId === 'crafted_moon_lamp';
   const hasChair = customizations?.furnitureItemId === 'dec_wooden_chair';
@@ -1516,12 +1532,36 @@ export function EchoHabitatScene({
       <svg viewBox="0 0 640 320" className="echo-scene__bg" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
         <defs>
           <linearGradient id="echoSkyGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={isMoonlight ? '#312E81' : '#DBEAFE'} />
-            <stop offset="65%" stopColor={isMoonlight ? '#4C1D95' : '#FFF8EF'} />
-            <stop offset="100%" stopColor={isMoonlight ? '#3B0764' : '#FEF3C7'} />
+            {isWinter ? (
+              <>
+                <stop offset="0%" stopColor={isMoonlight ? '#0f1d3a' : '#cde5f9'} />
+                <stop offset="65%" stopColor={isMoonlight ? '#1e3a5f' : '#eef6fc'} />
+                <stop offset="100%" stopColor={isMoonlight ? '#162a45' : '#f9fcff'} />
+              </>
+            ) : (
+              <>
+                <stop offset="0%" stopColor={isMoonlight ? '#312E81' : '#DBEAFE'} />
+                <stop offset="65%" stopColor={isMoonlight ? '#4C1D95' : '#FFF8EF'} />
+                <stop offset="100%" stopColor={isMoonlight ? '#3B0764' : '#FEF3C7'} />
+              </>
+            )}
           </linearGradient>
         </defs>
         <rect width="640" height="320" fill="url(#echoSkyGrad)" />
+
+        {/* Lampu hias Natal tipis di sudut atas */}
+        {isWinter && (
+          <g className="echo-winter-lights">
+            <path d="M0 16 Q90 36 185 10" fill="none" stroke="#1f343d" strokeWidth="1.4" opacity="0.45" />
+            <circle cx="38" cy="24" r="3" fill="#c81e1e" opacity="0.88" />
+            <circle cx="88" cy="26" r="3" fill="#fbbf24" opacity="0.92" />
+            <circle cx="138" cy="20" r="3" fill="#1b6b45" opacity="0.88" />
+            <path d="M455 10 Q550 36 640 16" fill="none" stroke="#1f343d" strokeWidth="1.4" opacity="0.45" />
+            <circle cx="502" cy="20" r="3" fill="#fbbf24" opacity="0.92" />
+            <circle cx="552" cy="26" r="3" fill="#c81e1e" opacity="0.88" />
+            <circle cx="602" cy="24" r="3" fill="#1b6b45" opacity="0.88" />
+          </g>
+        )}
 
         {/* Benda langit */}
         {isMoonlight ? (
@@ -1545,14 +1585,45 @@ export function EchoHabitatScene({
         {/* Bukit lembut & daratan taman */}
         <path
           d="M0 220 Q160 172 340 214 T640 202 L640 320 L0 320 Z"
-          fill={isMoonlight ? '#3F6212' : '#BBF7D0'}
-          opacity={isMoonlight ? '0.45' : '0.65'}
+          fill={isWinter ? (isMoonlight ? '#243b55' : '#dcecf8') : (isMoonlight ? '#3F6212' : '#BBF7D0')}
+          opacity={isWinter ? (isMoonlight ? '0.88' : '0.92') : (isMoonlight ? '0.45' : '0.65')}
         />
         <path
           d="M0 240 Q220 206 430 238 T640 232 L640 320 L0 320 Z"
-          fill={isMoonlight ? '#1E293B' : '#86C9A3'}
-          opacity={isMoonlight ? '0.78' : '0.75'}
+          fill={isWinter ? (isMoonlight ? '#1b2f45' : '#f2f8fd') : (isMoonlight ? '#1E293B' : '#86C9A3')}
+          opacity={isWinter ? '0.96' : (isMoonlight ? '0.78' : '0.75')}
         />
+
+        {/* Pohon Natal & cemara bersalju (di tepi kiri & kanan, tidak menutupi kursi/lampu/arch/Echo) */}
+        {isWinter && (
+          <g className="echo-winter-tree">
+            {/* Pohon kiri */}
+            <g transform="translate(18, 134)">
+              <rect x="25" y="96" width="12" height="22" rx="2" fill="#7c4a26" stroke="#1f343d" strokeWidth="1.8" />
+              <polygon points="31,42 4,98 58,98" fill="#1b6b45" stroke="#1f343d" strokeWidth="1.8" strokeLinejoin="round" />
+              <polygon points="31,24 10,72 52,72" fill="#238456" stroke="#1f343d" strokeWidth="1.8" strokeLinejoin="round" />
+              <polygon points="31,8 16,46 46,46" fill="#2f9e69" stroke="#1f343d" strokeWidth="1.8" strokeLinejoin="round" />
+              <path d="M23 30 Q31 35 39 30" fill="none" stroke="#fbfdff" strokeWidth="2.5" strokeLinecap="round" opacity="0.88" />
+              <path d="M18 57 Q31 64 44 57" fill="none" stroke="#fbfdff" strokeWidth="2.6" strokeLinecap="round" opacity="0.85" />
+              <polygon points="31,0 33.4,5.5 39.2,6 34.8,9.8 36.1,15.5 31,12.4 25.9,15.5 27.2,9.8 22.8,6 28.6,5.5" fill="#fbbf24" stroke="#1f343d" strokeWidth="1.3" strokeLinejoin="round" />
+              <circle cx="22" cy="84" r="3.4" fill="#c81e1e" stroke="#1f343d" strokeWidth="1.1" />
+              <circle cx="40" cy="80" r="3.2" fill="#fbbf24" stroke="#1f343d" strokeWidth="1.1" />
+              <circle cx="31" cy="60" r="3" fill="#c81e1e" stroke="#1f343d" strokeWidth="1.1" />
+              <circle cx="26" cy="40" r="2.4" fill="#fbbf24" stroke="#1f343d" strokeWidth="1" />
+            </g>
+            {/* Cemara kecil kanan */}
+            <g transform="translate(558, 152)">
+              <rect x="20" y="78" width="10" height="18" rx="2" fill="#7c4a26" stroke="#1f343d" strokeWidth="1.6" />
+              <polygon points="25,30 4,80 46,80" fill="#1b6b45" stroke="#1f343d" strokeWidth="1.6" strokeLinejoin="round" />
+              <polygon points="25,14 9,56 41,56" fill="#238456" stroke="#1f343d" strokeWidth="1.6" strokeLinejoin="round" />
+              <polygon points="25,2 14,34 36,34" fill="#2f9e69" stroke="#1f343d" strokeWidth="1.6" strokeLinejoin="round" />
+              <path d="M19 21 Q25 25 31 21" fill="none" stroke="#fbfdff" strokeWidth="2.2" strokeLinecap="round" opacity="0.9" />
+              <path d="M15 44 Q25 50 35 44" fill="none" stroke="#fbfdff" strokeWidth="2.4" strokeLinecap="round" opacity="0.88" />
+              <circle cx="21" cy="68" r="2.8" fill="#fbbf24" stroke="#1f343d" strokeWidth="1" />
+              <circle cx="31" cy="64" r="2.6" fill="#c81e1e" stroke="#1f343d" strokeWidth="1" />
+            </g>
+          </g>
+        )}
 
         {/* Forest Arch Decoration */}
         {hasArch && (
@@ -1612,6 +1683,25 @@ export function EchoHabitatScene({
           </g>
         )}
       </svg>
+
+      {showWinterSnow && (
+        <div className="echo-winter-snow" aria-hidden="true">
+          {ECHO_WINTER_FLAKES.map(f => (
+            <span
+              key={f.id}
+              className="echo-winter-flake"
+              style={{
+                '--ef-left': f.left,
+                '--ef-size': `${f.size}px`,
+                '--ef-dur': `${f.dur}s`,
+                '--ef-delay': `${f.delay}s`,
+                '--ef-drift': `${f.drift}px`,
+                '--ef-op': f.op
+              }}
+            />
+          ))}
+        </div>
+      )}
 
       {topOverlay ? (
         <div className="echo-scene-hud-top">

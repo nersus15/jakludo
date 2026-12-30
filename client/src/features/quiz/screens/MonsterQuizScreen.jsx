@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Icon from '../../../shared/components/Icon';
+import { SnowflakeIcon } from '../../../shared/seasonal/SeasonalDecor';
 import Modal from '../../../shared/components/Modal';
 import LeaveMatchConfirm from '../../../shared/game-ui/LeaveMatchConfirm';
 import PlayerAvatar from '../../../shared/components/PlayerAvatar';
@@ -188,7 +189,8 @@ export default function MonsterQuizScreen({
   onOpenAuth,
   onOpenShop,
   onOpenAudio,
-  onViewProfile
+  onViewProfile,
+  seasonal
 }) {
   const [confirmLeaveMatch, setConfirmLeaveMatch] = useState(false);
   const [hubTab, setHubTab] = useState('leaderboard'); // 'leaderboard' | 'history'
@@ -280,6 +282,11 @@ export default function MonsterQuizScreen({
               </button>
             )}
             <span className="badge badge--brand">Menang +10 Coins · 2–3 Pemain</span>
+            {seasonal?.active && (
+              <span className="badge badge--seasonal">
+                <SnowflakeIcon size={12} /> Edisi Winter &amp; Natal
+              </span>
+            )}
           </div>
         </div>
 
@@ -576,6 +583,11 @@ export default function MonsterQuizScreen({
 
           <div className="mq-topbar__actions">
             <span className="badge badge--info">{room.players?.length || 1} / 3 Pemain</span>
+            {seasonal?.active && (
+              <span className="badge badge--seasonal">
+                <SnowflakeIcon size={12} /> Winter
+              </span>
+            )}
             {onOpenShop && (
               <button type="button" className="btn btn--secondary btn--sm" onClick={onOpenShop}>
                 <Icon name="bulb" size={16} />
@@ -792,6 +804,11 @@ export default function MonsterQuizScreen({
           <span className="mq-round-pill">
             Ronde {room.match?.roundNo || 1} / {room.match?.maxRounds || 15}
           </span>
+          {seasonal?.active && (
+            <span className="badge badge--seasonal">
+              <SnowflakeIcon size={12} /> Winter Arena
+            </span>
+          )}
           {question && (
             <span className="badge badge--brand mq-battle__topic" title={`${question.categoryLabel} · ${question.topic}`}>
               {question.categoryLabel} · {question.topic}
@@ -831,7 +848,7 @@ export default function MonsterQuizScreen({
 
       {/* Panggung Arena Pertarungan Monster (2–3 Pemain) */}
       <section
-        className={`mq-arena card card--focus ${p2 ? 'mq-arena--three' : ''}`}
+        className={`mq-arena card card--focus ${p2 ? 'mq-arena--three' : ''} ${seasonal?.active ? 'mq-arena--seasonal' : ''}`}
         aria-label="Arena Pertarungan Monster"
       >
         {/* Petarung Kiri (Pemain 1 - Slot 0) */}

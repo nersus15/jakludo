@@ -31,6 +31,8 @@ import { useSnakesLadders } from './features/snakes/hooks/useSnakesLadders';
 import { useActiveRooms } from './shared/hooks/useActiveRooms';
 import { useNetworkStatus } from './shared/hooks/useNetworkStatus';
 import { useTheme } from './shared/hooks/useTheme';
+import { useSeasonalTheme } from './shared/seasonal/useSeasonalTheme';
+import SnowfallOverlay from './shared/seasonal/SnowfallOverlay';
 import { usePwaInstall } from './shared/hooks/usePwaInstall';
 import { useItemCatalog } from './features/shop/items';
 import { sound } from './shared/audio/sound';
@@ -601,6 +603,9 @@ export default function App() {
     roomRef.current.inChessBattle ||
     roomRef.current.inSnakesBattle;
 
+  const activeSurface = game.screen === 'room' ? 'ludo' : gameMode;
+  const seasonal = useSeasonalTheme({ surface: activeSurface, themePreference: theme.preference });
+
   // Masuk ke room dari undangan (toast atau kartu link di chat). Dipakai juga oleh FriendsModal dan GroupsScreen.
   const joinRoomFromInvite = (targetCode, inviteGameType) => {
     if (inviteGameType === 'quiz') {
@@ -630,6 +635,11 @@ export default function App() {
 
   return (
     <div className={`app ${inGame ? 'app--game' : ''} ${showBottomNav ? 'app--bottom-nav' : ''}`}>
+      <SnowfallOverlay
+        active={seasonal.active}
+        enabled={seasonal.snowEnabled}
+        intensity={inActiveMatch || activeSurface === 'echo' ? 'subtle' : 'normal'}
+      />
       <a className="skip-link" href="#main">Langsung ke konten</a>
       <ReconnectBar {...network} />
 
@@ -641,6 +651,7 @@ export default function App() {
           network={network}
           onOpenShop={open('shop')}
           theme={theme}
+          seasonal={seasonal}
           onOpenAudio={openAudio}
           onLeave={game.actions.leaveRoom}
           leaveRequest={leaveRequest}
@@ -669,6 +680,7 @@ export default function App() {
           onOpenGroups={open('groups')}
           onOpenShop={open('shop')}
           theme={theme}
+          seasonal={seasonal}
           onOpenAudio={openAudio}
           onOpenAuth={open('auth')}
           onOpenLeaderboard={open('leaderboard')}
@@ -755,12 +767,17 @@ export default function App() {
         setShowWeeklyPromo={setShowWeeklyPromo}
         setFeedbackModalState={setFeedbackModalState}
         joinRoomFromInvite={joinRoomFromInvite}
+        seasonal={seasonal}
       />
 
       {!inGame && !isMobileFeaturePage && !(gameMode === 'echo' && !modal) && (
         <footer className="app-footer">
           <span>© 2026 PlayGo</span>
-          <span>Platform game multiplayer realtime bareng teman</span>
+          <span>
+            {seasonal.active
+              ? '❄️ Edisi Musim Dingin & Natal · Platform game multiplayer realtime bareng teman'
+              : 'Platform game multiplayer realtime bareng teman'}
+          </span>
         </footer>
       )}
 

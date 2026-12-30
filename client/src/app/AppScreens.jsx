@@ -41,7 +41,8 @@ export default function AppScreens({
   markWeeklyPromoSeen,
   setShowWeeklyPromo,
   setFeedbackModalState,
-  joinRoomFromInvite
+  joinRoomFromInvite,
+  seasonal
 }) {
   return modal === 'shop' ? (
     <Suspense
@@ -118,6 +119,7 @@ export default function AppScreens({
       onOpenFriends={open('friends')}
       onOpenShop={open('shop')}
       onViewProfile={openProfile}
+      seasonal={seasonal}
     />
   ) : game.screen === 'room' ? (
     <main className="loading-screen" id="main" role="status">
@@ -137,6 +139,7 @@ export default function AppScreens({
       onOpenShop={open('shop')}
       onOpenAudio={openAudio}
       onViewProfile={openProfile}
+      seasonal={seasonal}
     />
     </Suspense>
   ) : gameMode === 'chess' ? (
@@ -188,6 +191,7 @@ export default function AppScreens({
         onOpenAuth={open('auth')}
         onOpenShop={tab => openShopWithFocus({ tab })}
         onGameFinished={triggerPostGameFeedbackOnce}
+        seasonal={seasonal}
       />
     </Suspense>
   ) : (
@@ -234,6 +238,7 @@ export default function AppScreens({
         setFeedbackModalState({ defaultGameType: 'general', source: 'home_button' });
       }}
       onInstall={pwa.install}
+      seasonal={seasonal}
     />
   );
 }

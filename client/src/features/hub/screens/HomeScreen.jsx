@@ -1,6 +1,8 @@
 import React from 'react';
 import { getJsonCached } from '../../../shared/utils/apiCache';
 import Icon from '../../../shared/components/Icon';
+import { SnowflakeIcon, WinterTreeEmblem } from '../../../shared/seasonal/SeasonalDecor';
+import { sound } from '../../../shared/audio/sound';
 import jakludoLogo from '../../../assets/jakludo-logo.webp';
 import monsterQuizLogo from '../../../assets/monster-quiz-logo.webp';
 import chessMasterLogo from '../../../assets/chess-master-logo.webp';
@@ -278,7 +280,8 @@ export default function HomeScreen({
   onOpenWeeklyRewards,
   onOpenMonsterQuiz,
   onOpenFeedback,
-  onInstall
+  onInstall,
+  seasonal
 }) {
   const [wrSummaryLocal, setWrSummaryLocal] = React.useState(null);
   const wrSummary = wrSummaryProp !== undefined ? wrSummaryProp : wrSummaryLocal;
@@ -326,6 +329,11 @@ export default function HomeScreen({
               <span>Daftar Game PlayGo</span>
             </button>
             <span className="badge badge--brand">PlayGo · JakLudo (2–4 Pemain)</span>
+            {seasonal?.active && (
+              <span className="badge badge--seasonal">
+                <SnowflakeIcon size={12} /> Edisi Winter &amp; Natal
+              </span>
+            )}
           </div>
         )}
 
@@ -518,6 +526,38 @@ export default function HomeScreen({
           </section>
         )}
 
+      {/* BANNER MUSIMAN WINTER & NATAL */}
+      {seasonal?.active && (
+        <section className="playgo-winter-banner card" aria-label="Tema Musim Dingin dan Natal PlayGo">
+          <div className="playgo-winter-banner__content">
+            <WinterTreeEmblem className="playgo-winter-banner__emblem" />
+            <div className="playgo-winter-banner__text">
+              <div className="playgo-winter-banner__title-row">
+                <h2 className="playgo-winter-banner__title">Suasana Musim Dingin &amp; Natal di PlayGo</h2>
+                <span className="badge badge--seasonal">
+                  <SnowflakeIcon size={12} /> Edisi Terbatas
+                </span>
+              </div>
+              <p className="playgo-winter-banner__desc">
+                Hadir di Beranda, JakLudo, ECHO, dan Monster Quiz Battle dengan salju tipis yang nyaman di mata.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm playgo-winter-banner__toggle"
+            aria-pressed={seasonal.snowEnabled}
+            onClick={() => {
+              sound.playClick();
+              seasonal.toggleSnow();
+            }}
+          >
+            <SnowflakeIcon size={15} />
+            <span>{seasonal.snowEnabled ? 'Salju Tipis: Aktif' : 'Salju: Mati'}</span>
+          </button>
+        </section>
+      )}
+
       {/* DAFTAR GAME PLAYGO */}
       <section className="playgo-catalog" aria-label="Daftar Game PlayGo">
         <div className="playgo-catalog__head">
@@ -532,7 +572,7 @@ export default function HomeScreen({
 
         <div className="playgo-games-grid">
           {/* GAME 1: JAKLUDO */}
-          <article className="playgo-game-card card card--focus">
+          <article className={`playgo-game-card card card--focus ${seasonal?.active ? 'playgo-game-card--seasonal' : ''}`}>
             <div className="playgo-game-card__visual playgo-game-card__visual--ludo">
               <img
                 src={jakludoLogo}
@@ -551,6 +591,11 @@ export default function HomeScreen({
                 <span className="badge badge--brand">Board Game</span>
                 <span className="badge">2–4 Pemain</span>
                 <span className="badge badge--success">Game PlayGo</span>
+                {seasonal?.active && (
+                  <span className="badge badge--seasonal">
+                    <SnowflakeIcon size={12} /> Edisi Natal
+                  </span>
+                )}
               </div>
 
               <h3 className="playgo-game-card__name">JakLudo</h3>
@@ -581,7 +626,7 @@ export default function HomeScreen({
           </article>
 
           {/* GAME 2: MONSTER QUIZ BATTLE */}
-          <article className="playgo-game-card card card--focus">
+          <article className={`playgo-game-card card card--focus ${seasonal?.active ? 'playgo-game-card--seasonal' : ''}`}>
             <div className="playgo-game-card__visual playgo-game-card__visual--quiz">
               <img
                 src={monsterQuizLogo}
@@ -597,6 +642,11 @@ export default function HomeScreen({
                 <span className="badge badge--brand">RPG Trivia</span>
                 <span className="badge">2–3 Pemain (Maks 3 Orang)</span>
                 <span className="badge badge--success">Game PlayGo</span>
+                {seasonal?.active && (
+                  <span className="badge badge--seasonal">
+                    <SnowflakeIcon size={12} /> Edisi Natal
+                  </span>
+                )}
               </div>
 
               <h3 className="playgo-game-card__name">Monster Quiz Battle</h3>
@@ -736,11 +786,8 @@ export default function HomeScreen({
           </article>
 
           {/* GAME 5: ECHO: YOUR LITTLE FRIEND */}
-          <article className="playgo-game-card card card--focus" data-tour="echo-card">
-            <div
-              className="playgo-game-card__visual playgo-game-card__visual--echo"
-              style={{ background: '#FFF8EF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-            >
+          <article className={`playgo-game-card card card--focus ${seasonal?.active ? 'playgo-game-card--seasonal' : ''}`} data-tour="echo-card">
+            <div className="playgo-game-card__visual playgo-game-card__visual--echo">
               <EchoCreatureSvg speciesId="lumi" mood="happy" size={148} />
             </div>
 
@@ -749,6 +796,11 @@ export default function HomeScreen({
                 <span className="badge badge--brand">Virtual Companion</span>
                 <span className="badge">Cozy Fantasy</span>
                 <span className="badge badge--success">Game PlayGo</span>
+                {seasonal?.active && (
+                  <span className="badge badge--seasonal">
+                    <SnowflakeIcon size={12} /> Edisi Natal
+                  </span>
+                )}
               </div>
 
               <h3 className="playgo-game-card__name">ECHO: Your little friend</h3>

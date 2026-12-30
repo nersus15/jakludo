@@ -362,6 +362,13 @@
     linear-gradient(180deg, var(--surface-2) 0%, var(--surface-3) 100%);
 }
 
+.playgo-game-card__visual--echo {
+  background: #fff8ef;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .playgo-game-card__img {
   width: min(100%, 240px);
   height: auto;

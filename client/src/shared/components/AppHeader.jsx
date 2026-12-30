@@ -4,6 +4,7 @@ import Icon from './Icon';
 import { NetworkIndicator } from './NetworkStatus';
 import { isAvatarUrl } from '../../features/social';
 import { sound } from '../audio/sound';
+import { HolidayHatAccent } from '../seasonal/SeasonalDecor';
 import playgoLogo from '../../assets/playgo-logo-sm.webp';
 
 function soundIconName(audio) {
@@ -249,6 +250,7 @@ export default function AppHeader({
   audio,
   network,
   theme,
+  seasonal,
   friendBadgeCount = 0,
   groupBadgeCount = 0,
   onGoHome,
@@ -281,7 +283,10 @@ export default function AppHeader({
         }
         style={onGoHome ? { cursor: 'pointer' } : undefined}
       >
-        <img src={playgoLogo} alt="" width="40" height="40" className="brand__logo" />
+        <span className="brand__logo-wrap">
+          <img src={playgoLogo} alt="" width="40" height="40" className="brand__logo" />
+          {seasonal?.active && <HolidayHatAccent className="brand__holiday-hat" />}
+        </span>
         <span className="brand__name">
           Play<span className="brand__accent">Go</span>
         </span>

@@ -1,0 +1,563 @@
+/* Seasonal Theme: Winter & Natal (Christmas)
+   Aktif hanya pada permukaan terpilih (hub, ludo, echo, quiz) lewat
+   atribut data-seasonal="winter-christmas" di <html>.
+   Mengikuti arah desain papan cetak hangat di DESIGN.md:
+   garis tinta tegas, bayangan keras, tanpa efek kaca blur, kontras AA (>= 4.5:1). */
+
+/* ---------- 1. Token Warna (Terang) ---------- */
+:root[data-seasonal='winter-christmas'] {
+  --bg: #eef4f8;
+  --surface: #fbfdff;
+  --surface-2: #e7f0f6;
+  --surface-3: #dce8f1;
+  --border: #c5d7e6;
+  --overlay: rgba(21, 36, 43, 0.56);
+
+  --ink: #1d2b35;
+  --ink-line: #1f343d;
+  --ink-shadow: #15242b;
+
+  --text: #1d2b35;
+  --text-2: #415563;
+  --text-3: #556a78;
+
+  /* Aksen Natal crimson dengan teks putih (rasio kontras > 6.1:1) */
+  --brand: #c81e1e;
+  --brand-hover: #b91c1c;
+  --brand-pressed: #991b1b;
+  --on-brand: #ffffff;
+  --brand-text: #a81c1c;
+  --brand-soft: #fde8e8;
+
+  /* Token musiman */
+  --season-pine: #1b6b45;
+  --season-pine-soft: #e1f4ea;
+  --season-gold: #d99b1e;
+  --season-gold-soft: #fef3c7;
+  --season-frost: #dbeafe;
+  --season-flake: #7cb3d8;
+  --season-flake-shadow: rgba(255, 255, 255, 0.85);
+
+  --shadow-pop: 0 18px 40px rgba(21, 36, 43, 0.22);
+  --shadow-board: 0 6px 0 var(--ink-shadow), 0 18px 36px rgba(21, 36, 43, 0.18);
+}
+
+/* ---------- 2. Token Warna (Gelap / Malam Musim Dingin) ---------- */
+:root[data-theme='dark'][data-seasonal='winter-christmas'] {
+  --bg: #0f1923;
+  --surface: #162330;
+  --surface-2: #1e2f3f;
+  --surface-3: #273c4f;
+  --border: #2f475d;
+  --overlay: rgba(4, 9, 15, 0.68);
+
+  --ink: #f1f6fa;
+  --ink-line: #5d7c95;
+  --ink-shadow: #060b10;
+
+  --text: #f1f6fa;
+  --text-2: #c6d6e4;
+  --text-3: #9cb2c6;
+
+  --brand: #c81e1e;
+  --brand-hover: #dc2626;
+  --brand-pressed: #991b1b;
+  --on-brand: #ffffff;
+  --brand-text: #fca5a5;
+  --brand-soft: #3a191d;
+
+  --season-pine: #34d399;
+  --season-pine-soft: #123328;
+  --season-gold: #fbbf24;
+  --season-gold-soft: #382b10;
+  --season-frost: #1c3249;
+  --season-flake: #e2effa;
+  --season-flake-shadow: rgba(125, 211, 252, 0.35);
+
+  --shadow-pop: 0 18px 40px rgba(0, 0, 0, 0.6);
+  --shadow-board: 0 6px 0 var(--ink-shadow), 0 18px 36px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- 3. Hujan Salju Tipis (SnowfallOverlay) ---------- */
+.snowfall-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+
+.snowfall-layer[data-intensity='subtle'] {
+  opacity: 0.6;
+}
+
+.snowflake {
+  position: absolute;
+  top: -24px;
+  left: var(--sf-left);
+  width: var(--sf-size);
+  height: var(--sf-size);
+  color: var(--season-flake);
+  opacity: var(--sf-op);
+  filter: drop-shadow(0 0 1px var(--season-flake-shadow));
+  animation: snowfall-drop var(--sf-dur) linear var(--sf-delay) infinite;
+  will-change: transform;
+}
+
+.snowflake--dot {
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.snowflake--crystal svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes snowfall-drop {
+  0% {
+    transform: translate3d(0, -24px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--sf-drift), 52vh, 0) rotate(120deg);
+  }
+  100% {
+    transform: translate3d(calc(var(--sf-drift) * -0.5), 106vh, 0) rotate(240deg);
+  }
+}
+
+/* Layar HP: kurangi jumlah salju agar tetap ringan & tipis */
+@media (max-width: 767px) {
+  .snowflake:nth-child(n + 11) {
+    display: none;
+  }
+}
+
+/* Hormati preferensi pengurangan gerak */
+@media (prefers-reduced-motion: reduce) {
+  .snowfall-layer,
+  .echo-winter-snow {
+    display: none !important;
+  }
+}
+
+/* ---------- 4. Header & Navigasi Bawah Mobile ---------- */
+:root[data-seasonal='winter-christmas'] .app-header,
+:root[data-seasonal='winter-christmas'] .game-header {
+  border-bottom-color: transparent;
+}
+
+:root[data-seasonal='winter-christmas'] .app-header::after,
+:root[data-seasonal='winter-christmas'] .game-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    #1b6b45 0 22px,
+    #c81e1e 22px 44px,
+    #d99b1e 44px 56px,
+    #f8fafc 56px 68px
+  );
+}
+
+.brand__logo-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.brand__holiday-hat {
+  position: absolute;
+  top: -9px;
+  left: -6px;
+  pointer-events: none;
+  transform: rotate(-14deg);
+  filter: drop-shadow(0 1px 0 rgba(21, 36, 43, 0.25));
+}
+
+:root[data-seasonal='winter-christmas'] .mobile-bottom-nav__orb {
+  background: linear-gradient(145deg, #e03e3e 0%, #c81e1e 100%);
+  box-shadow: 0 6px 14px rgba(200, 30, 30, 0.42);
+}
+
+/* ---------- 5. Badge & Banner Musiman PlayGo Hub ---------- */
+.badge--seasonal {
+  background: var(--season-pine-soft);
+  color: var(--season-pine);
+  border: 1.5px solid var(--season-pine);
+  font-weight: 700;
+}
+
+.playgo-winter-banner {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+  border-color: var(--ink-line);
+  box-shadow: var(--lift-1);
+  background: linear-gradient(
+    135deg,
+    var(--surface) 0%,
+    var(--season-frost) 55%,
+    var(--season-pine-soft) 100%
+  );
+}
+
+.playgo-winter-banner::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: repeating-linear-gradient(
+    90deg,
+    #1b6b45 0 24px,
+    #d99b1e 24px 36px,
+    #c81e1e 36px 60px
+  );
+}
+
+.playgo-winter-banner__content {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.playgo-winter-banner__emblem {
+  flex-shrink: 0;
+}
+
+.playgo-winter-banner__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.playgo-winter-banner__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.playgo-winter-banner__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.playgo-winter-banner__desc {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.4;
+}
+
+.playgo-winter-banner__toggle {
+  min-height: 40px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.playgo-winter-banner__toggle[aria-pressed='true'] {
+  background: var(--season-pine-soft);
+  color: var(--season-pine);
+  border-color: var(--season-pine);
+}
+
+@media (max-width: 599px) {
+  .playgo-winter-banner__toggle {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.playgo-game-card--seasonal .playgo-game-card__visual::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  pointer-events: none;
+  background: radial-gradient(circle at 12px 10px, rgba(255, 255, 255, 0.85) 8px, transparent 9px) 0 0 / 24px 10px repeat-x;
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .playgo-game-card--seasonal .playgo-game-card__visual::after {
+  background: radial-gradient(circle at 12px 10px, rgba(226, 239, 250, 0.24) 8px, transparent 9px) 0 0 / 24px 10px repeat-x;
+}
+
+:root[data-seasonal='winter-christmas'] .playgo-game-card__visual--echo {
+  background: linear-gradient(180deg, #d7ecfb 0%, #eef7fd 65%, #e2f2ea 100%);
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .playgo-game-card__visual--echo {
+  background: linear-gradient(180deg, #132539 0%, #1c3550 65%, #163029 100%);
+}
+
+/* ---------- 6. JakLudo (Intro, Lobby & Papan) ---------- */
+:root[data-seasonal='winter-christmas'] .home__art {
+  border-color: var(--ink-line);
+  box-shadow: 0 -4px 0 rgba(255, 255, 255, 0.9) inset, var(--lift-2);
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .home__art {
+  box-shadow: 0 -3px 0 rgba(125, 211, 252, 0.25) inset, var(--lift-2);
+}
+
+:root[data-seasonal='winter-christmas'] .lobby-codebar {
+  position: relative;
+  overflow: hidden;
+}
+
+:root[data-seasonal='winter-christmas'] .lobby-codebar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: repeating-linear-gradient(
+    90deg,
+    #1b6b45 0 22px,
+    #c81e1e 22px 44px,
+    #d99b1e 44px 56px
+  );
+}
+
+:root[data-seasonal='winter-christmas'] .ludo-board {
+  border-color: #1f343d;
+  box-shadow: 0 0 0 3px var(--season-frost), var(--shadow-board);
+}
+
+:root[data-seasonal='winter-christmas'] .board-cell:not(.cell-home-green):not(.cell-home-yellow):not(.cell-home-red):not(.cell-home-blue):not(.cell-start):not(.cell-black-hole):not(.cell-valid-target) {
+  background: #f8fbff;
+  border-color: #cadce9;
+}
+
+:root[data-seasonal='winter-christmas'] .board-cell.cell-safe-star:not(.cell-black-hole):not(.cell-valid-target) {
+  background: #eef8ff;
+}
+
+:root[data-seasonal='winter-christmas'] .star-icon {
+  color: #d97706;
+}
+
+:root[data-seasonal='winter-christmas'] .goal-center-point {
+  background: #fbbf24;
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+/* ---------- 7. ECHO: Your little friend ---------- */
+:root[data-seasonal='winter-christmas'] .echo-shell {
+  --echo-bg: #edf4fa;
+  --echo-surface: #fbfdff;
+  --echo-surface-soft: #e6f0f8;
+  --echo-lavender: #1b6b45;
+  --echo-lavender-deep: #145335;
+  --echo-blue: #7dd3fc;
+  --echo-peach: #e55353;
+  --echo-green: #2f855a;
+  --echo-text: #1d2b35;
+  --echo-muted: #4b6170;
+  --echo-border: #c5d7e6;
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-shell {
+  --echo-bg: #0f1923;
+  --echo-surface: #162330;
+  --echo-surface-soft: #1e2f3f;
+  --echo-lavender: #228757;
+  --echo-lavender-deep: #6ee7b7;
+  --echo-blue: #38bdf8;
+  --echo-peach: #f87171;
+  --echo-green: #34d399;
+  --echo-text: #f1f6fa;
+  --echo-muted: #a6bdd0;
+  --echo-border: #2f475d;
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-mobile-nav,
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-care-tray.is-room-dock,
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-select,
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-input {
+  background: var(--echo-surface);
+  color: var(--echo-text);
+  border-color: var(--echo-border);
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-hud-identity,
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-hud-btn,
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-speech-bubble,
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-tap-hint {
+  background: rgba(22, 35, 48, 0.92);
+  color: var(--echo-text);
+  border-color: var(--echo-border);
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-mood-pill,
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-evo-chip,
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-btn--secondary {
+  background: var(--echo-surface-soft);
+  color: var(--echo-text);
+  border-color: var(--echo-border);
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-stat-box {
+  background: var(--echo-surface-soft);
+  border-color: var(--echo-border);
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-progress {
+  background: #273c4f;
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .echo-evo-chip strong {
+  color: #6ee7b7;
+}
+
+:root[data-seasonal='winter-christmas'] .echo-winter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--season-pine-soft);
+  color: var(--season-pine);
+  border: 1px solid var(--season-pine);
+}
+
+.echo-winter-snow {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.echo-no-anim .echo-winter-snow {
+  display: none;
+}
+
+.echo-winter-flake {
+  position: absolute;
+  top: -12px;
+  left: var(--ef-left);
+  width: var(--ef-size);
+  height: var(--ef-size);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 2px rgba(125, 211, 252, 0.45);
+  opacity: var(--ef-op);
+  animation: echo-snow-fall var(--ef-dur) linear var(--ef-delay) infinite;
+}
+
+@keyframes echo-snow-fall {
+  0% {
+    transform: translate3d(0, -10px, 0);
+  }
+  50% {
+    transform: translate3d(var(--ef-drift), 160px, 0);
+  }
+  100% {
+    transform: translate3d(calc(var(--ef-drift) * -0.4), 340px, 0);
+  }
+}
+
+/* ---------- 8. Monster Quiz Battle ---------- */
+:root[data-seasonal='winter-christmas'] .mq-hero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    135deg,
+    var(--surface) 0%,
+    var(--season-frost) 58%,
+    var(--season-pine-soft) 100%
+  );
+}
+
+:root[data-seasonal='winter-christmas'] .mq-hero::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: repeating-linear-gradient(
+    90deg,
+    #1b6b45 0 22px,
+    #c81e1e 22px 44px,
+    #d99b1e 44px 56px
+  );
+}
+
+:root[data-seasonal='winter-christmas'] .mq-pedestal {
+  background: radial-gradient(circle at 50% 35%, var(--surface) 0%, var(--season-frost) 78%);
+  border-color: var(--season-pine);
+  box-shadow: inset 0 0 0 2px var(--season-gold-soft), var(--lift-1);
+}
+
+:root[data-seasonal='winter-christmas'] .mq-lobby-stage {
+  background: linear-gradient(180deg, var(--season-frost) 0%, var(--surface) 72%, var(--surface-2) 100%);
+}
+
+:root[data-seasonal='winter-christmas'] .mq-arena.mq-arena--seasonal {
+  background:
+    radial-gradient(circle at 18% 72%, rgba(200, 30, 30, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 82% 72%, rgba(27, 107, 69, 0.16) 0%, transparent 46%),
+    linear-gradient(180deg, #cbe4f8 0%, #e9f3fb 56%, #f8fcff 100%);
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .mq-arena.mq-arena--seasonal {
+  background:
+    radial-gradient(circle at 18% 72%, rgba(220, 38, 38, 0.22) 0%, transparent 45%),
+    radial-gradient(circle at 82% 72%, rgba(52, 211, 153, 0.18) 0%, transparent 46%),
+    linear-gradient(180deg, #122334 0%, #193047 60%, #213c54 100%);
+}
+
+:root[data-seasonal='winter-christmas'] .mq-arena.mq-arena--seasonal::before {
+  content: '';
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  bottom: -28px;
+  height: 76px;
+  border-radius: 50% 50% 0 0;
+  background: rgba(255, 255, 255, 0.72);
+  border-top: 2px solid var(--border);
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root[data-theme='dark'][data-seasonal='winter-christmas'] .mq-arena.mq-arena--seasonal::before {
+  background: rgba(226, 239, 250, 0.12);
+  border-top-color: rgba(125, 211, 252, 0.28);
+}
+
+:root[data-seasonal='winter-christmas'] .mq-arena.mq-arena--seasonal > * {
+  position: relative;
+  z-index: 1;
+}
+
+:root[data-seasonal='winter-christmas'] .mq-vs-badge,
+:root[data-seasonal='winter-christmas'] .mq-vs-emblem {
+  box-shadow: inset 0 0 0 2px var(--season-gold), var(--lift-1);
+}

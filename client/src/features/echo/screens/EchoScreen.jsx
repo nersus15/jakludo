@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../../../shared/components/Icon';
+import { SnowflakeIcon } from '../../../shared/seasonal/SeasonalDecor';
 import EchoOnboarding from '../components/EchoOnboarding';
 import EchoHomeView from '../components/EchoHomeView';
 import EchoExploreView from '../components/EchoExploreView';
@@ -33,7 +34,8 @@ export default function EchoScreen({
   onBackToMenu,
   onOpenAuth,
   onOpenShop,
-  onGameFinished
+  onGameFinished,
+  seasonal
 }) {
   const [tab, setTab] = useState('home');
   const [loading, setLoading] = useState(true);
@@ -562,6 +564,11 @@ export default function EchoScreen({
           <div className="echo-brand">
             <strong>ECHO</strong>
             <span className="echo-brand__sub">Your little friend</span>
+            {seasonal?.active && (
+              <span className="echo-winter-pill">
+                <SnowflakeIcon size={12} /> Winter
+              </span>
+            )}
           </div>
         </div>
 
@@ -652,6 +659,7 @@ export default function EchoScreen({
                 onClaimReward={handleClaimReward}
                 onGameFinished={onGameFinished}
                 busyAction={busyKey}
+                seasonal={seasonal}
               />
             )}
 

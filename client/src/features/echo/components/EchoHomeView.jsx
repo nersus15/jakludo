@@ -62,10 +62,13 @@ export default function EchoHomeView({
   onClaimExploration,
   onClaimReward,
   onGameFinished,
-  busyAction = ''
+  busyAction = '',
+  seasonal
 }) {
-  const [speechBubble, setSpeechBubble] = useState(
-    `Halo! Aku siap menciptakan kenangan baru bersamamu hari ini.`
+  const [speechBubble, setSpeechBubble] = useState(() =>
+    seasonal?.active
+      ? 'Selamat menyambut musim dingin & Natal! Ayo buat kenangan hangat hari ini.'
+      : 'Halo! Aku siap menciptakan kenangan baru bersamamu hari ini.'
   );
   const [isReacting, setIsReacting] = useState(false);
   const [isTalking, setIsTalking] = useState(true);
@@ -353,6 +356,7 @@ export default function EchoHomeView({
           onBallToss={handleBallToss}
           onTickleEcho={handleTickleEcho}
           onTapEcho={triggerTap}
+          seasonal={seasonal}
         />
 
         {/* Tray Makan & Minum Menempel di Bawah Ruangan */}

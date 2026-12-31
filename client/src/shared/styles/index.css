@@ -38,3 +38,4 @@
 @import '../../features/shop/styles/shop.css';
 @import '../../features/weekly-rewards/styles/weeklyRewards.css';
 @import '../../features/echo/styles/echo.css';
+@import './seasonal.css';

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../../../shared/components/Icon';
+import { SnowflakeIcon } from '../../../shared/seasonal/SeasonalDecor';
 import PlayerAvatar from '../../../shared/components/PlayerAvatar';
 import { RoomInvitePanel } from '../../social';
 import { copyOrShareRoom } from '../../../shared/utils/shareRoom';
@@ -101,7 +102,8 @@ export default function LobbyScreen({
   social,
   onOpenFriends,
   onOpenShop,
-  onViewProfile
+  onViewProfile,
+  seasonal
 }) {
   const [copyState, setCopyState] = useState('');
   const [selectedTarget, setSelectedTarget] = useState(null);
@@ -231,9 +233,16 @@ export default function LobbyScreen({
           <h1>{room.group ? room.group.name : 'Ruang Tunggu JakLudo'}</h1>
           <p className="muted">{statusHeadline}</p>
         </div>
-        <span className="badge badge--brand lobby-topbar__count">
-          {count}/{activeTarget} Pemain
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0 }}>
+          {seasonal?.active && (
+            <span className="badge badge--seasonal">
+              <SnowflakeIcon size={12} /> Winter
+            </span>
+          )}
+          <span className="badge badge--brand lobby-topbar__count">
+            {count}/{activeTarget} Pemain
+          </span>
+        </div>
       </header>
 
       {/* Kartu kode room ringkas & status matchmaking */}

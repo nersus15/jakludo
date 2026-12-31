@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Modal from '../../../../shared/components/Modal';
 import Icon from '../../../../shared/components/Icon';
+import { SnowflakeIcon } from '../../../../shared/seasonal/SeasonalDecor';
 import ThemeToggle from '../../../../shared/components/ThemeToggle';
 import { NetworkIndicator } from '../../../../shared/components/NetworkStatus';
 import { sound } from '../../../../shared/audio/sound';
 
 // Header ringkas saat bermain: kode room, sinyal, toko, suara, dan keluar (dengan konfirmasi)
-export default function GameHeader({ room, isOut = false, audio, network, theme, onOpenShop, onOpenAudio, onLeave, leaveRequest = 0 }) {
+export default function GameHeader({ room, isOut = false, audio, network, theme, seasonal, onOpenShop, onOpenAudio, onLeave, leaveRequest = 0 }) {
   const [confirmLeave, setConfirmLeave] = useState(false);
   // Tombol Back browser/HP saat bermain membuka konfirmasi (atau langsung keluar jika sudah OUT menonton).
   // Tiap permintaan (nomor leaveRequest) diproses tepat sekali. Dimulai dari nilai saat komponen dipasang
@@ -27,6 +28,11 @@ export default function GameHeader({ room, isOut = false, audio, network, theme,
     <header className="game-header">
       <div className="game-header__room">
         <span className="muted">Room</span> <strong className="code-text">{room.code}</strong>
+        {seasonal?.active && (
+          <span className="badge badge--seasonal">
+            <SnowflakeIcon size={12} /> Winter
+          </span>
+        )}
         {isOut && <span className="badge badge--info">👀 Menonton</span>}
         {room.settings?.blackHole && (
           <span className="badge badge--warning">

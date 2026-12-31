@@ -17,10 +17,10 @@ function getRecaptchaConfig() {
  * @returns {Promise<{success: boolean, score?: number, action?: string, error?: string, bypassed?: boolean}>}
  */
 async function verifyRecaptchaToken({ token, expectedAction = '', remoteIp = '' }) {
-  const config = getRecaptchaConfig();
+  const rc = getRecaptchaConfig();
 
   // Jika reCAPTCHA belum dikonfigurasi di .env, loloskan secara aman (mode development)
-  if (!config.isConfigured) {
+  if (!rc.isConfigured) {
     return { success: true, bypassed: true, score: 1.0 };
   }
 
@@ -40,7 +40,7 @@ async function verifyRecaptchaToken({ token, expectedAction = '', remoteIp = '' 
 
   try {
     const params = new URLSearchParams();
-    params.append('secret', config.secretKey);
+    params.append('secret', rc.secretKey);
     params.append('response', token.trim());
     if (remoteIp) {
       params.append('remoteip', remoteIp);
@@ -84,8 +84,8 @@ async function verifyRecaptchaToken({ token, expectedAction = '', remoteIp = '' 
 
     // Validasi skor (reCAPTCHA v3 mengembalikan score 0.0 - 1.0, 1.0 = human, 0.0 = bot)
     const score = typeof data.score === 'number' ? data.score : 1.0;
-    if (score < config.minScore) {
-      console.warn(`[RECAPTCHA] Low trust score: ${score} (threshold: ${config.minScore})`);
+    if (score < rc.minScore) {
+      console.warn(`[RECAPTCHA] Low trust score: ${score} (threshold: ${rc.minScore})`);
       return {
         success: false,
         score,
